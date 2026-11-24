@@ -1,0 +1,57 @@
+package com.legion.orion.rebuild.ui
+
+import com.legion.orion.rebuild.workspace.Project
+import com.legion.orion.terminal.TerminalSession
+import java.io.File
+
+enum class Panel(val label: String) {
+    Agents("Agents"), Files("Files"), Terminal("Terminal"), Git("Git"), Build("Build")
+}
+
+data class WorkspaceEntry(val name: String, val isDirectory: Boolean, val relativePath: String)
+data class WorkspaceDocument(val relativePath: String, val text: String, val savedText: String = text) {
+    val isDirty: Boolean get() = text != savedText
+}
+
+data class ProjectState(
+    val panel: Panel = Panel.Agents,
+    val directory: String = "",
+    val entries: List<WorkspaceEntry> = emptyList(),
+    val document: WorkspaceDocument? = null,
+    val selectedPath: String? = null,
+    val gitStatus: String = "",
+    val gitDiff: String = "",
+    val gitBusy: Boolean = false,
+    val buildLog: String = "",
+    val building: Boolean = false,
+    val apk: File? = null,
+    val terminal: TerminalSession? = null,
+    val tools: TerminalSession? = null,
+    val agent: TerminalSession? = null,
+    val agentName: String? = null,
+)
+
+data class WorkspaceUiState(
+    val projects: List<Project> = emptyList(),
+    val selected: Project? = null,
+    val sessions: Map<String, ProjectState> = emptyMap(),
+    val setup: String = "Preparing ARM64 Linux",
+    val ready: Boolean = false,
+    val setupFailed: Boolean = false,
+    val creating: Boolean = false,
+    val vmSession: TerminalSession? = null,
+    val vmMessage: String = "",
+    val vmPreparing: Boolean = false,
+    val vmRunning: Boolean = false,
+    val notice: String? = null,
+) {
+    val current: ProjectState get() = sessions[selected?.id] ?: ProjectState()
+}
+
+enum class Agent(val label: String, val binary: String, val documentation: String) {
+    Claude("Claude Code", "claude", "https://code.claude.com/docs/en/setup"),
+    Codex("Codex", "codex", "https://developers.openai.com/codex/cli/"),
+    Grok("Grok Build", "grok", "https://docs.x.ai/build/overview"),
+    Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/"),
+    Antigravity("Antigravity CLI", "agy", "https://antigravity.google/docs/getting-started?tab=cli"),
+}

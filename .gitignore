@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+.idea/
+**/build/
+**/.cxx/
+**/.externalNativeBuild/
+local.properties
+*.iml
+__pycache__/
+/app/src/main/assets/linux/proot-bundle-arm64.tar.xz
+/app/src/main/assets/linux/ubuntu-noble-arm64.tgz
+/app/src/main/assets/vm/debian-boot.tgz
+/app/src/main/assets/vm/qemu-arm64.tgz
+/app/src/main/assets/vm/seed.iso
+/buildtools/src/main/assets/toolchain/android-sdk.tar.xz
+/buildtools/src/main/assets/toolchain/build-tools-34.0.4-aarch64.tar.xz
+/buildtools/src/main/assets/toolchain/jdk17-android-arm64.tar.xz

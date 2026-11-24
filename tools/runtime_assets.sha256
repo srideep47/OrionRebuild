@@ -1,0 +1,8 @@
+b805feedf10dc4166e98d1ffacee014bca3fb0de9a7242d24d4378ce4e5686b1  app/src/main/assets/linux/proot-bundle-arm64.tar.xz
+9c4b4250ebb9709e65d38953fa040856514c383972629ee736e175cadcc20f75  app/src/main/assets/linux/ubuntu-noble-arm64.tgz
+4aae87f7f921406186b0dc3cb5528b39952b76231d4097b40d396391d5755cc6  app/src/main/assets/vm/debian-boot.tgz
+7f0043c37ef8222b570d565f797f125f53d37ef5f904275a70eea8eb6f2a1268  app/src/main/assets/vm/qemu-arm64.tgz
+c17031734c34d1949414dd527b44c3b1f113710e4457636fb5664753c8cd8d26  app/src/main/assets/vm/seed.iso
+0d2f7508ca297a397660b8e3ef855aaf796d1bcb3686e74fab8c1c9de425b46b  buildtools/src/main/assets/toolchain/android-sdk.tar.xz
+4bbbdeee608ff8d3a2c1534d0a5270305a02b1f200403a536c75ac84c41e52fa  buildtools/src/main/assets/toolchain/build-tools-34.0.4-aarch64.tar.xz
+ee3d2e30f329d708c45ee393ee40fcf61cbe393dbb376fb37121f9a6fe6333ec  buildtools/src/main/assets/toolchain/jdk17-android-arm64.tar.xz

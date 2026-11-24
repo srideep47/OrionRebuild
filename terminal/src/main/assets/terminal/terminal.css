@@ -1,0 +1,12 @@
+html, body {
+  margin: 0;
+  overflow: hidden;
+  background: #10151d;
+}
+
+#terminal {
+  position: fixed;
+  inset: 0;
+  padding: 6px;
+  box-sizing: border-box;
+}
