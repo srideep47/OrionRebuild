@@ -10,7 +10,9 @@ import com.legion.orion.rebuild.runtime.AgentInstaller
 import com.legion.orion.rebuild.runtime.LinuxRuntime
 import com.legion.orion.rebuild.runtime.LinuxVm
 import com.legion.orion.rebuild.runtime.ShellResult
+import com.legion.orion.rebuild.runtime.VmGuest
 import com.legion.orion.rebuild.workspace.Project
+import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.rebuild.workspace.Projects
 import com.legion.orion.rebuild.workspace.Starter
 import com.legion.orion.runtime.buildtools.ApkInstaller
@@ -18,6 +20,7 @@ import com.legion.orion.runtime.buildtools.BuildToolchain
 import com.legion.orion.runtime.buildtools.GradleBuildRunner
 import com.legion.orion.runtime.buildtools.OfflineAndroidBuilder
 import com.legion.orion.runtime.buildtools.ToolchainInstaller
+import com.legion.orion.terminal.TerminalSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,7 +40,8 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
     private val vm = LinuxVm(app)
     private val tools = BuildToolchain(app)
     private val buildLock = Mutex()
-    private val _state = MutableStateFlow(WorkspaceUiState())
+    private val openingShells = mutableSetOf<String>()
+    private val _state = MutableStateFlow(WorkspaceUiState(ubuntuDesktopInstalled = vm.ubuntuInstalled))
     val state = _state.asStateFlow()
 
     init {
@@ -65,9 +69,11 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
     fun select(project: Project) {
         projects.selected = project.id
         if (project.id !in _state.value.sessions) {
-            val apk = File(app.filesDir, "outputs/${project.id}/app-debug.apk")
-            if (apk.isFile) update(project) { it.copy(apk = apk) }
+            val apk = File(app.filesDir, "outputs/${project.id}/app-debug.apk").takeIf { it.isFile }
+            val commands = projects.commands(project)
+            update(project) { it.copy(apk = apk, commands = commands) }
         }
+        if (session(project).panel == Panel.Build) refreshApkAvailability(project)
         _state.update { it.copy(selected = project) }
         refreshFiles(project)
     }
@@ -137,11 +143,10 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
     fun panel(panel: Panel) = current { project ->
         update(project) { it.copy(panel = panel) }
         when (panel) {
-            Panel.Terminal -> {
-                if (session(project).terminal == null) openShell(project)
-            }
+            Panel.Terminal -> ensureShell(project)
             Panel.Files -> refreshFiles(project)
             Panel.Git -> refreshGit(project)
+            Panel.Build -> refreshApkAvailability(project)
             else -> Unit
         }
     }
@@ -237,11 +242,25 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun openShell() = current { openShell(it) }
 
+    fun ensureShell() = current(::ensureShell)
+
+    private fun ensureShell(project: Project) {
+        if (session(project).terminal == null) openShell(project)
+    }
+
     private fun openShell(project: Project) {
+        if (!openingShells.add(project.id)) return
         runAction {
-            val next = withContext(Dispatchers.IO) { linux.terminal(project.root) }
-            session(project).terminal?.close()
-            update(project) { it.copy(terminal = next) }
+            var pending: TerminalSession? = null
+            try {
+                val next = withContext(Dispatchers.IO) { linux.terminal(project.root).also { pending = it } }
+                session(project).terminal?.close()
+                update(project) { it.copy(terminal = next) }
+                pending = null
+            } finally {
+                pending?.close()
+                openingShells.remove(project.id)
+            }
         }
     }
 
@@ -351,13 +370,67 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
         return output
     }
 
-    fun build() = current { project ->
-        if (session(project).building) return@current
-        if (session(project).document?.isDirty == true) {
-            notice("Save the open file before building.")
-            return@current
+    fun saveCommands(commands: ProjectCommands) = current { project ->
+        projects.saveCommands(project, commands)
+        update(project) { it.copy(commands = commands) }
+    }
+
+    fun runProjectCommand(action: ProjectAction) = current { project ->
+        val state = session(project)
+        if (!canStartTask(state)) return@current
+        val command = when (action) {
+            ProjectAction.Build -> state.commands.build
+            ProjectAction.Run -> state.commands.run
         }
-        update(project) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null) }
+        if (command.isBlank()) return@current
+        update(project) { it.copy(projectTask = ProjectTask(action)) }
+        runAction {
+            var terminal: TerminalSession? = null
+            try {
+                val started = withContext(Dispatchers.IO) {
+                    linux.terminal(project.root, listOf("/bin/bash", "-c", command)).also { terminal = it }
+                }
+                update(project) { it.copy(projectTask = ProjectTask(action, terminal = started)) }
+                while (started.isRunning) delay(125)
+                val canBuildApk = hasAndroidBuild(project)
+                update(project) { it.copy(projectTask = it.projectTask?.copy(exitCode = started.exitCode), canBuildApk = canBuildApk) }
+            } finally {
+                if (terminal == null) update(project) { it.copy(projectTask = state.projectTask) }
+                else if (terminal?.isRunning == true) terminal?.close()
+            }
+        }
+    }
+
+    fun stopProjectCommand() = current { project ->
+        val task = session(project).projectTask ?: return@current
+        val terminal = task.terminal ?: return@current
+        if (task.active && terminal.isRunning) {
+            update(project) { it.copy(projectTask = task.copy(stopping = true)) }
+            terminal.close()
+        }
+    }
+
+    private fun canStartTask(state: ProjectState): Boolean {
+        if (state.building || state.projectTask?.active == true) return false
+        if (state.document?.isDirty == true) {
+            notice("Save the open file before building or running.")
+            return false
+        }
+        return true
+    }
+
+    private fun hasAndroidBuild(project: Project) =
+        File(project.root, "gradle/wrapper/gradle-wrapper.jar").isFile ||
+            File(project.root, "app/src/main/AndroidManifest.xml").isFile
+
+    private fun refreshApkAvailability(project: Project) {
+        val canBuildApk = hasAndroidBuild(project)
+        update(project) { it.copy(canBuildApk = canBuildApk) }
+    }
+
+    fun build() = current { project ->
+        if (!canStartTask(session(project))) return@current
+        update(project) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null, projectTask = null) }
         val log: (String) -> Unit = { line ->
             update(project) { it.copy(buildLog = (it.buildLog + line + "\n").takeLast(100_000)) }
         }
@@ -365,8 +438,7 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
             try {
                 buildLock.withLock {
                     val wrapper = File(project.root, "gradle/wrapper/gradle-wrapper.jar")
-                    val manifest = File(project.root, "app/src/main/AndroidManifest.xml")
-                    check(wrapper.isFile || manifest.isFile) { "No Android project found. For native projects, run make in Terminal." }
+                    check(hasAndroidBuild(project)) { "No Android project found. Set a Linux build command in Commands." }
                     val start = android.os.SystemClock.elapsedRealtime()
                     val status = ToolchainInstaller(tools, app.assets).install(ToolchainInstaller.assetComponents(), log)
                     check(status.provisioned) { status.describe() }
@@ -430,20 +502,24 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun bootVm(image: Uri? = null) {
+    fun bootVm(guest: VmGuest, image: Uri? = null) {
         if (_state.value.vmPreparing || _state.value.vmRunning) return
-        _state.update { it.copy(vmPreparing = true, vmMessage = "Preparing Debian") }
+        _state.update {
+            it.copy(vmGuest = guest, vmSession = null, vmDisplay = null, vmPreparing = true, vmMessage = "Preparing ${guest.label}")
+        }
         runAction {
             try {
-                val vmSession = vm.boot(image) { message -> _state.update { it.copy(vmMessage = message) } }
-                _state.update { it.copy(vmSession = vmSession, vmRunning = true, vmPreparing = false) }
-                while (vmSession.isRunning) delay(500)
-                _state.update { it.copy(vmRunning = false, vmMessage = "VM stopped") }
+                val run = vm.boot(guest, image) { message -> _state.update { it.copy(vmMessage = message) } }
+                _state.update {
+                    it.copy(vmSession = run.console, vmDisplay = run.display, vmRunning = true, vmPreparing = false)
+                }
+                while (run.console.isRunning) delay(500)
+                _state.update { it.copy(vmRunning = false, vmDisplay = null, vmMessage = "VM stopped") }
             } catch (error: Exception) {
                 _state.update { it.copy(vmMessage = error.message ?: "The VM could not start.") }
                 throw error
             } finally {
-                _state.update { it.copy(vmPreparing = false) }
+                _state.update { it.copy(vmPreparing = false, ubuntuDesktopInstalled = vm.ubuntuInstalled) }
             }
         }
     }
@@ -451,7 +527,7 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
     fun stopVm() {
         runAction {
             vm.powerDown()
-            _state.update { it.copy(vmMessage = "Shutting down Debian") }
+            _state.update { it.copy(vmMessage = "Shutting down ${it.vmGuest.label}") }
         }
     }
 
@@ -484,6 +560,7 @@ class WorkspaceViewModel(private val app: Application) : AndroidViewModel(app) {
             it.terminal?.close()
             it.agent?.close()
             it.tools?.close()
+            it.projectTask?.terminal?.close()
         }
     }
 }

@@ -16,7 +16,8 @@ internal object PtyNative {
     external fun resize(fd: Int, rows: Int, columns: Int)
     external fun createWake(): Int
     external fun wake(fd: Int)
-    external fun finish(fd: Int, wakeFd: Int, pid: Int, terminate: Boolean): Int
+    external fun closeDescriptors(fd: Int, wakeFd: Int)
+    external fun reap(pid: Int, terminate: Boolean): Int
 }
 
 class TerminalSession(
@@ -38,8 +39,9 @@ class TerminalSession(
     private var output: ((ByteArray) -> Unit)? = null
 
     @Volatile
-    var isRunning = true
+    var exitCode: Int? = null
         private set
+    val isRunning: Boolean get() = exitCode == null
 
     init { thread(name = "orion-pty", isDaemon = true) { pump() } }
 
@@ -108,9 +110,15 @@ class TerminalSession(
             synchronized(this) {
                 wakeFd = -1
             }
-            val exit = PtyNative.finish(fd, wake, pid, closeRequested.get())
-            isRunning = false
+            PtyNative.closeDescriptors(fd, wake)
+            // A command can close its terminal streams and continue running. Keep Stop available until it exits.
+            var exit = PtyNative.reap(pid, closeRequested.get())
+            while (exit == -2) {
+                Thread.sleep(35)
+                exit = PtyNative.reap(pid, closeRequested.get())
+            }
             publish("\r\n[Process exited with status $exit]\r\n".toByteArray())
+            exitCode = exit
         }
     }
 

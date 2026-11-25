@@ -39,7 +39,7 @@ class TerminalView(context: Context, session: TerminalSession) : WebView(context
     }
 
     init {
-        setBackgroundColor(0xff10151d.toInt())
+        setBackgroundColor(0xff1b1420.toInt())
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             setWebContentsDebuggingEnabled(true)
         }

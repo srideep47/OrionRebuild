@@ -1,6 +1,8 @@
 package com.legion.orion.rebuild.ui
 
+import com.legion.orion.rebuild.runtime.VmGuest
 import com.legion.orion.rebuild.workspace.Project
+import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.terminal.TerminalSession
 import java.io.File
 
@@ -13,6 +15,17 @@ data class WorkspaceDocument(val relativePath: String, val text: String, val sav
     val isDirty: Boolean get() = text != savedText
 }
 
+enum class ProjectAction(val label: String) { Build("Build"), Run("Run") }
+
+data class ProjectTask(
+    val action: ProjectAction,
+    val terminal: TerminalSession? = null,
+    val stopping: Boolean = false,
+    val exitCode: Int? = null,
+) {
+    val active: Boolean get() = exitCode == null
+}
+
 data class ProjectState(
     val panel: Panel = Panel.Agents,
     val directory: String = "",
@@ -22,6 +35,9 @@ data class ProjectState(
     val gitStatus: String = "",
     val gitDiff: String = "",
     val gitBusy: Boolean = false,
+    val commands: ProjectCommands = ProjectCommands(),
+    val projectTask: ProjectTask? = null,
+    val canBuildApk: Boolean = false,
     val buildLog: String = "",
     val building: Boolean = false,
     val apk: File? = null,
@@ -40,6 +56,9 @@ data class WorkspaceUiState(
     val setupFailed: Boolean = false,
     val creating: Boolean = false,
     val vmSession: TerminalSession? = null,
+    val vmGuest: VmGuest = VmGuest.Debian,
+    val vmDisplay: File? = null,
+    val ubuntuDesktopInstalled: Boolean = false,
     val vmMessage: String = "",
     val vmPreparing: Boolean = false,
     val vmRunning: Boolean = false,

@@ -139,19 +139,27 @@ JNIEXPORT void JNICALL Java_com_legion_orion_terminal_PtyNative_resize(
     ioctl(fd, TIOCSWINSZ, &size);
 }
 
-JNIEXPORT jint JNICALL Java_com_legion_orion_terminal_PtyNative_finish(
-    JNIEnv *env, jobject self, jint fd, jint wake, jint pid, jboolean terminate) {
+JNIEXPORT void JNICALL Java_com_legion_orion_terminal_PtyNative_closeDescriptors(
+    JNIEnv *env, jobject self, jint fd, jint wake) {
     (void)env;
     (void)self;
     close(fd);
     if (wake >= 0) close(wake);
+}
+
+JNIEXPORT jint JNICALL Java_com_legion_orion_terminal_PtyNative_reap(
+    JNIEnv *env, jobject self, jint pid, jboolean terminate) {
+    (void)env;
+    (void)self;
     if (terminate) {
         kill(-pid, SIGKILL);
         kill(pid, SIGKILL);
     }
     int status;
-    while (waitpid(pid, &status, 0) < 0) {
+    pid_t result;
+    while ((result = waitpid(pid, &status, terminate ? 0 : WNOHANG)) < 0) {
         if (errno != EINTR) return -1;
     }
+    if (result == 0) return -2;
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }

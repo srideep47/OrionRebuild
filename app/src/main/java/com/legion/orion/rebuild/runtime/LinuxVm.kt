@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.net.Uri
+import android.os.StatFs
 import android.system.Os
 import com.legion.orion.terminal.TerminalSession
 import kotlinx.coroutines.Dispatchers
@@ -15,19 +16,35 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
+
+enum class VmGuest(val label: String) { Debian("Debian ARM64"), Ubuntu("Ubuntu desktop") }
+
+data class RunningVm(val console: TerminalSession, val display: File?)
 
 class LinuxVm(private val context: Context) {
     private val runtime = File(context.filesDir, "vm")
     private val disk = File(runtime, "debian.qcow2")
     private val socket = File(runtime, "control.sock")
+    private val ubuntu = File(runtime, "ubuntu")
+    private val display = File(ubuntu, "display.sock")
 
-    suspend fun boot(image: Uri?, progress: (String) -> Unit): TerminalSession = withContext(Dispatchers.IO) {
+    val ubuntuInstalled: Boolean get() = File(ubuntu, ".ready").isFile
+
+    suspend fun boot(guest: VmGuest, image: Uri?, progress: (String) -> Unit): RunningVm = withContext(Dispatchers.IO) {
         provision(progress)
-        if (!disk.isFile) {
+        val graphical = guest == VmGuest.Ubuntu
+        if (graphical && !ubuntuInstalled) {
+            val source = requireNotNull(image) { "Import an Ubuntu desktop ZIP first." }
+            context.contentResolver.openInputStream(source)?.use { importUbuntu(it, progress) }
+                ?: error("Could not open the Ubuntu desktop ZIP.")
+        }
+        if (!graphical && !disk.isFile) {
             progress("Preparing Debian 13 ARM64 · 432 MB")
             if (image != null) {
                 context.contentResolver.openInputStream(image)?.use { copyDisk(it, progress) }
@@ -56,9 +73,23 @@ class LinuxVm(private val context: Context) {
         val cpus = Runtime.getRuntime().availableProcessors().coerceIn(1, if (mib >= 8192) 8 else 4)
         val common = File(runtime, "qemu")
         val shared = File(context.filesDir, "projects")
+        val workingDirectory = if (graphical) ubuntu else runtime
         socket.delete()
+        if (graphical) display.delete()
 
-        progress("Starting Debian · $cpus vCPUs · $memory MiB")
+        val graphics = if (graphical) listOf(
+            "-device", "virtio-gpu-pci",
+            "-device", "virtio-rng-pci",
+            "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+            "-vnc", "unix:${display.path}",
+        ) else emptyList()
+        val seed = if (File(workingDirectory, "seed.iso").isFile) listOf(
+            "-drive", "if=none,id=seed,file=seed.iso,format=raw,readonly=on",
+            "-device", "virtio-blk-pci,drive=seed",
+        ) else emptyList()
+        val rootDisk = if (graphical) "ubuntu.qcow2" else "work.qcow2"
+        val bootArguments = if (graphical) UBUNTU_BOOT_ARGUMENTS else BOOT_ARGUMENTS
+        progress("Starting ${guest.label} · $cpus vCPUs · $memory MiB")
         val arguments = listOf(
             File(common, "bin/qemu-system-aarch64").path,
             "-L", File(common, "share/qemu").path,
@@ -73,27 +104,28 @@ class LinuxVm(private val context: Context) {
             "-serial", "chardev:console",
             "-monitor", "none",
             "-qmp", "unix:${socket.path},server=on,wait=off",
-            "-kernel", File(runtime, "vmlinuz").path,
-            "-initrd", File(runtime, "initrd").path,
-            "-append", BOOT_ARGUMENTS,
-            "-drive", "if=none,id=rootfs,file=work.qcow2,format=qcow2",
+            "-kernel", File(workingDirectory, "vmlinuz").path,
+            "-initrd", File(workingDirectory, "initrd").path,
+            "-append", bootArguments,
+            "-drive", "if=none,id=rootfs,file=$rootDisk,format=qcow2",
             "-device", "virtio-blk-pci,drive=rootfs",
-            "-drive", "if=none,id=seed,file=seed.iso,format=raw,readonly=on",
-            "-device", "virtio-blk-pci,drive=seed",
             "-netdev", "user,id=network",
             "-device", "virtio-net-pci,netdev=network",
             "-fsdev", "local,id=projects,path=${shared.path},security_model=none,multidevs=remap",
             "-device", "virtio-9p-pci,fsdev=projects,mount_tag=$PROJECT_SHARE",
-        )
-        TerminalSession(
-            arguments,
-            System.getenv() + mapOf(
-                "LD_LIBRARY_PATH" to File(common, "lib").path,
-                "TMPDIR" to File(runtime, "tmp").path,
-                "HOME" to runtime.path,
-                "TERM" to "xterm-256color",
+        ) + graphics + seed
+        RunningVm(
+            TerminalSession(
+                arguments,
+                System.getenv() + mapOf(
+                    "LD_LIBRARY_PATH" to File(common, "lib").path,
+                    "TMPDIR" to File(runtime, "tmp").path,
+                    "HOME" to workingDirectory.path,
+                    "TERM" to "xterm-256color",
+                ),
+                workingDirectory,
             ),
-            runtime,
+            display.takeIf { graphical },
         )
     }
 
@@ -185,6 +217,65 @@ class LinuxVm(private val context: Context) {
         }
     }
 
+    private suspend fun importUbuntu(input: InputStream, progress: (String) -> Unit) {
+        val staging = File(runtime, "ubuntu-import")
+        staging.deleteRecursivelySafely()
+        check(staging.mkdir()) { "Could not create the Ubuntu image directory." }
+        try {
+            val required = setOf("ubuntu.qcow2", "vmlinuz", "initrd")
+            val entries = mutableSetOf<String>()
+            val available = StatFs(runtime.path).availableBytes - 512L * 1024 * 1024
+            var total = 0L
+            var reported = 0L
+            progress("Importing the Ubuntu desktop image")
+            ZipInputStream(input.buffered()).use { archive ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val entry = archive.nextEntry ?: break
+                    val name = entry.name
+                    require(!entry.isDirectory && (name in required || name == "seed.iso") && entries.add(name)) {
+                        "Unexpected file in the Ubuntu desktop ZIP."
+                    }
+                    FileOutputStream(File(staging, name)).use { output ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val count = archive.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= available) { "Free up storage to import this Ubuntu desktop." }
+                            output.write(buffer, 0, count)
+                            if (total - reported >= 16 * 1024 * 1024) {
+                                progress("Importing Ubuntu · ${total / 1_000_000} MB")
+                                reported = total
+                            }
+                        }
+                        check(output.channel.size() > 0) { "The Ubuntu ZIP contains an empty $name." }
+                        output.fd.sync()
+                    }
+                }
+            }
+            check(entries.containsAll(required)) { "Ubuntu desktop requires ubuntu.qcow2, vmlinuz, and initrd." }
+            validateUbuntuDisk(File(staging, "ubuntu.qcow2"))
+            File(staging, ".ready").writeText("Ubuntu ARM64 desktop\n")
+            check(!ubuntu.exists() && staging.renameTo(ubuntu)) { "Could not save the Ubuntu desktop image." }
+        } finally {
+            staging.deleteRecursivelySafely()
+        }
+    }
+
+    private fun validateUbuntuDisk(disk: File) {
+        RandomAccessFile(disk, "r").use { header ->
+            require(header.length() >= 104 && header.readInt() == 0x514649fb) { "Ubuntu requires a QCOW2 disk." }
+            val version = header.readInt()
+            require(version == 2 || version == 3) { "Unsupported Ubuntu QCOW2 version." }
+            require(header.readLong() == 0L && header.readInt() == 0) { "Use a self-contained Ubuntu disk." }
+            if (version == 3) {
+                header.seek(72)
+                require((header.readLong() and 4L) == 0L) { "Use a QCOW2 disk without an external data file." }
+            }
+        }
+    }
+
     companion object {
         private const val PROJECT_SHARE = "orion-projects"
         // The guest's administrative serial console is attached only to Orion's private PTY.
@@ -192,6 +283,9 @@ class LinuxVm(private val context: Context) {
             "systemd.debug_shell systemd.default_debug_tty=ttyAMA0 " +
             "systemd.mask=serial-getty@ttyAMA0.service systemd.mask=orion-console.service " +
             "systemd.mask=ssh.service systemd.mask=apparmor.service"
+        private const val UBUNTU_BOOT_ARGUMENTS = "root=/dev/vda1 rw console=ttyAMA0 loglevel=4 " +
+            "systemd.debug_shell=/dev/ttyAMA0 " +
+            "systemd.mask=serial-getty@ttyAMA0.service systemd.mask=ssh.service"
         private const val IMAGE_BYTES = 431_816_704L
         private const val IMAGE_URL = "https://cloud.debian.org/images/cloud/trixie/20261123-2671/debian-13-generic-arm64-20261123-2671.qcow2"
         private const val IMAGE_SHA512 = "bf83391b5a7b0c6bb33312befe7b092286b719544dd25d62f4acda627841ad192ab252c32d4e756419c276f8ec6e72dae53c917234475bcc687fc7d6fa919e99"

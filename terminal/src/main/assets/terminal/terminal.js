@@ -7,10 +7,10 @@ const terminal = new Terminal({
   cursorBlink: true,
   scrollback: 2500,
   theme: {
-    background: '#10151d',
-    foreground: '#e1e9f2',
-    cursor: '#8af0cd',
-    selectionBackground: '#2d5360',
+    background: '#1b1420',
+    foreground: '#f5eaf3',
+    cursor: '#ffad8c',
+    selectionBackground: '#53394f',
   },
 });
 

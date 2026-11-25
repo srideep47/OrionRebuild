@@ -2,15 +2,17 @@
 
 Orion is a native Android workspace for development on ARM64 phones. The app runs its Linux tools and Android builds on the phone. A PC can install the debug build and collect test results over ADB.
 
+The [workstation roadmap](docs/workstation-roadmap.md) tracks the desktop workflows and device tests still ahead.
+
 ## Workspace
 
 - **Agents** opens Claude Code, Codex, Grok Build, Gemini CLI, Antigravity CLI, or a custom cloud command in the selected project. Each provider manages its own sign-in and permissions. The setup action installs or updates the vendor CLI in the shared Ubuntu installation.
 - **Files** browses and edits project files, imports Android documents, and exports project source ZIPs. The editor detects changes on disk before saving, including edits from an agent.
 - **Terminal** connects a touch-friendly terminal and hardware keyboard to a Linux PTY. Each project has its own persistent working directory and shell for the lifetime of the Android workspace.
 - **Git** shows real status and diffs and stages and commits changes. Use the terminal for branches, remotes, and Git identity settings.
-- **Build** runs the workspace's Gradle wrapper or builds the Java Android starter offline with an ARM64 JDK and Android SDK. The APK can be installed, launched, or saved from the same screen.
+- **Build** saves a Build command and a Run command for each project. Both run in a Linux terminal from the project root, with live output, exit status, and a Stop button. Android projects can also use the Gradle or offline **Build APK** workflow and install, launch, or save the APK from the same screen.
 - **Linux packages** runs APT in Ubuntu. Use the terminal to work with other trusted ARM64 tool distributions.
-- **Linux VM** boots a headless Debian 13 ARM64 guest with a persistent 16 GiB virtual disk and shares the Android workspace directory at `/projects`. The setup accepts the pinned Debian image from disk or downloads it and checks SHA-512.
+- **Linux VM** boots a headless Debian 13 ARM64 guest or imports a bootable Ubuntu ARM64 desktop. Debian has a persistent 16 GiB virtual disk and accepts the pinned image from disk or a checksum-verified download. Both guests can mount the Android workspace directory at `/projects`.
 
 There is no bundled local inference runtime or local model. Cloud agents need a network connection and a provider account. Sessions use a stable project path so CLI context stays with the project.
 
@@ -32,7 +34,11 @@ Open Orion Rebuild and create an Android app project. Use the Build screen to pr
 
 `:app` manages projects, Compose screens, and the Ubuntu and Debian launchers. `:terminal` contains the PTY and local xterm.js renderer. `:buildtools` contains the Android toolchain and APK build and install paths. The scripts in `tools` reproduce the guest boot files and the development image from a test device.
 
-Ubuntu ARM64 uses PRoot on the Android kernel. It shares project files directly with the editor and Git. Debian runs a separate kernel under QEMU software emulation. The guest needs more memory and takes longer to start, especially on older phones. The VM uses a 9p mount for projects. The separate Linux kernel enables testing of workloads that require systemd or containers. APT updates packages inside each Linux environment. Updating the VM's boot kernel and initramfs requires an updated Orion APK. Android's app sandbox applies to Orion and its subprocesses. The debug APK targets the legacy private-data execution behavior needed by this sideload build.
+Ubuntu ARM64 uses PRoot on the Android kernel for Orion’s editor, Git, and terminal. The Debian and Ubuntu VM profiles use separate kernels under QEMU software emulation. The guest needs more memory and takes longer to start, especially on older phones. The VM uses a 9p mount for projects. The separate Linux kernel enables testing of workloads that require systemd or containers. APT updates packages inside each Linux environment. Updated Debian boot files ship in Orion APK updates. Ubuntu uses the matching kernel and initramfs from its imported image. Android's app sandbox applies to Orion and its subprocesses. The debug APK targets the legacy private-data execution behavior needed by this sideload build.
+
+### Ubuntu desktop images
+
+Use **Linux VM → Import Ubuntu desktop ZIP** to import a prepared ARM64 Ubuntu guest. Put `ubuntu.qcow2`, `vmlinuz`, and `initrd` at the ZIP root, with `seed.iso` optional for NoCloud configuration. The QCOW2 disk must be self-contained and boot from `/dev/vda1` with the included kernel. Prepare the display server and desktop session inside the guest and use a kernel with VirtIO GPU support. Orion carries the desktop display and input over an app-private Unix socket. The **Console** control switches to the guest’s serial terminal. Once imported, **Boot Ubuntu desktop** starts the same persistent guest.
 
 xterm.js and FitAddon include their license files in the terminal assets. The Ubuntu, OpenJDK, Android SDK, and AndroidIDE build tools were carried over from OrionAndroid's device runtime. The QEMU bundle uses Termux's ARM64 headless packages. The Debian kernel and initramfs come from the same pinned Debian cloud image used for the VM.
 

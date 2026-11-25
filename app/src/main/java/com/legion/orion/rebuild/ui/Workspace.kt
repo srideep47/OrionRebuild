@@ -3,6 +3,7 @@ package com.legion.orion.rebuild.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,15 +11,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -31,6 +36,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.legion.orion.rebuild.R
+import com.legion.orion.rebuild.runtime.VmGuest
+import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.rebuild.workspace.Starter
 import com.legion.orion.terminal.TerminalSession
 import com.legion.orion.terminal.TerminalView
@@ -41,6 +48,7 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel) {
     var newProject by remember { mutableStateOf(false) }
     var packages by remember { mutableStateOf(false) }
     var vm by remember { mutableStateOf(false) }
+    var terminalPinned by rememberSaveable { mutableStateOf(false) }
     val importProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) model.importProject(it)
     }
@@ -55,39 +63,57 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel) {
         }
     }
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val project = state.selected
+    val width = LocalConfiguration.current.screenWidthDp
+    val expanded = width >= 640
+    val showDock = state.ready && project != null
+    val canPinTerminal = width >= 680 && showDock && state.current.panel != Panel.Terminal
+    val showPinnedTerminal = canPinTerminal && terminalPinned
+    LaunchedEffect(project?.id, showPinnedTerminal) {
+        if (showPinnedTerminal) model.ensureShell()
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            WorkspaceBar(state, onLibrary = { library = true }, onPackages = { packages = true }, onVm = { vm = true })
+            WorkspaceBar(
+                state, onLibrary = { library = true }, onPackages = { packages = true }, onVm = { vm = true },
+                showTerminalToggle = canPinTerminal, terminalPinned = terminalPinned,
+                toggleTerminal = { terminalPinned = !terminalPinned },
+            )
         },
         bottomBar = {
-            if (state.ready && state.selected != null && !keyboardOpen) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    for (panel in Panel.entries) {
-                        NavigationBarItem(
-                            selected = state.current.panel == panel,
-                            onClick = { model.panel(panel) },
-                            icon = { WorkspaceIcon(panel.icon, contentDescription = null) },
-                            label = { Text(panel.label, maxLines = 1) },
-                        )
-                    }
-                }
+            if (showDock && !expanded && !keyboardOpen) {
+                WorkspaceDock(state.current.panel, vertical = false, select = model::panel)
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             when {
                 !state.ready -> Setup(state, model::prepare)
-                state.selected == null -> EmptyWorkspace(state.creating) { newProject = true }
-                state.current.panel == Panel.Terminal -> TerminalPanel(state.current.terminal, model::openShell)
-                else -> key(state.selected.id, state.current.panel) {
-                    when (state.current.panel) {
-                        Panel.Agents -> AgentsPanel(state.current, model)
-                        Panel.Files -> FilesPanel(state.current, model)
-                        Panel.Terminal -> Unit
-                        Panel.Git -> GitPanel(state.current, model)
-                        Panel.Build -> BuildPanel(state.current, model)
+                project == null -> EmptyWorkspace(state.creating) { newProject = true }
+                else -> Row(Modifier.fillMaxSize()) {
+                    if (expanded) WorkspaceDock(state.current.panel, vertical = true, select = model::panel)
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().padding(if (expanded) 8.dp else 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WorkspaceWindow(Modifier.weight(1f).fillMaxHeight(), framed = expanded) {
+                            key(project.id, state.current.panel) {
+                                when (state.current.panel) {
+                                    Panel.Agents -> AgentsPanel(state.current, model)
+                                    Panel.Files -> FilesPanel(state.current, model)
+                                    Panel.Terminal -> TerminalPanel(state.current.terminal, model::openShell)
+                                    Panel.Git -> GitPanel(state.current, model)
+                                    Panel.Build -> BuildPanel(state.current, model)
+                                }
+                            }
+                        }
+                        if (showPinnedTerminal) {
+                            WorkspaceWindow(Modifier.weight(1f).fillMaxHeight(), framed = true) {
+                                key(project.id) { TerminalPanel(state.current.terminal, model::openShell) }
+                            }
+                        }
                     }
                 }
             }
@@ -157,13 +183,23 @@ private fun WorkspaceBar(
     onLibrary: () -> Unit,
     onPackages: () -> Unit,
     onVm: () -> Unit,
+    showTerminalToggle: Boolean,
+    terminalPinned: Boolean,
+    toggleTerminal: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WorkspaceIcon(R.drawable.ic_terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Surface(
+                modifier = Modifier.size(34.dp), shape = RoundedCornerShape(9.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    WorkspaceIcon(R.drawable.ic_terminal, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
             Column(Modifier.weight(1f).clickable(onClick = onLibrary).padding(horizontal = 12.dp, vertical = 11.dp)) {
                 Text(
                     state.selected?.name ?: "Orion",
@@ -187,8 +223,27 @@ private fun WorkspaceBar(
             IconButton(onClick = onVm, enabled = state.ready) {
                 WorkspaceIcon(R.drawable.ic_computer, contentDescription = "Linux VM")
             }
+            if (showTerminalToggle) {
+                IconToggleButton(checked = terminalPinned, onCheckedChange = { toggleTerminal() }) {
+                    WorkspaceIcon(
+                        R.drawable.ic_terminal,
+                        contentDescription = if (terminalPinned) "Hide side terminal" else "Show side terminal",
+                        tint = if (terminalPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun WorkspaceWindow(modifier: Modifier, framed: Boolean, content: @Composable () -> Unit) {
+    if (framed) {
+        Surface(
+            modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) { content() }
+    } else Box(modifier) { content() }
 }
 
 @Composable
@@ -496,27 +551,90 @@ private fun GitPanel(state: ProjectState, model: WorkspaceViewModel) {
 
 @Composable
 private fun BuildPanel(state: ProjectState, model: WorkspaceViewModel) {
+    var editingCommands by rememberSaveable { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
     ) { if (it != null) model.exportApk(it) }
+    val task = state.projectTask
+    val idle = !state.building && task?.active != true
     Column(Modifier.fillMaxSize()) {
-        ToolHeading("On-device build") {
-            Button(onClick = model::build, enabled = !state.building) { Text("Build APK") }
+        ToolHeading("Build and run") {
+            TextButton(onClick = { editingCommands = true }) { Text("Commands") }
         }
-        if (state.building) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (state.apk != null) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                TextButton(onClick = model::install) { Text("Install APK") }
-                TextButton(onClick = model::launchApk) { Text("Launch app") }
-                TextButton(onClick = { export.launch(state.apk.name) }) { Text("Save APK") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { model.runProjectCommand(ProjectAction.Build) }, enabled = idle && state.commands.build.isNotBlank()) {
+                Text("Build")
+            }
+            Button(onClick = { model.runProjectCommand(ProjectAction.Run) }, enabled = idle && state.commands.run.isNotBlank()) {
+                Text("Run")
+            }
+            if (task?.active == true && task.terminal != null) {
+                TextButton(onClick = model::stopProjectCommand, enabled = !task.stopping) { Text("Stop") }
             }
         }
-        val scroll = rememberScrollState()
-        LaunchedEffect(state.buildLog.length) { scroll.scrollTo(scroll.maxValue) }
-        Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(14.dp)) {
-            LogText(state.buildLog.ifBlank { "Build an Android project with its Gradle wrapper or the Android starter. For other builds, use the Linux terminal." })
+        if (state.canBuildApk || state.apk != null || state.building) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                TextButton(onClick = model::build, enabled = idle) { Text("Build APK") }
+                if (state.apk != null) {
+                    TextButton(onClick = model::install) { Text("Install APK") }
+                    TextButton(onClick = model::launchApk) { Text("Launch app") }
+                    TextButton(onClick = { export.launch(state.apk.name) }) { Text("Save APK") }
+                }
+            }
+        }
+        if (task != null) {
+            val status = when {
+                task.exitCode != null && task.stopping -> "Stopped (exit ${task.exitCode})"
+                task.exitCode != null -> "Exit ${task.exitCode}"
+                task.stopping -> "Stopping"
+                task.terminal == null -> "Starting"
+                else -> "Running"
+            }
+            Text("${task.action.label} · $status", Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+            if (task.terminal != null) TerminalContent(task.terminal, Modifier.weight(1f))
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            if (state.building) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val scroll = rememberScrollState()
+            LaunchedEffect(state.buildLog.length) { scroll.scrollTo(scroll.maxValue) }
+            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(14.dp)) {
+                if (state.buildLog.isNotBlank()) LogText(state.buildLog)
+                else if (state.commands.build.isBlank() && state.commands.run.isBlank()) {
+                    Text("Use Commands to set how this project builds and runs.")
+                }
+            }
         }
     }
+    if (editingCommands) ProjectCommandsDialog(state.commands, { editingCommands = false }) {
+        model.saveCommands(it)
+        editingCommands = false
+    }
+}
+
+@Composable
+private fun ProjectCommandsDialog(commands: ProjectCommands, close: () -> Unit, save: (ProjectCommands) -> Unit) {
+    var build by rememberSaveable(commands.build) { mutableStateOf(commands.build) }
+    var run by rememberSaveable(commands.run) { mutableStateOf(commands.run) }
+    val keyboard = KeyboardOptions(autoCorrectEnabled = false)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Project commands") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Commands run with Bash from the project root.")
+                OutlinedTextField(
+                    build, { build = it }, label = { Text("Build command") }, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = keyboard, maxLines = 4,
+                )
+                OutlinedTextField(
+                    run, { run = it }, label = { Text("Run command") }, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = keyboard, maxLines = 4,
+                )
+            }
+        },
+        confirmButton = { Button(onClick = { save(ProjectCommands(build, run)) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -554,37 +672,60 @@ private fun PackagesDialog(session: TerminalSession?, run: (String, String) -> U
 
 @Composable
 private fun VmDialog(state: WorkspaceUiState, model: WorkspaceViewModel, close: () -> Unit) {
-    val selectImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image ->
-        if (image != null) model.bootVm(image)
+    val selectDebian = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image ->
+        if (image != null) model.bootVm(VmGuest.Debian, image)
     }
+    val selectUbuntu = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image ->
+        if (image != null) model.bootVm(VmGuest.Ubuntu, image)
+    }
+    var showDesktop by rememberSaveable(state.vmGuest) { mutableStateOf(state.vmGuest == VmGuest.Ubuntu) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().padding(10.dp), shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxSize()) {
-                ToolHeading("Debian ARM64 VM") {
-                    IconButton(onClick = close) { WorkspaceIcon(R.drawable.ic_close, "Close VM console") }
+                ToolHeading(if (state.vmPreparing || state.vmRunning) state.vmGuest.label else "Linux VM") {
+                    IconButton(onClick = close) { WorkspaceIcon(R.drawable.ic_close, "Close Linux VM") }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
                     if (state.vmRunning) {
                         TextButton(onClick = model::stopVm) { Text("Shut down") }
-                        TextButton(onClick = model::openVmProject, enabled = state.selected != null) { Text("Open project") }
+                        if (!showDesktop || state.vmDisplay == null) {
+                            TextButton(onClick = model::openVmProject, enabled = state.selected != null) { Text("Open project") }
+                        }
+                        if (state.vmDisplay != null) {
+                            TextButton(onClick = { showDesktop = !showDesktop }) {
+                                Text(if (showDesktop) "Console" else "Desktop")
+                            }
+                        }
                     } else {
-                        TextButton(onClick = { model.bootVm() }, enabled = !state.vmPreparing) { Text("Boot VM") }
-                        TextButton(onClick = { selectImage.launch(arrayOf("*/*")) }, enabled = !state.vmPreparing) {
+                        TextButton(onClick = { model.bootVm(VmGuest.Debian) }, enabled = !state.vmPreparing) { Text("Boot Debian") }
+                        TextButton(onClick = { selectDebian.launch(arrayOf("*/*")) }, enabled = !state.vmPreparing) {
                             Text("Use Debian disk file")
                         }
                     }
                 }
+                if (!state.vmRunning) {
+                    TextButton(
+                        enabled = !state.vmPreparing,
+                        onClick = {
+                            if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu)
+                            else selectUbuntu.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) { Text(if (state.ubuntuDesktopInstalled) "Boot Ubuntu desktop" else "Import Ubuntu desktop ZIP") }
+                }
                 if (state.vmPreparing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                val session = state.vmSession
                 if (state.vmMessage.isNotEmpty()) {
                     Text(state.vmMessage, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (session != null) TerminalContent(session, Modifier.weight(1f))
-                else Text(
-                    "Boot a separate Debian kernel for software that needs systemd or containers. The first boot prepares a 432 MB disk image.",
-                    Modifier.padding(14.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                when {
+                    showDesktop && state.vmDisplay != null -> DesktopViewer(state.vmDisplay, Modifier.weight(1f))
+                    state.vmSession != null -> TerminalContent(state.vmSession, Modifier.weight(1f))
+                    !state.vmPreparing -> Text(
+                        "Debian opens a console for systemd and containers. Ubuntu desktop opens a graphical ARM64 Linux session.",
+                        Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -633,7 +774,7 @@ private fun WorkspaceIcon(
     Icon(painterResource(resource), contentDescription, tint = tint)
 }
 
-private val Panel.icon: Int
+internal val Panel.icon: Int
     get() = when (this) {
         Panel.Agents -> R.drawable.ic_smart_toy
         Panel.Files -> R.drawable.ic_folder

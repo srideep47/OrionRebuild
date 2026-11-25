@@ -15,6 +15,7 @@ import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 
 data class Project(val id: String, val name: String, val root: File)
+data class ProjectCommands(val build: String = "", val run: String = "")
 
 enum class Starter(val label: String) { Empty("Empty project"), Android("Android app"), Native("C project") }
 
@@ -25,6 +26,18 @@ class Projects(private val context: Context) {
     var selected: String?
         get() = preferences.getString("selected", null)
         set(value) { preferences.edit().putString("selected", value).apply() }
+
+    fun commands(project: Project) = ProjectCommands(
+        build = preferences.getString("build:${project.id}", "").orEmpty(),
+        run = preferences.getString("run:${project.id}", "").orEmpty(),
+    )
+
+    fun saveCommands(project: Project, commands: ProjectCommands) {
+        preferences.edit()
+            .putString("build:${project.id}", commands.build)
+            .putString("run:${project.id}", commands.run)
+            .apply()
+    }
 
     fun list(): List<Project> {
         val records = JSONArray(preferences.getString("projects", "[]"))
@@ -59,7 +72,12 @@ class Projects(private val context: Context) {
             for (item in list() + project) {
                 records.put(JSONObject().put("id", item.id).put("name", item.name))
             }
-            check(preferences.edit().putString("projects", records.toString()).commit()) {
+            val edit = preferences.edit().putString("projects", records.toString())
+            if (starter == Starter.Native) {
+                edit.putString("build:${project.id}", "make")
+                    .putString("run:${project.id}", "./hello")
+            }
+            check(edit.commit()) {
                 "Could not save the new project."
             }
             return project
