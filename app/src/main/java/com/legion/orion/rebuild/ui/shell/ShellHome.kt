@@ -35,6 +35,7 @@ internal fun ShellHome(
     val projects = state.projects
     val last = shell.openWindows.firstOrNull()
     val activeJobs = shell.jobs.filter { it.active }
+    val requests = shell.attention.filter { it.state == OrionJobState.NeedsYou || it.state == OrionJobState.Failed }
     val interrupted = shell.jobs.count { it.state == OrionJobState.Interrupted && !it.seen }
     Column(Modifier.fillMaxSize().background(OrionColors.bg).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -57,11 +58,11 @@ internal fun ShellHome(
                 .padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusGlyph(OrionJobState.NeedsYou, size = 15.dp)
-                    ShellText("Needs you · ${shell.attention.size}", Modifier.weight(1f), color = OrionColors.label, bold = true)
+                    ShellText("Needs you · ${requests.size}", Modifier.weight(1f), color = OrionColors.label, bold = true)
                     ShellAction("See all") { attention(0) }
                 }
-                if (shell.attention.isEmpty()) ShellText("No jobs need attention", Modifier.padding(bottom = 8.dp))
-                shell.attention.take(3).forEach { job ->
+                if (requests.isEmpty()) ShellText("No jobs need attention", Modifier.padding(bottom = 8.dp))
+                requests.take(3).forEach { job ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatusGlyph(job.state, size = 18.dp)

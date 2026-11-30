@@ -90,7 +90,7 @@ internal fun ShellOverview(shell: ShellState, projects: List<Project>, focusSear
                 val cards = if (grouped) windows.sortedBy { shell.jobFor(it)?.priority ?: 5 } else windows
                 items(cards.chunked(2), key = { it.first().id }) { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { w -> WindowCard(w, shell.jobFor(w), Modifier.weight(1f), { open(w) }, { menu(w) }) }
+                        pair.forEach { w -> WindowCard(w, shell.jobFor(w), w.id == shell.activeId, Modifier.weight(1f), { open(w) }, { menu(w) }) }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
@@ -123,7 +123,7 @@ internal fun ShellOverview(shell: ShellState, projects: List<Project>, focusSear
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WindowCard(w: ShellWindow, job: ShellJob?, modifier: Modifier, open: () -> Unit, menu: () -> Unit) {
+private fun WindowCard(w: ShellWindow, job: ShellJob?, current: Boolean, modifier: Modifier, open: () -> Unit, menu: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val ring = when (job?.state) {
         OrionJobState.Failed -> OrionColors.failed
@@ -143,8 +143,21 @@ private fun WindowCard(w: ShellWindow, job: ShellJob?, modifier: Modifier, open:
             ShellText(w.title, Modifier.weight(1f), size = 14, bold = true, color = OrionColors.label)
             if (job != null) StatusGlyph(job.state, size = 14.dp)
         }
-        ShellText(job?.summary?.takeIf(String::isNotBlank) ?: w.ui["path"] ?: w.ui["url"] ?: w.type.label, size = 12)
+        val summary = job?.summary?.takeIf(String::isNotBlank) ?: when (w.type) {
+            WindowType.Files -> w.ui["directory"].orEmpty().ifEmpty { "Project root" }
+            WindowType.Editor -> w.ui["document"].orEmpty().ifEmpty { "Choose a file" }
+            WindowType.Browser, WindowType.Preview -> w.ui["url"].orEmpty().ifEmpty { "No page open" }
+            else -> null
+        }
+        if (summary != null) ShellText(summary, size = 12)
         Spacer(Modifier.weight(1f))
-        ShellText(if (!w.open) "Background" else job?.state?.label ?: if (w.pinned) "Pinned" else "Window", size = 11)
+        val note = when {
+            !w.open -> "Background"
+            current -> "You were here"
+            job != null -> job.state.label
+            w.pinned -> "Pinned"
+            else -> null
+        }
+        if (note != null) ShellText(note, size = 11)
     }
 }
