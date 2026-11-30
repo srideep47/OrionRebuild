@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion in Android notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.n{background:rgba(44,44,46,.92);border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.nh{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.app{width:20px;height:20px;border-radius:6px;background:#0A84FF;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.na{display:flex;gap:18px;font-size:14px;font-weight:600;color:#64B5FF;padding-top:2px}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #0B0B0C; display: flex; flex-direction: column; gap: 8px; padding: 56px 10px 24px; overflow: hidden">
+  <div style="font-size: 15px; font-weight: 600; padding: 0 8px 6px" class="sec">Notifications</div>
+
+  <div class="n">
+    <div class="nh"><span class="app">O</span><span style="font-weight: 600">Orion</span><span class="sec">· ongoing</span></div>
+    <div style="font-size: 15px; font-weight: 600">10 jobs running in 3 projects</div>
+    <div style="height: 4px; border-radius: 2px; background: #3A3A3C; overflow: hidden"><div style="width: 64%; height: 4px; background: #0A84FF"></div></div>
+    <div class="sec" style="font-size: 13px">Build x86_64 64% · 7 agents working · Metro and uvicorn serving</div>
+    <div class="na"><span>Open Orion</span><span>Overview</span></div>
+  </div>
+
+  <div class="n" style="outline: 1.5px solid rgba(255,159,10,.55)">
+    <div class="nh"><span class="app">O</span><span style="font-weight: 600">Orion</span><span class="sec">· tally-app · 4 min</span></div>
+    <div style="font-size: 15px; font-weight: 600">Claude 4 wants to run a command</div>
+    <div class="mono" style="font-size: 12.5px; background: rgba(0,0,0,.4); border-radius: 8px; padding: 6px 8px">npx expo install expo-notifications</div>
+    <div class="na"><span>Allow once</span><span>Deny</span><span>Open</span></div>
+  </div>
+
+  <div class="n" style="outline: 1.5px solid rgba(255,159,10,.55)">
+    <div class="nh"><span class="app">O</span><span style="font-weight: 600">Orion</span><span class="sec">· scribe-ai · 11 min</span></div>
+    <div style="font-size: 15px; font-weight: 600">Codex 7 asked</div>
+    <div style="font-size: 14px; line-height: 1.4">Should the embeddings cache live in ~/.cache/scribe or inside the project’s .scribe folder?</div>
+    <div style="height: 40px; border-radius: 20px; background: rgba(0,0,0,.4); display: flex; align-items: center; padding: 0 6px 0 14px; font-size: 14px" class="sec"><span style="flex: 1">Reply to Codex 7</span><span style="width: 30px; height: 30px; border-radius: 15px; background: #0A84FF; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></span></div>
+  </div>
+
+  <div class="n" style="outline: 1.5px solid rgba(255,69,58,.5)">
+    <div class="nh"><span class="app">O</span><span style="font-weight: 600">Orion</span><span class="sec">· tally-app · 2 min</span></div>
+    <div style="font-size: 15px; font-weight: 600">Build #14 failed</div>
+    <div class="sec" style="font-size: 13px">mergeReleaseResources: ic_notify not found</div>
+    <div class="na"><span>Open log beside Claude 4</span><span>Re-run</span></div>
+  </div>
+
+  <div class="n" style="flex-direction: row; align-items: center">
+    <span class="app">O</span>
+    <div style="flex: 1"><div style="font-size: 15px; font-weight: 600">4 agents finished</div><div class="sec" style="font-size: 13px">Codex 2, Claude 3, Claude 9, Codex 4</div></div>
+    <span class="sec">⌄</span>
+  </div>
+
+  <div class="sec" style="font-size: 12px; line-height: 1.45; padding: 6px 8px 0">You choose which events notify you in Settings. Approvals and failures are on by default; finished jobs are grouped silently.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

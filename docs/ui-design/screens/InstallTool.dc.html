@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — install a tool</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:12px 8px 6px}
+.card{background:#1C1C1E;border-radius:16px;overflow:hidden}
+.res{display:flex;gap:12px;padding:12px 14px;border-bottom:0.5px solid rgba(84,84,88,.6);align-items:flex-start}
+.src{font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 7px}
+.pbtn{height:32px;border-radius:16px;border:0;padding:0 14px;font:600 13.5px Inter,system-ui,sans-serif;color:#fff;background:#3A3A3C;flex:none}
+.lg{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;line-height:1.6;white-space:pre;color:rgba(235,235,245,.72)}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; padding: 32px 10px 24px; overflow: hidden">
+  <div style="padding: 8px 6px 10px">
+    <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Install</div>
+    <div class="sec" style="font-size: 13px">Into Orion’s Ubuntu ARM64 workspace</div>
+  </div>
+  <label style="height: 46px; border-radius: 14px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 12px">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,.62)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+    <input aria-label="Search tools and packages" value="rust" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 16px Inter, system-ui, sans-serif">
+  </label>
+
+  <div class="h">Ways to install Rust</div>
+  <div class="card">
+    <div class="res">
+      <div style="flex: 1">
+        <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 16px; font-weight: 600">rustup</span><span class="src" style="background: rgba(48,209,88,.18); color: #30D158">Recommended</span></div>
+        <div class="sec" style="font-size: 13px; line-height: 1.4; margin-top: 3px">Official Rust installer. Latest stable, updates with <span class="mono" style="font-size: 12px">rustup update</span>.</div>
+        <div class="sec mono" style="font-size: 11.5px; margin-top: 4px">~/.rustup · all projects</div>
+      </div>
+      <button class="pbtn" style="background: #0A84FF">Install</button>
+    </div>
+    <div class="res" style="border-bottom: 0">
+      <div style="flex: 1">
+        <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 16px; font-weight: 600">rustc + cargo</span><span class="src" style="background: #3A3A3C; color: #fff">Ubuntu APT</span></div>
+        <div class="sec" style="font-size: 13px; line-height: 1.4; margin-top: 3px">Ubuntu’s packaged version. Older, updated with the system.</div>
+      </div>
+      <button class="pbtn">Install</button>
+    </div>
+  </div>
+
+  <div class="h">Installing now</div>
+  <div class="card">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px">
+      <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>
+      <span style="flex: 1; font-size: 15px; font-weight: 600">uv pip install torch</span><span class="sec" style="font-size: 13px">scribe-ai venv</span>
+    </div>
+    <div style="height: 4px; margin: 0 12px; border-radius: 2px; background: #3A3A3C; overflow: hidden"><div style="width: 47%; height: 4px; background: #0A84FF"></div></div>
+    <div style="background: #000; margin: 10px; border-radius: 10px; padding: 8px 10px"><div class="lg">Downloading torch (aarch64)… 47%</div></div>
+  </div>
+
+  <div class="h">Installed recently</div>
+  <div class="card">
+    <div class="res" style="align-items: center"><span class="mono" style="flex: 1; font-size: 14px">ripgrep 14.1</span><span class="src" style="background: #3A3A3C; color: #fff">APT</span></div>
+    <div class="res" style="align-items: center"><span class="mono" style="flex: 1; font-size: 14px">node 22 · npm</span><span class="src" style="background: #3A3A3C; color: #fff">nvm</span></div>
+    <div class="res" style="align-items: center; border-bottom: 0"><span class="mono" style="flex: 1; font-size: 14px">sentence-transformers</span><span class="src" style="background: rgba(191,90,242,.22); color: #D49CFF">scribe-ai venv</span></div>
+  </div>
+  <div style="flex: 1"></div>
+  <div class="sec" style="font-size: 12px; line-height: 1.45; padding: 0 6px">Every install runs as a visible terminal job. Anything you install in a terminal yourself appears here too.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

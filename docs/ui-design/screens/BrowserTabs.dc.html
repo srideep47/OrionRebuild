@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — browser tabs</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.tile{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;flex:none}
+.tab{display:flex;flex-direction:column;gap:6px;min-width:0}
+.th{height:150px;border-radius:14px;background:#F2F2F7;padding:12px 10px;display:flex;flex-direction:column;gap:7px;position:relative;overflow:hidden}
+.bar{height:7px;border-radius:4px;background:#D1D1D6}
+.x{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px}
+.seg{flex:1;height:30px;border-radius:8px;border:0;font:600 12.5px Inter,system-ui,sans-serif;color:#fff;background:transparent;white-space:nowrap}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; padding: 4px 16px 12px; display: flex; align-items: baseline; justify-content: space-between">
+    <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Tabs</div>
+    <span class="sec" style="font-size: 13px">10 open · 3 projects</span>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 10px; display: flex; flex-direction: column; gap: 14px">
+    <sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 8px"><span class="tile" style="background: {{ g.color }}">{{ g.letter }}</span><span style="font-size: 15px; font-weight: 600; flex: 1">{{ g.name }}</span><span class="sec" style="font-size: 13px">{{ g.n }}</span></div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+          <sc-for list="{{ g.tabs }}" as="t" hint-placeholder-count="2">
+            <div class="tab">
+              <div class="th" style="outline: {{ t.ring }}">
+                <div class="bar" style="width: 60%; background: #8E8E93"></div>
+                <div class="bar" style="width: 90%"></div>
+                <div class="bar" style="width: 75%"></div>
+                <div class="bar" style="width: 85%"></div>
+                <div style="height: 34px; border-radius: 8px; background: #E5E5EA; margin-top: 4px"></div>
+                <span class="x" aria-label="Close tab">✕</span>
+              </div>
+              <div style="font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ t.title }}</div>
+              <div class="sec" style="font-size: 11.5px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ t.url }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex: none; background: rgba(28,28,30,.96); border-top: 0.5px solid rgba(84,84,88,.6); padding: 10px 10px 0; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; gap: 2px; background: #2C2C2E; border-radius: 10px; padding: 2px">
+      <button class="seg">All 10</button>
+      <button class="seg">tally 3</button>
+      <button class="seg" style="background: #636366">scribe 4</button>
+      <button class="seg">notes 3</button>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 16px; padding: 0 6px">
+      <span style="color: #0A84FF">Close 4</span>
+      <span style="width: 44px; height: 44px; border-radius: 22px; background: #2C2C2E; display: flex; align-items: center; justify-content: center; font-size: 24px">+</span>
+      <a href="Browser.dc.html" style="font-weight: 600">Done</a>
+    </div>
+    <div style="height: 16px"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const groups = [
+      { name: 'scribe-ai', letter: 'S', color: '#BF5AF2', n: '4 tabs', tabs: [
+        { title: 'scribe-ai API', url: 'localhost:8000/docs', ring: '2.5px solid #0A84FF' },
+        { title: 'localhost:8000', url: '/health → ok', ring: 'none' },
+        { title: 'Streaming responses', url: 'FastAPI docs', ring: 'none' },
+        { title: 'Release history', url: 'pypi.org', ring: 'none' }
+      ]}
+    ];
+    return { groups };
+  }
+}
+</script>
+</body>
+</html>

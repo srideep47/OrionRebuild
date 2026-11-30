@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — projects</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.pc{background:#1C1C1E;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.big{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#000;flex:none}
+.st{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600}
+.qa{flex:1;height:44px;border-radius:14px;border:0;background:#1C1C1E;color:#0A84FF;font:600 14px Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; gap: 10px; padding: 32px 10px 24px; overflow: hidden">
+  <div style="display: flex; align-items: center; padding: 8px 6px 4px">
+    <div style="flex: 1; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Projects</div>
+    <a href="NewProject.dc.html" style="width: 44px; height: 44px; border-radius: 22px; background: #0A84FF; color: #fff; display: flex; align-items: center; justify-content: center" aria-label="New project"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+  </div>
+
+  <div class="pc">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span class="big" style="background: #64D2FF">T</span>
+      <div style="flex: 1"><div style="font-size: 18px; font-weight: 600">tally-app</div><div class="sec" style="font-size: 13px">Expo · React Native · main</div></div>
+      <span class="sec">›</span>
+    </div>
+    <div style="display: flex; gap: 14px; flex-wrap: wrap">
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1 needs you</span>
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>6 running</span>
+      <span class="st sec" style="font-weight: 500">13 windows</span>
+    </div>
+  </div>
+
+  <div class="pc">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span class="big" style="background: #BF5AF2">S</span>
+      <div style="flex: 1"><div style="font-size: 18px; font-weight: 600">scribe-ai</div><div class="sec" style="font-size: 13px">Python · FastAPI · main ↑1</div></div>
+      <span class="sec">›</span>
+    </div>
+    <div style="display: flex; gap: 14px; flex-wrap: wrap">
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1 needs you</span>
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>5 running</span>
+      <span class="st sec" style="font-weight: 500">14 windows</span>
+    </div>
+  </div>
+
+  <div class="pc">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span class="big" style="background: #FFD60A">N</span>
+      <div style="flex: 1"><div style="font-size: 18px; font-weight: 600">orion-notes</div><div class="sec" style="font-size: 13px">C · GTK4 · Linux desktop app</div></div>
+      <span class="sec">›</span>
+    </div>
+    <div style="display: flex; gap: 14px; flex-wrap: wrap">
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#8E8E93"></circle><path d="M6.2 5v6M9.8 5v6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg>1 interrupted</span>
+      <span class="st"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>3 running</span>
+      <span class="st sec" style="font-weight: 500">8 windows</span>
+    </div>
+  </div>
+
+  <div class="pc" style="flex-direction: row; align-items: center; gap: 12px; opacity: .8">
+    <span class="big" style="background: #3A3A3C; color: #fff; font-size: 16px">W</span>
+    <div style="flex: 1"><div style="font-size: 16px; font-weight: 600">weather-cli</div><div class="sec" style="font-size: 13px">Go · nothing open · 6 days ago</div></div>
+  </div>
+
+  <div style="display: flex; gap: 8px; margin-top: 4px">
+    <button class="qa">Clone</button>
+    <button class="qa">Import ZIP</button>
+    <button class="qa">Open folder</button>
+  </div>
+  <div style="flex: 1"></div>
+  <div class="sec" style="font-size: 12px; padding: 0 6px">Projects live in Orion’s Linux home · [space used] · Export or back up from each project’s menu</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

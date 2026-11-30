@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.ft{height:32px;border-radius:10px;border:0;padding:0 11px;font:500 13px 'JetBrains Mono',ui-monospace,monospace;color:rgba(235,235,245,.62);background:transparent;display:inline-flex;align-items:center;gap:6px;flex:none}
+.ln{display:flex;line-height:21px;font-size:12.5px;white-space:pre}
+.ln .n{width:30px;text-align:right;padding-right:8px;color:rgba(235,235,245,.4);flex:none;user-select:none}
+.ln .g{width:3px;flex:none;margin-right:9px}
+.k{color:#FF7AB2}.s{color:#FC6A5D}.f{color:#67B7A4}.c{color:#7F8C98}.t{color:#5DD8FF}.d{color:#D0BF69}
+.ab{height:36px;border-radius:18px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1C1C1E;display:inline-flex;align-items:center;gap:6px;flex:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div style="height: 32px; flex: none"></div>
+
+  <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 2px 0 6px">
+    <div style="display: flex; gap: 2px; flex: 1; overflow: hidden">
+      <button class="ft" style="background: #2C2C2E; color: #fff">chunker.py<span style="width: 7px; height: 7px; border-radius: 4px; background: #fff"></span></button>
+      <button class="ft">test_chunker.py</button>
+      <button class="ft">api.py</button>
+    </div>
+    <button class="ib" aria-label="Find in file"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+    <button class="ib" aria-label="Editor options"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+  </div>
+  <div class="sec mono" style="flex: none; font-size: 11.5px; padding: 0 14px 6px">scribe / chunker.py › chunk()</div>
+
+  <div class="mono" style="flex: 1; margin: 0 6px; background: #1C1C1E; border-radius: 18px; padding: 10px 0; overflow: hidden; position: relative">
+    <div class="ln"><span class="n">6</span><span class="g"></span><span class="d">@dataclass</span></div>
+    <div class="ln"><span class="n">7</span><span class="g"></span><span class="k">class</span> <span class="t">Chunk</span>:</div>
+    <div class="ln"><span class="n">8</span><span class="g"></span>    text: <span class="t">str</span></div>
+    <div class="ln"><span class="n">9</span><span class="g"></span>    start: <span class="t">int</span></div>
+    <div class="ln"><span class="n">10</span><span class="g"></span>    end: <span class="t">int</span></div>
+    <div class="ln"><span class="n">11</span><span class="g"></span></div>
+    <div class="ln"><span class="n">12</span><span class="g"></span><span class="k">def</span> <span class="f">chunk</span>(text: <span class="t">str</span>, size: <span class="t">int</span> = 800,</div>
+    <div class="ln"><span class="n">13</span><span class="g"></span>          overlap: <span class="t">int</span> = 120) -&gt; <span class="t">list</span>[<span class="t">Chunk</span>]:</div>
+    <div class="ln"><span class="n">14</span><span class="g"></span>    <span class="s">"""Split text into overlapping chunks</span></div>
+    <div class="ln"><span class="n">15</span><span class="g"></span><span class="s">    that start on sentence boundaries."""</span></div>
+    <div class="ln"><span class="n">16</span><span class="g" style="background: #5E5CE6"></span>    chunks, start = [], 0</div>
+    <div class="ln"><span class="n">17</span><span class="g" style="background: #5E5CE6"></span>    <span class="k">while</span> start &lt; <span class="f">len</span>(text):</div>
+    <div class="ln"><span class="n">18</span><span class="g" style="background: #5E5CE6"></span>        end = <span class="f">min</span>(start + size, <span class="f">len</span>(text))</div>
+    <div class="ln"><span class="n">19</span><span class="g" style="background: #5E5CE6"></span>        piece = text[start:end]</div>
+    <div class="ln"><span class="n">20</span><span class="g" style="background: #5E5CE6"></span>        chunks.<span class="f">append</span>(<span class="t">Chunk</span>(piece, start, end))</div>
+    <div class="ln"><span class="n">21</span><span class="g" style="background: #5E5CE6"></span>        <span class="k">if</span> end == <span class="f">len</span>(text):</div>
+    <div class="ln"><span class="n">22</span><span class="g" style="background: #5E5CE6"></span>            <span class="k">break</span></div>
+    <div class="ln" style="background: rgba(255,69,58,.10)"><span class="n" style="color: #FF6961">23</span><span class="g" style="background: #5E5CE6"></span>        start = <span style="background: rgba(10,132,255,.42); border-radius: 2px"><span class="f">_next_sentence</span>(text,</span></div>
+    <div class="ln" style="background: rgba(255,69,58,.10)"><span class="n"> </span><span class="g" style="background: #5E5CE6"></span><span style="background: rgba(10,132,255,.42); border-radius: 2px">            end - overlap) <span style="text-decoration: underline wavy #FF453A">+ 1</span></span></div>
+    <div class="ln"><span class="n">24</span><span class="g"></span>    <span class="k">return</span> chunks</div>
+    <div class="ln"><span class="n">25</span><span class="g"></span></div>
+    <div class="ln"><span class="n">26</span><span class="g"></span><span class="k">def</span> <span class="f">_next_sentence</span>(text: <span class="t">str</span>, pos: <span class="t">int</span>) -&gt; <span class="t">int</span>:</div>
+    <div class="ln"><span class="n">27</span><span class="g"></span>    m = SENTENCE.<span class="f">search</span>(text, pos)</div>
+    <div class="ln"><span class="n">28</span><span class="g"></span>    <span class="k">return</span> m.<span class="f">end</span>() <span class="k">if</span> m <span class="k">else</span> pos</div>
+
+    <div aria-hidden="true" style="position: absolute; left: 161px; top: 367px; width: 2px; height: 22px; background: #0A84FF"><div style="position: absolute; left: -4px; top: -8px; width: 10px; height: 10px; border-radius: 5px; background: #0A84FF"></div></div>
+    <div aria-hidden="true" style="position: absolute; left: 268px; top: 388px; width: 2px; height: 22px; background: #0A84FF"><div style="position: absolute; left: -4px; bottom: -8px; width: 10px; height: 10px; border-radius: 5px; background: #0A84FF"></div></div>
+
+    <div role="menu" aria-label="Selection actions" style="position: absolute; left: 14px; top: 314px; height: 40px; background: #3A3A3C; border-radius: 10px; display: flex; align-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; overflow: hidden">
+      <span role="menuitem" style="padding: 0 12px; height: 40px; display: flex; align-items: center; border-right: 0.5px solid rgba(255,255,255,.15)">Copy</span>
+      <span role="menuitem" style="padding: 0 12px; height: 40px; display: flex; align-items: center; border-right: 0.5px solid rgba(255,255,255,.15); color: #64B5FF">Ask Codex 5</span>
+      <span role="menuitem" style="padding: 0 12px; height: 40px; display: flex; align-items: center; border-right: 0.5px solid rgba(255,255,255,.15)">Explain</span>
+      <span role="menuitem" style="padding: 0 12px; height: 40px; display: flex; align-items: center; border-right: 0.5px solid rgba(255,255,255,.15)">Find refs</span>
+      <span role="menuitem" style="padding: 0 10px; height: 40px; display: flex; align-items: center">›</span>
+    </div>
+
+    <div style="position: absolute; left: 10px; right: 10px; bottom: 10px; background: #2C2C2E; border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-family: Inter, system-ui, sans-serif; font-size: 12.5px">
+      <svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Failed test"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg>
+      <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Line 23 · test_overlap_keeps_sentences fails</span>
+      <span style="color: #0A84FF; font-weight: 600">Terminal</span>
+    </div>
+  </div>
+
+  <div style="flex: none; display: flex; gap: 6px; padding: 8px 8px 0; overflow: hidden">
+    <button class="ab"><svg width="12" height="12" viewBox="0 0 24 24" fill="#30D158" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg>Run this test</button>
+    <a href="DiffReview.dc.html" class="ab" style="color: #fff"><span style="width: 10px; height: 10px; border-radius: 3px; background: #5E5CE6"></span>Codex 5 changed 9 lines · Review</a>
+  </div>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #BF5AF2">S</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Editor · chunker.py</div>
+        <div class="sec" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">scribe-ai · main · Ln 23, Col 17</div>
+      </div>
+    </div>
+    <a href="Launcher.dc.html" class="ib glass" aria-label="Open something new" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </a>
+    <a href="Attention.dc.html" class="glass" aria-label="1 needs you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

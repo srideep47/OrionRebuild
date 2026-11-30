@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — all windows</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.tile{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;flex:none}
+.card{background:#1C1C1E;border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0;height:92px;border:0;color:#fff;text-align:left;font:inherit}
+.chip{height:34px;border-radius:17px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#2C2C2E;white-space:nowrap;flex:none;display:inline-flex;align-items:center;gap:6px}
+.scroll::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; padding: 6px 16px 10px; display: flex; align-items: flex-end; justify-content: space-between">
+    <div>
+      <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Windows</div>
+      <div class="sec" style="font-size: 13px">{{ summary }}</div>
+    </div>
+    <button class="chip" style="background: transparent; color: #0A84FF; padding: 0 4px">By project</button>
+  </div>
+
+  <div class="scroll" style="flex: 1; overflow-y: auto; padding: 0 10px 12px; display: flex; flex-direction: column; gap: 16px">
+    <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 4px">
+          <span class="tile" style="background: {{ g.color }}">{{ g.letter }}</span>
+          <span style="font-size: 16px; font-weight: 600; flex: 1">{{ g.name }}</span>
+          <span class="sec" style="font-size: 13px">{{ g.count }}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{ g.items }}" as="w" hint-placeholder-count="4">
+            <a href="{{ w.href }}" class="card" style="outline: {{ w.ring }}">
+              <div style="display: flex; align-items: center; gap: 7px">
+                <sc-if value="{{ w.isAgent }}" hint-placeholder-val="{{ true }}">
+                  <span class="tile" style="background: #3A3A3C; color: #fff; font-size: 9px">{{ w.mono }}</span>
+                </sc-if>
+                <sc-if value="{{ w.isWeb }}" hint-placeholder-val="{{ false }}">
+                  <span class="tile" style="background: #3A3A3C; color: #fff"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"></path></svg></span>
+                </sc-if>
+                <sc-if value="{{ w.isPreview }}" hint-placeholder-val="{{ false }}">
+                  <span class="tile" style="background: #3A3A3C; color: #fff"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg></span>
+                </sc-if>
+                <sc-if value="{{ w.isTool }}" hint-placeholder-val="{{ false }}">
+                  <span class="tile" style="background: #3A3A3C; color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 10px">&gt;_</span>
+                </sc-if>
+                <span style="font-size: 14px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ w.title }}</span>
+                <sc-if value="{{ w.sRun }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg></sc-if>
+                <sc-if value="{{ w.sNeed }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Needs you"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg></sc-if>
+                <sc-if value="{{ w.sFail }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Failed"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+                <sc-if value="{{ w.sDone }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Finished"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+                <sc-if value="{{ w.sStop }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Interrupted"><circle cx="8" cy="8" r="7" fill="#8E8E93"></circle><path d="M6.2 5v6M9.8 5v6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+              </div>
+              <div class="sec" style="font-size: 12px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical">{{ w.line }}</div>
+              <div style="font-size: 11px; color: rgba(235,235,245,.62); margin-top: auto">{{ w.meta }}</div>
+            </a>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex: none; background: rgba(28,28,30,.96); border-top: 0.5px solid rgba(84,84,88,.6); padding: 10px 0 0; display: flex; flex-direction: column; gap: 8px">
+    <div class="scroll" style="display: flex; gap: 6px; overflow-x: auto; padding: 0 10px">
+      <sc-for list="{{ chips }}" as="c" hint-placeholder-count="6">
+        <button class="chip" onClick="{{ c.pick }}" style="background: {{ c.bg }}; color: {{ c.fg }}">{{ c.label }} <span style="opacity: .7">{{ c.n }}</span></button>
+      </sc-for>
+    </div>
+    <div style="display: flex; gap: 8px; padding: 0 10px">
+      <label style="flex: 1; height: 44px; border-radius: 14px; background: #2C2C2E; display: flex; align-items: center; gap: 8px; padding: 0 12px">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,.62)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input aria-label="Search windows, files and logs" placeholder="Search windows, files, logs" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 15px Inter, system-ui, sans-serif">
+      </label>
+      <a href="Main.dc.html" style="height: 44px; border-radius: 14px; background: #2C2C2E; display: flex; align-items: center; padding: 0 14px; font-size: 15px; font-weight: 600">Done</a>
+    </div>
+    <div style="height: 22px"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const f = (this.state && this.state.f) || 'all';
+    const P = {
+      t: { name: 'tally-app', letter: 'T', color: '#64D2FF' },
+      s: { name: 'scribe-ai', letter: 'S', color: '#BF5AF2' },
+      n: { name: 'orion-notes', letter: 'N', color: '#FFD60A' }
+    };
+    const W = [
+      ['t','claude','Claude 4','need','Wants to run npx expo install expo-notifications','4 min','Split.dc.html'],
+      ['t','build','Build #14','fail','mergeReleaseResources: ic_notify not found','2 min','Split.dc.html'],
+      ['t','preview','Preview · Tally','run','localhost:8081 · Expo web','You were here','Main.dc.html'],
+      ['t','claude','Claude 1','run','Writing tests for streak calculation','Running 6 min',''],
+      ['t','claude','Claude 3','done','Dark mode colours for habit rings','Finished 20 min',''],
+      ['t','claude','Claude 6','run','Refactoring storage to SQLite','Running 31 min',''],
+      ['t','codex','Codex 1','run','Accessibility labels on Today screen','Running 3 min',''],
+      ['t','codex','Codex 4','done','Fixed date rollover at midnight','Finished 1 h',''],
+      ['t','codex','Codex 9','run','Onboarding flow, step 2 of 3','Running 12 min',''],
+      ['t','web','Expo docs','idle','Notifications · config plugin','Tab',''],
+      ['t','web','GitHub · tally-app','idle','Pull request 12 · reminders','Tab',''],
+      ['t','web','Material icons','idle','Search: notification bell','Tab',''],
+      ['t','tool','Metro server','run','Bundler on :8081 · 3 clients','Job',''],
+      ['s','codex','Codex 7','need','Where should the embeddings cache live?','11 min','Attention.dc.html'],
+      ['s','codex','Codex 2','done','Retry for model client · +86 −12','Finished 9 min',''],
+      ['s','codex','Codex 3','run','Streaming summariser endpoint','Running 18 min',''],
+      ['s','codex','Codex 5','run','pytest -k chunker · 41 passed so far','Running 2 min',''],
+      ['s','codex','Codex 6','done','README quick start','Finished 2 h',''],
+      ['s','claude','Claude 2','run','Evaluating prompt variants','Running 25 min',''],
+      ['s','claude','Claude 5','idle','Waiting in chat · no task','Idle',''],
+      ['s','claude','Claude 8','run','Migrating config to pydantic v2','Running 7 min',''],
+      ['s','claude','Claude 9','done','Typed CLI flags with Typer','Finished 40 min',''],
+      ['s','preview','Preview · API docs','run','localhost:8000/docs','Preview',''],
+      ['s','web','FastAPI docs','idle','Streaming responses','Tab',''],
+      ['s','web','PyPI · tiktoken','idle','Release history','Tab',''],
+      ['s','web','Model pricing','idle','Provider pricing page','Tab',''],
+      ['s','web','localhost:8000','idle','/health → ok','Tab',''],
+      ['n','claude','Claude 7','run','GTK4 sidebar with libadwaita','Running 9 min',''],
+      ['n','claude','Claude 10','done','Flatpak manifest draft','Finished 3 h',''],
+      ['n','codex','Codex 8','run','Packaging .deb for x86_64','Running 15 min',''],
+      ['n','codex','Codex 10','stop','Stopped by Android at 14:12','Interrupted','Recovery.dc.html'],
+      ['n','preview','Ubuntu desktop · ARM64','run','orion-notes running in Xfce','VM',''],
+      ['n','web','GNOME HIG','idle','Sidebars and navigation','Tab',''],
+      ['n','web','GTK docs','idle','GtkListView','Tab',''],
+      ['n','web','x86 test PC','idle','ssh build-box · last run passed','Tab','']
+    ];
+    const MONO = { claude: 'CC', codex: 'CX' };
+    const keep = (w) => {
+      if (f === 'all') return true;
+      if (f === 'att') return w[3] === 'need' || w[3] === 'fail';
+      if (f === 'run') return w[3] === 'run';
+      return w[1] === f;
+    };
+    const rows = W.filter(keep);
+    const order = { need: 0, fail: 0, stop: 1, run: 2, done: 3, idle: 4 };
+    const groups = ['t','s','n'].map((k) => {
+      const items = rows.filter((w) => w[0] === k).sort((a, b) => order[a[3]] - order[b[3]]).map((w) => ({
+        title: w[2], line: w[4], meta: w[5], href: w[6] || 'WindowMenu.dc.html',
+        isAgent: w[1] === 'claude' || w[1] === 'codex', mono: MONO[w[1]] || '',
+        isWeb: w[1] === 'web', isPreview: w[1] === 'preview', isTool: w[1] === 'tool' || w[1] === 'build',
+        sRun: w[3] === 'run', sNeed: w[3] === 'need', sFail: w[3] === 'fail', sDone: w[3] === 'done', sStop: w[3] === 'stop',
+        ring: w[3] === 'need' ? '1.5px solid rgba(255,159,10,.6)' : (w[3] === 'fail' ? '1.5px solid rgba(255,69,58,.6)' : 'none')
+      }));
+      return Object.assign({}, P[k], { items, count: items.length + (items.length === 1 ? ' window' : ' windows') });
+    }).filter((g) => g.items.length);
+    const n = (fn) => W.filter(fn).length;
+    const defs = [
+      ['all', 'All', W.length],
+      ['att', 'Needs you', n((w) => w[3] === 'need' || w[3] === 'fail')],
+      ['run', 'Running', n((w) => w[3] === 'run')],
+      ['claude', 'Claude Code', n((w) => w[1] === 'claude')],
+      ['codex', 'Codex', n((w) => w[1] === 'codex')],
+      ['web', 'Browser', n((w) => w[1] === 'web')],
+      ['preview', 'Previews', n((w) => w[1] === 'preview')]
+    ];
+    const chips = defs.map((d) => ({
+      label: d[1], n: d[2],
+      bg: d[0] === f ? '#fff' : '#2C2C2E', fg: d[0] === f ? '#000' : '#fff',
+      pick: () => this.setState({ f: d[0] })
+    }));
+    const summary = W.length + ' open · ' + n((w) => w[3] === 'run') + ' running · 2 need you · 1 failed';
+    return { groups, chips, summary };
+  }
+}
+</script>
+</body>
+</html>

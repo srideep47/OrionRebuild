@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — desk layout</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#000;flex:none}
+.win{background:#1C1C1E;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0;border:0.5px solid rgba(255,255,255,.08)}
+.wh{height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px;font-weight:600;flex:none;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.lights{display:flex;gap:6px;margin-right:4px}
+.lights span{width:11px;height:11px;border-radius:6px;background:#48484A}
+.kbd{font:500 11px Inter,system-ui,sans-serif;color:rgba(235,235,245,.62);border:0.5px solid rgba(235,235,245,.3);border-radius:4px;padding:1px 5px}
+.cl{white-space:pre;line-height:1.65}
+.si{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px 0 28px;border-radius:7px;font-size:13px}
+.seg{height:24px;border-radius:6px;border:0;font:600 12px Inter,system-ui,sans-serif;color:#fff;background:transparent;padding:0 10px}
+</style>
+</helmet>
+<div class="o" style="width: 1440px; height: 900px; background: #0B0B0C; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <header style="height: 36px; flex: none; background: rgba(28,28,30,.92); border-bottom: 0.5px solid rgba(84,84,88,.6); display: flex; align-items: center; gap: 18px; padding: 0 14px; font-size: 13px">
+    <span style="font-weight: 700; display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 16px; border-radius: 8px; border: 2px solid #fff; display: inline-block"></span>Orion</span>
+    <span style="display: flex; align-items: center; gap: 6px; font-weight: 600"><span class="tile" style="background: #64D2FF">T</span>tally-app ▾</span>
+    <span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Agents</span>
+    <span style="flex: 1"></span>
+    <span class="sec">Display</span>
+    <div style="display: flex; gap: 2px; background: #2C2C2E; border-radius: 8px; padding: 2px">
+      <button class="seg">Mirror phone</button>
+      <button class="seg" style="background: #636366">Desk layout</button>
+    </div>
+    <span class="sec">Text 125%</span>
+    <span style="display: flex; align-items: center; gap: 10px; font-weight: 600">
+      <span style="display: flex; align-items: center; gap: 4px"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1</span>
+      <span style="display: flex; align-items: center; gap: 4px"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>12</span>
+    </span>
+    <span style="height: 24px; border-radius: 7px; background: #2C2C2E; display: flex; align-items: center; gap: 6px; padding: 0 10px; width: 210px" class="sec">Search everything <span class="kbd" style="margin-left: auto">Ctrl K</span></span>
+  </header>
+
+  <div style="flex: 1; display: flex; gap: 10px; padding: 10px; min-height: 0">
+    <aside aria-label="Projects and windows" style="width: 250px; flex: none; background: rgba(28,28,30,.7); border-radius: 12px; padding: 10px 6px; display: flex; flex-direction: column; gap: 2px; overflow: hidden">
+      <sc-for list="{{ projects }}" as="p" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; font-size: 13px; font-weight: 600; margin-top: 6px">
+          <span class="tile" style="background: {{ p.color }}">{{ p.letter }}</span>
+          <span style="flex: 1">{{ p.name }}</span>
+          <span class="sec" style="font-weight: 500">{{ p.count }}</span>
+        </div>
+        <sc-for list="{{ p.items }}" as="w" hint-placeholder-count="5">
+          <div class="si" style="background: {{ w.bg }}">
+            <span style="width: 9px; height: 9px; border-radius: 5px; background: {{ w.dot }}; flex: none; border: {{ w.ring }}"></span>
+            <span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ w.t }}</span>
+            <span class="sec" style="font-size: 11.5px">{{ w.m }}</span>
+          </div>
+        </sc-for>
+      </sc-for>
+      <div style="flex: 1"></div>
+      <div class="si" style="padding-left: 10px"><span class="sec">Background · 2 closed windows still running</span></div>
+    </aside>
+
+    <div style="flex: 1; display: grid; grid-template-columns: 1.25fr 1fr 430px; grid-template-rows: 1fr 1fr; gap: 10px; min-width: 0">
+      <section class="win" aria-label="Editor" style="grid-row: span 2">
+        <div class="wh"><div class="lights"><span></span><span></span><span></span></div>app.json <span class="sec" style="font-weight: 500">· reminders.tsx · useReminder.ts</span><span style="flex: 1"></span><span class="kbd">Ctrl 1</span></div>
+        <div class="mono" style="flex: 1; display: flex; font-size: 14px; padding: 10px 0; overflow: hidden">
+          <div class="sec" style="text-align: right; padding: 0 14px"><sc-for list="{{ nums }}" as="n" hint-placeholder-count="20"><div class="cl">{{ n }}</div></sc-for></div>
+          <div style="flex: 1; min-width: 0">
+            <div class="cl">{</div>
+            <div class="cl">  <span style="color: #FF7AB2">"expo"</span>: {</div>
+            <div class="cl">    <span style="color: #FF7AB2">"name"</span>: <span style="color: #FC6A5D">"Tally"</span>,</div>
+            <div class="cl">    <span style="color: #FF7AB2">"slug"</span>: <span style="color: #FC6A5D">"tally"</span>,</div>
+            <div class="cl">    <span style="color: #FF7AB2">"version"</span>: <span style="color: #FC6A5D">"1.3.0"</span>,</div>
+            <div class="cl">    <span style="color: #FF7AB2">"scheme"</span>: <span style="color: #FC6A5D">"tally"</span>,</div>
+            <div class="cl">    <span style="color: #FF7AB2">"userInterfaceStyle"</span>: <span style="color: #FC6A5D">"automatic"</span>,</div>
+            <div class="cl">    <span style="color: #FF7AB2">"plugins"</span>: [</div>
+            <div class="cl">      <span style="color: #FC6A5D">"expo-router"</span>,</div>
+            <div class="cl" style="background: rgba(48,209,88,.14)">      [<span style="color: #FC6A5D">"expo-notifications"</span>, {</div>
+            <div class="cl" style="background: rgba(48,209,88,.14)">        <span style="color: #FF7AB2">"icon"</span>: <span style="color: #FC6A5D">"./assets/ic_notify.png"</span>,</div>
+            <div class="cl" style="background: rgba(48,209,88,.14)">        <span style="color: #FF7AB2">"color"</span>: <span style="color: #FC6A5D">"#34C759"</span></div>
+            <div class="cl" style="background: rgba(48,209,88,.14)">      }]</div>
+            <div class="cl">    ],</div>
+            <div class="cl">    <span style="color: #FF7AB2">"android"</span>: {</div>
+            <div class="cl">      <span style="color: #FF7AB2">"package"</span>: <span style="color: #FC6A5D">"dev.tally.app"</span>,</div>
+            <div class="cl">      <span style="color: #FF7AB2">"permissions"</span>: [<span style="color: #FC6A5D">"POST_NOTIFICATIONS"</span>]</div>
+            <div class="cl">    }</div>
+            <div class="cl">  }</div>
+            <div class="cl">}</div>
+          </div>
+        </div>
+        <div style="height: 28px; flex: none; border-top: 0.5px solid rgba(84,84,88,.6); display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 12px" class="sec"><span>main ↑1</span><span>4 changed by Claude 4</span><span style="flex: 1"></span><span>JSON · LF · UTF-8</span></div>
+      </section>
+
+      <section class="win" aria-label="Claude 4">
+        <div class="wh"><div class="lights"><span></span><span></span><span></span></div><span class="tile" style="background: #64D2FF">T</span>Claude 4 <svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg><span style="flex: 1"></span><span class="kbd">Ctrl 2</span></div>
+        <div style="flex: 1; padding: 12px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; font-size: 14px; line-height: 1.5; overflow: hidden">
+          <div style="align-self: flex-end; max-width: 85%; background: #0A84FF; border-radius: 16px 16px 6px 16px; padding: 8px 12px">Add ic_notify through the config plugin, then re-run Build #14.</div>
+          <div>Added assets/ic_notify.png (96×96, white on transparent) and registered it in app.json. Build #14 is re-running.</div>
+          <div style="height: 38px; border-radius: 19px; background: #2C2C2E; display: flex; align-items: center; padding: 0 14px" class="sec">Message Claude 4</div>
+        </div>
+      </section>
+
+      <section class="win" aria-label="Preview, Tally" style="grid-row: span 2">
+        <div class="wh"><div class="lights"><span></span><span></span><span></span></div>Preview · Tally <span class="sec" style="font-weight: 500">localhost:8081</span><span style="flex: 1"></span><span class="kbd">Ctrl 3</span></div>
+        <div style="flex: 1; display: flex; align-items: center; justify-content: center; background: #111113; padding: 14px">
+          <div style="width: 340px; height: 100%; max-height: 700px; border-radius: 30px; background: #F2F2F7; color: #1C1C1E; padding: 22px 16px; display: flex; flex-direction: column; gap: 12px; border: 6px solid #2C2C2E">
+            <div style="font-size: 12px; font-weight: 600; color: #6C6C70; text-transform: uppercase">Monday 30 November</div>
+            <div style="font-size: 28px; font-weight: 700">Today</div>
+            <div style="background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 15px; font-weight: 600">Read 20 pages<div style="font-size: 12px; color: #6C6C70; font-weight: 400">Done · 12-day streak</div></div>
+            <div style="background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 15px; font-weight: 600">Walk 8,000 steps<div style="font-size: 12px; color: #6C6C70; font-weight: 400">5,120 so far</div></div>
+            <div style="background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 15px; font-weight: 600">Evening reminder<div style="font-size: 12px; color: #6C6C70; font-weight: 400">8:00 PM</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="win" aria-label="Build 14">
+        <div class="wh"><div class="lights"><span></span><span></span><span></span></div><svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>Build #14 · re-run <span class="sec" style="font-weight: 500">1m 08s</span><span style="flex: 1"></span><span class="kbd">Ctrl 4</span></div>
+        <div class="mono" style="flex: 1; font-size: 12.5px; padding: 10px 14px; color: rgba(235,235,245,.72); overflow: hidden">
+          <div class="cl">&gt; Task :expo-notifications:compileReleaseKotlin</div>
+          <div class="cl">&gt; Task :app:processReleaseManifest</div>
+          <div class="cl">&gt; Task :app:mergeReleaseResources <span style="color: #30D158">OK</span></div>
+          <div class="cl">&gt; Task :app:compileReleaseKotlin</div>
+          <div class="cl">&gt; Task :app:minifyReleaseWithR8</div>
+          <div class="cl" style="color: #fff">  ████████████░░░░░  72%  (154/212)</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="win" aria-label="Codex 7, floating" style="position: absolute; left: 640px; top: 470px; width: 380px; box-shadow: 0 24px 70px rgba(0,0,0,.7); border: 0.5px solid rgba(255,255,255,.16)">
+    <div class="wh"><div class="lights"><span style="background: #FF5F57"></span><span style="background: #FEBC2E"></span><span style="background: #28C840"></span></div><span class="tile" style="background: #BF5AF2">S</span>Codex 7 <svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-label="Needs you"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg><span class="sec" style="font-weight: 500">scribe-ai</span></div>
+    <div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.45">
+      <div>Should the embeddings cache live in ~/.cache/scribe or inside the project’s .scribe folder?</div>
+      <div style="display: flex; gap: 8px">
+        <button style="height: 30px; border-radius: 15px; border: 0; background: #3A3A3C; color: #fff; font: 600 13px Inter, system-ui, sans-serif; padding: 0 12px">~/.cache</button>
+        <button style="height: 30px; border-radius: 15px; border: 0; background: #0A84FF; color: #fff; font: 600 13px Inter, system-ui, sans-serif; padding: 0 12px">Project folder</button>
+      </div>
+    </div>
+  </section>
+  <svg style="position: absolute; left: 905px; top: 548px" width="18" height="22" viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2l13 11h-7l-4 6z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"></path></svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = { run: '#0A84FF', need: '#FF9F0A', done: '#30D158', fail: '#FF453A', stop: '#8E8E93', idle: 'transparent' };
+    const mk = (t, s, m, cur) => ({ t, m, dot: C[s], ring: s === 'idle' ? '1.5px solid rgba(235,235,245,.4)' : '0', bg: cur ? 'rgba(10,132,255,.22)' : 'transparent' });
+    const projects = [
+      { name: 'tally-app', letter: 'T', color: '#64D2FF', count: '13', items: [
+        mk('app.json', 'idle', 'Editor', true), mk('Claude 4', 'run', 'Ctrl 2', true), mk('Preview · Tally', 'run', 'Ctrl 3', true), mk('Build #14', 'run', '72%', true),
+        mk('Claude 1', 'run', '6 min'), mk('Claude 6', 'run', '31 min'), mk('Codex 1', 'run', '3 min'), mk('Codex 9', 'run', '12 min'), mk('Claude 3', 'done', 'Diff'), mk('Metro server', 'run', ':8081'), mk('3 browser tabs', 'idle', '')
+      ]},
+      { name: 'scribe-ai', letter: 'S', color: '#BF5AF2', count: '14', items: [
+        mk('Codex 7', 'need', 'Floating'), mk('Codex 2', 'done', 'Diff'), mk('Codex 3', 'run', '18 min'), mk('12 more', 'idle', '')
+      ]},
+      { name: 'orion-notes', letter: 'N', color: '#FFD60A', count: '8', items: [
+        mk('Ubuntu desktop · ARM64', 'run', 'VM'), mk('Codex 8', 'run', 'x86 .deb'), mk('6 more', 'idle', '')
+      ]}
+    ];
+    const nums = [];
+    for (let i = 1; i <= 20; i++) nums.push(i);
+    return { projects, nums };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — resolve conflict</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;line-height:19px;white-space:pre;padding:8px 12px;overflow:hidden}
+.side{background:#1C1C1E;border-radius:16px;overflow:hidden;flex:none}
+.sh{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:13px;font-weight:600}
+.who{font-size:11px;font-weight:600;border-radius:5px;padding:1px 5px}
+.pbtn{height:34px;border-radius:17px;border:0;padding:0 13px;font:600 13.5px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;color:#fff;background:#3A3A3C;flex:none}
+.pick{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:0.5px solid rgba(84,84,88,.6)}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; padding: 6px 16px 10px; display: flex; align-items: center; gap: 10px">
+    <a href="GitChanges.dc.html" aria-label="Back to Git" style="font-size: 16px">‹ Git</a>
+    <span style="flex: 1"></span>
+    <span class="sec" style="font-size: 13px">Conflict 1 of 2</span>
+  </div>
+  <div style="flex: none; padding: 0 16px 12px">
+    <div style="font-size: 20px; font-weight: 700">Merging codex/streaming</div>
+    <div class="sec" style="font-size: 13px"><span class="mono">scribe/api.py</span> · the summarise route changed in both</div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 6px; display: flex; flex-direction: column; gap: 8px">
+    <div class="side" style="outline: 1.5px solid rgba(10,132,255,.5)">
+      <div class="sh"><span style="width: 10px; height: 10px; border-radius: 5px; background: #0A84FF"></span>main<span class="who" style="background: rgba(48,209,88,.2); color: #30D158">you</span><span class="sec" style="font-weight: 500">· Add retry</span></div>
+      <div class="code" style="background: rgba(10,132,255,.1)">@app.post("/summarise")
+async def summarise(req: SummariseIn):
+    text = await <span style="background: rgba(10,132,255,.35)">with_retry(</span>
+        <span style="background: rgba(10,132,255,.35)">client.complete, req.prompt)</span>
+    return {"summary": text}</div>
+      <div class="pick"><button class="pbtn" style="background: #0A84FF">Use main</button><span class="sec" style="font-size: 12px">keeps retry, drops streaming</span></div>
+    </div>
+
+    <div class="side" style="outline: 1.5px solid rgba(142,140,255,.5)">
+      <div class="sh"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8E8CFF"></span>codex/streaming<span class="who" style="background: rgba(94,92,230,.25); color: #A7A6FF">Codex 3</span></div>
+      <div class="code" style="background: rgba(142,140,255,.08)">@app.post("/summarise")
+async def summarise(req: SummariseIn):
+    <span style="background: rgba(142,140,255,.35)">stream = client.stream(req.prompt)</span>
+    <span style="background: rgba(142,140,255,.35)">return StreamingResponse(stream,</span>
+        <span style="background: rgba(142,140,255,.35)">media_type="text/event-stream")</span></div>
+      <div class="pick"><button class="pbtn" style="background: #5E5CE6">Use Codex 3</button><span class="sec" style="font-size: 12px">keeps streaming, drops retry</span></div>
+    </div>
+
+    <div class="side" style="padding: 12px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 14px; font-weight: 600">Neither is right on its own?</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button class="pbtn">Use both, then edit</button>
+        <button class="pbtn">Edit by hand</button>
+      </div>
+      <button class="pbtn" style="background: rgba(10,132,255,.2); color: #64B5FF; justify-content: flex-start; height: auto; padding: 10px 14px; border-radius: 14px; text-align: left; line-height: 1.35">Ask Codex 3 to combine them: stream the reply and retry if the connection drops before the first token</button>
+    </div>
+  </div>
+
+  <div style="flex: none; padding: 10px 8px 0; display: flex; gap: 8px">
+    <button class="pbtn" style="height: 48px; border-radius: 14px; color: #FF453A; padding: 0 16px">Cancel merge</button>
+    <button class="pbtn" style="height: 48px; border-radius: 14px; flex: 1; font-size: 15px">Next conflict ›</button>
+  </div>
+  <div class="sec" style="flex: none; font-size: 12px; text-align: center; padding: 8px 16px 0">Nothing is committed until both conflicts are resolved and you tap Finish merge.</div>
+  <div style="height: 26px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

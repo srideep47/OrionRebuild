@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#fff;text-decoration:none}a:hover{color:#fff}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.card{background:#1C1C1E;border-radius:14px;overflow:hidden;flex:none}
+.line{display:flex;align-items:center;gap:12px;height:44px;padding:0 14px 0 12px;font-size:15px;color:#fff}
+.line .t{flex:1;height:44px;display:flex;align-items:center;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.line:last-child .t{border-bottom:0}
+.ic{width:29px;height:29px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex:none}
+.v{color:rgba(235,235,245,.62);font-size:14px;margin-right:6px}
+.ch{color:rgba(235,235,245,.4)}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; gap: 18px; padding: 40px 12px 24px; overflow: hidden">
+  <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.02em; padding: 0 6px">Settings</div>
+
+  <div class="card">
+    <div class="line"><span class="ic" style="background: #0A84FF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 0 0 16z" fill="#fff"></path></svg></span><span class="t"><span style="flex: 1">Appearance</span><span class="v">Dark · Blue</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #5E5CE6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="15" width="18" height="6" rx="2"></rect></svg></span><span class="t"><span style="flex: 1">Shelf and gestures</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #636366"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"></path></svg></span><span class="t"><span style="flex: 1">Keyboard bar and shortcuts</span><span class="ch">›</span></span></div>
+    <a href="DeskSettings.dc.html" class="line"><span class="ic" style="background: #30B0C7"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></span><span class="t"><span style="flex: 1">Display and desk</span><span class="v">Desk layout</span><span class="ch">›</span></span></a>
+  </div>
+
+  <div class="card">
+    <a href="AgentAccounts.dc.html" class="line"><span class="ic" style="background: #FF9F0A"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"></path></svg></span><span class="t"><span style="flex: 1">Agent tools</span><span class="v" style="color: #64B5FF">1 update</span><span class="ch">›</span></span></a>
+    <div class="line"><span class="ic" style="background: #FF453A"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"></path></svg></span><span class="t"><span style="flex: 1">Notifications</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #30D158"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2"></rect><path d="M21 11v2"></path><rect x="5" y="9" width="8" height="6" fill="#fff" stroke="none"></rect></svg></span><span class="t"><span style="flex: 1">Running in the background</span><span class="v">Allowed</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #8E8E93"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 12h4l3-8 4 16 3-8h2"></path></svg></span><span class="t"><span style="flex: 1">Active job limit</span><span class="v">Auto · measured on this phone</span><span class="ch">›</span></span></div>
+  </div>
+
+  <div class="card">
+    <div class="line"><span class="ic" style="background: #E95420"><span style="font-size: 13px; font-weight: 700; color: #fff">U</span></span><span class="t"><span style="flex: 1">Linux workspace</span><span class="v">Ubuntu 24.04 ARM64</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #3A3A3C"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect></svg></span><span class="t"><span style="flex: 1">Virtual machines</span><span class="v">Ubuntu desktop, Debian</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #3A3A3C"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="2"></rect><rect x="3" y="13" width="18" height="6" rx="2"></rect></svg></span><span class="t"><span style="flex: 1">Remote machines</span><span class="v">build-box</span><span class="ch">›</span></span></div>
+  </div>
+
+  <div class="card">
+    <div class="line"><span class="ic" style="background: #0A84FF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"></path></svg></span><span class="t"><span style="flex: 1">Orion updates</span><span class="v">Up to date</span><span class="ch">›</span></span></div>
+    <div class="line"><span class="ic" style="background: #636366"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 7h16v13H4zM9 4h6v3"></path></svg></span><span class="t"><span style="flex: 1">Backup and export</span><span class="ch">›</span></span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

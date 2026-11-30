@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — landscape with keyboard and mouse</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;flex:none}
+.rb{width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;padding:0}
+.pane{background:#1C1C1E;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.ph{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:600;flex:none;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.kbd{font:500 10.5px Inter,system-ui,sans-serif;color:rgba(235,235,245,.62);border:0.5px solid rgba(235,235,245,.3);border-radius:4px;padding:1px 4px}
+.cl{white-space:pre;line-height:1.6}
+.mi{display:flex;align-items:center;gap:10px;height:28px;padding:0 10px;border-radius:6px;font-size:13px}
+</style>
+</helmet>
+<div class="o" style="width: 915px; height: 412px; background: #000; display: flex; gap: 6px; padding: 6px 10px 6px 6px; overflow: hidden; position: relative">
+  <nav aria-label="Shelf" style="width: 48px; flex: none; background: rgba(44,44,46,.86); border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0">
+    <button class="rb" aria-label="All windows"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg></button>
+    <div style="width: 24px; height: 0.5px; background: rgba(84,84,88,.8); margin: 2px 0"></div>
+    <button class="rb" aria-label="tally-app, current" style="background: #3A3A3C"><span class="tile" style="background: #64D2FF; width: 24px; height: 24px">T</span></button>
+    <button class="rb" aria-label="scribe-ai, 1 needs you"><span class="tile" style="background: #BF5AF2; width: 24px; height: 24px">S</span><span style="position: absolute; right: 3px; top: 3px; width: 10px; height: 10px; border-radius: 5px; background: #FF9F0A; border: 2px solid #2C2C2E"></span></button>
+    <button class="rb" aria-label="orion-notes"><span class="tile" style="background: #FFD60A; width: 24px; height: 24px">N</span></button>
+    <div style="flex: 1"></div>
+    <button class="rb" aria-label="1 needs you" style="flex-direction: column; height: 46px; font-size: 12px; font-weight: 600; gap: 2px"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1</button>
+    <button class="rb" aria-label="Open something new"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+  </nav>
+
+  <section class="pane" aria-label="Editor, app.json" style="flex: 1.35">
+    <div class="ph">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"></path></svg>
+      <span>app.json</span><span class="sec" style="font-weight: 500">· modified by Claude 4</span>
+      <span style="flex: 1"></span><span class="kbd">Ctrl 1</span>
+    </div>
+    <div class="mono" style="flex: 1; font-size: 12px; padding: 8px 0; display: flex; overflow: hidden">
+      <div class="sec" style="text-align: right; padding: 0 10px; user-select: none"><div class="cl">14</div><div class="cl">15</div><div class="cl">16</div><div class="cl">17</div><div class="cl">18</div><div class="cl">19</div><div class="cl">20</div><div class="cl">21</div><div class="cl">22</div><div class="cl">23</div><div class="cl">24</div><div class="cl">25</div></div>
+      <div style="flex: 1; min-width: 0">
+        <div class="cl">  <span style="color: #FF7AB2">"plugins"</span>: [</div>
+        <div class="cl">    <span style="color: #FC6A5D">"expo-router"</span>,</div>
+        <div class="cl" style="background: rgba(48,209,88,.14)">    [<span style="color: #FC6A5D">"expo-notifications"</span>, {</div>
+        <div class="cl" style="background: rgba(10,132,255,.35)">      <span style="color: #FF7AB2">"icon"</span>: <span style="color: #FC6A5D">"./assets/ic_notify.png"</span>,</div>
+        <div class="cl" style="background: rgba(48,209,88,.14)">      <span style="color: #FF7AB2">"color"</span>: <span style="color: #FC6A5D">"#34C759"</span></div>
+        <div class="cl" style="background: rgba(48,209,88,.14)">    }]</div>
+        <div class="cl">  ],</div>
+        <div class="cl">  <span style="color: #FF7AB2">"android"</span>: {</div>
+        <div class="cl">    <span style="color: #FF7AB2">"package"</span>: <span style="color: #FC6A5D">"dev.tally.app"</span>,</div>
+        <div class="cl">    <span style="color: #FF7AB2">"permissions"</span>: [<span style="color: #FC6A5D">"POST_NOTIFICATIONS"</span>]</div>
+        <div class="cl">  }</div>
+        <div class="cl">}</div>
+      </div>
+    </div>
+  </section>
+
+  <div aria-hidden="true" style="width: 4px; flex: none; display: flex; align-items: center; justify-content: center; margin: 0 -3px"><div style="width: 4px; height: 36px; border-radius: 2px; background: #0A84FF"></div></div>
+
+  <section class="pane" aria-label="Claude 4" style="flex: 1">
+    <div class="ph"><span class="tile" style="background: #64D2FF; width: 16px; height: 16px; font-size: 8px; border-radius: 4px">T</span>Claude 4 <svg width="12" height="12" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg><span style="flex: 1"></span><span class="kbd">Ctrl 2</span></div>
+    <div style="flex: 1; padding: 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; font-size: 13px; line-height: 1.45; overflow: hidden">
+      <div>Added a 96×96 white-on-transparent ic_notify.png and pointed the plugin at it.</div>
+      <div class="mono" style="font-size: 11.5px; background: #000; border-radius: 8px; padding: 6px 8px; color: rgba(235,235,245,.7)">Re-running Build #14…<br>&gt; Task :app:mergeReleaseResources <span style="color: #30D158">OK</span></div>
+      <div style="height: 34px; border-radius: 17px; background: #2C2C2E; display: flex; align-items: center; padding: 0 12px; color: rgba(235,235,245,.62)">Message Claude 4  <span class="kbd" style="margin-left: auto">Enter</span></div>
+    </div>
+  </section>
+
+  <section class="pane" aria-label="Preview, Tally" style="flex: 0.72">
+    <div class="ph"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"></path></svg>Preview<span style="flex: 1"></span><span class="kbd">Ctrl 3</span></div>
+    <div style="flex: 1; background: #F2F2F7; color: #1C1C1E; padding: 12px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 20px; font-weight: 700">Today</div>
+      <div style="background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 600">Read 20 pages <span style="color: #34C759">✓</span></div>
+      <div style="background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 600">Walk 8,000 steps</div>
+      <div style="background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 600">Evening reminder · 8 PM</div>
+    </div>
+  </section>
+
+  <div role="menu" aria-label="Editor context menu" style="position: absolute; left: 300px; top: 150px; width: 262px; background: rgba(58,58,60,.97); border-radius: 10px; padding: 5px; box-shadow: 0 12px 40px rgba(0,0,0,.6); border: 0.5px solid rgba(255,255,255,.1)">
+    <div class="mi" role="menuitem" style="background: #0A84FF">Send selection to Claude 4<span style="margin-left: auto; font-size: 11.5px; opacity: .85">Ctrl Shift L</span></div>
+    <div class="mi" role="menuitem">Ask a new agent…<span class="sec" style="margin-left: auto; font-size: 11.5px">Ctrl Shift A</span></div>
+    <div style="height: 0.5px; background: rgba(255,255,255,.12); margin: 4px 6px"></div>
+    <div class="mi" role="menuitem">Show Git blame</div>
+    <div class="mi" role="menuitem">Open terminal here<span class="sec" style="margin-left: auto; font-size: 11.5px">Ctrl `</span></div>
+    <div class="mi" role="menuitem">Copy<span class="sec" style="margin-left: auto; font-size: 11.5px">Ctrl C</span></div>
+  </div>
+  <svg style="position: absolute; left: 290px; top: 138px" width="18" height="22" viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2l13 11h-7l-4 6z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round"></path></svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":915,"height":412}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

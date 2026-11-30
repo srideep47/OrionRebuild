@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — new project</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:12px 6px 6px}
+.tp{background:#2C2C2E;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px;border:0;color:#fff;text-align:left;font:inherit;min-width:0}
+.tn{font-size:14.5px;font-weight:600}
+.td{font-size:12px;color:rgba(235,235,245,.62);line-height:1.35}
+.card{background:#2C2C2E;border-radius:14px;overflow:hidden}
+.line{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-bottom:0.5px solid rgba(84,84,88,.6);font-size:15px}
+.sw{width:51px;height:31px;border-radius:16px;position:relative;flex:none;background:#30D158}
+.sw span{position:absolute;top:2px;right:2px;width:27px;height:27px;border-radius:14px;background:#fff}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; position: relative; overflow: hidden">
+  <div style="position: absolute; inset: 0; background: rgba(28,28,30,.5)"></div>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; top: 48px; background: #1C1C1E; border-radius: 28px 28px 0 0; padding: 8px 12px 24px; display: flex; flex-direction: column">
+    <div style="align-self: center; width: 36px; height: 5px; border-radius: 3px; background: #48484A; margin-bottom: 8px"></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px; height: 36px">
+      <a href="Projects.dc.html" style="font-size: 16px">Cancel</a>
+      <span style="font-size: 16px; font-weight: 600">New project</span>
+      <span style="font-size: 16px; font-weight: 600; color: #0A84FF">Create</span>
+    </div>
+
+    <div class="h">Start from</div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <button class="tp" style="outline: 2px solid #0A84FF; background: rgba(10,132,255,.14)"><span class="tn">Expo app</span><span class="td">React Native for Android, iOS and web</span></button>
+      <button class="tp"><span class="tn">Python AI tool</span><span class="td">uv, FastAPI, pytest</span></button>
+      <button class="tp"><span class="tn">Linux desktop app</span><span class="td">GTK4, Meson, ARM64 and x86_64</span></button>
+      <button class="tp"><span class="tn">Web app</span><span class="td">Vite and TypeScript</span></button>
+      <button class="tp"><span class="tn">Android app</span><span class="td">Kotlin, Gradle, APK built on the phone</span></button>
+      <button class="tp"><span class="tn">Empty folder</span><span class="td">Git only</span></button>
+    </div>
+
+    <div class="h">Details</div>
+    <div class="card">
+      <div class="line"><span class="sec" style="width: 70px">Name</span><span class="mono" style="font-size: 14px">habit-sync</span></div>
+      <div class="line"><span class="sec" style="width: 70px">Colour</span><span style="display: flex; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 7px; background: #30D158; outline: 2px solid #fff; outline-offset: 2px"></span><span style="width: 22px; height: 22px; border-radius: 7px; background: #FF9F0A"></span><span style="width: 22px; height: 22px; border-radius: 7px; background: #FF6482"></span><span style="width: 22px; height: 22px; border-radius: 7px; background: #5E5CE6"></span></span></div>
+      <div class="line" style="border-bottom: 0"><span style="flex: 1">Create a GitHub repository</span><span class="sw"><span></span></span></div>
+    </div>
+
+    <div class="h">Hand it to an agent (optional)</div>
+    <div class="card" style="padding: 12px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 14.5px; line-height: 1.45; min-height: 64px">Sync Tally habits between devices with a small REST backend. Start with sign-in and one sync endpoint.</div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <span style="height: 30px; border-radius: 15px; background: #0A84FF; padding: 0 12px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600">Claude Code</span>
+        <span style="height: 30px; border-radius: 15px; background: #3A3A3C; padding: 0 12px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600">Codex</span>
+        <span style="height: 30px; border-radius: 15px; background: #3A3A3C; padding: 0 12px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600">Orion Agent</span>
+      </div>
+    </div>
+    <div style="flex: 1"></div>
+    <button style="height: 52px; border-radius: 14px; border: 0; background: #0A84FF; color: #fff; font: 600 16px Inter, system-ui, sans-serif">Create and start Claude Code</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

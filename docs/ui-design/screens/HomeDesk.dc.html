@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Home on the desk</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.w{background:#1C1C1E;border-radius:18px;overflow:hidden}
+.wh{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;font-size:14px;font-weight:600}
+.r{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:0.5px solid rgba(84,84,88,.6)}
+.mini{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#000;flex:none}
+.pb{height:30px;border-radius:15px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#3A3A3C;flex:none}
+.kbd{font:500 11px Inter,system-ui,sans-serif;color:rgba(235,235,245,.62);border:0.5px solid rgba(235,235,245,.3);border-radius:4px;padding:1px 5px}
+.pc{background:#1C1C1E;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.big{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#000;flex:none}
+.wl{display:flex;align-items:center;gap:8px;font-size:13px;height:24px}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.thumb{background:#1C1C1E;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.tv{height:110px;border-radius:9px;background:#000;padding:8px;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.bar{height:6px;border-radius:3px;background:#3A3A3C}
+.dk{width:52px;height:52px;border-radius:14px;background:#3A3A3C;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;position:relative;flex:none}
+.run{position:absolute;bottom:-9px;left:50%;margin-left:-2.5px;width:5px;height:5px;border-radius:3px;background:rgba(235,235,245,.7)}
+</style>
+</helmet>
+<div class="o" style="width: 1440px; height: 900px; background: #0B0B0C; display: flex; flex-direction: column; overflow: hidden">
+  <header style="height: 36px; flex: none; background: rgba(28,28,30,.92); border-bottom: 0.5px solid rgba(84,84,88,.6); display: flex; align-items: center; gap: 18px; padding: 0 14px; font-size: 13px">
+    <span style="font-weight: 700; display: flex; align-items: center; gap: 6px"><span style="width: 16px; height: 16px; border-radius: 8px; border: 2px solid #fff; display: inline-block"></span>Orion</span>
+    <span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Agents</span>
+    <span style="flex: 1"></span>
+    <span class="sec">Desk layout · Text 125%</span>
+    <span style="height: 24px; border-radius: 7px; background: #2C2C2E; display: flex; align-items: center; gap: 6px; padding: 0 10px; width: 230px" class="sec">Search everything <span class="kbd" style="margin-left: auto">Ctrl K</span></span>
+  </header>
+
+  <div style="flex: 1; display: flex; gap: 20px; padding: 24px 28px 0; min-height: 0">
+    <aside style="width: 380px; flex: none; display: flex; flex-direction: column; gap: 16px">
+      <div>
+        <div class="sec" style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em">Monday 30 November</div>
+        <div style="font-size: 34px; font-weight: 700; letter-spacing: -0.02em">Home</div>
+      </div>
+      <section class="w" aria-label="Needs you">
+        <div class="wh"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg><span style="flex: 1">Needs you · 3</span><span class="kbd">Ctrl .</span></div>
+        <div class="r"><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Failed"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg><div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Build #14 failed</div><div class="sec" style="font-size: 12.5px">tally-app · ic_notify not found</div></div><button class="pb">Open log</button></div>
+        <div class="r"><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Needs you"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg><div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Claude 4 · run command</div><div class="sec mono" style="font-size: 11.5px">npx expo install expo-notifications</div></div><button class="pb" style="background: #0A84FF">Allow</button><button class="pb">Deny</button></div>
+        <div class="r"><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Needs you"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg><div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Codex 7 asked</div><div class="sec" style="font-size: 12.5px">scribe-ai · Where should the cache live?</div></div><button class="pb">Reply</button></div>
+      </section>
+      <section class="w" aria-label="Running">
+        <div class="wh"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg><span style="flex: 1">Running · 10</span><span class="sec" style="font-weight: 500">1 interrupted</span></div>
+        <div style="padding: 4px 16px 14px; display: flex; flex-direction: column; gap: 2px">
+          <div class="wl"><span class="mini" style="background: #FFD60A">N</span><span style="flex: 1">x86_64 build on build-box</span><span class="sec">64%</span></div>
+          <div class="wl"><span class="mini" style="background: #64D2FF">T</span><span style="flex: 1">Claude 1 · streak tests</span><span class="sec">6 min</span></div>
+          <div class="wl"><span class="mini" style="background: #BF5AF2">S</span><span style="flex: 1">Codex 3 · streaming endpoint</span><span class="sec">18 min</span></div>
+          <div class="wl"><span class="mini" style="background: #BF5AF2">S</span><span style="flex: 1">uvicorn · :8000</span><span class="sec">server</span></div>
+          <div class="wl"><span style="flex: 1; color: #0A84FF; font-weight: 600">6 more</span></div>
+        </div>
+      </section>
+    </aside>
+
+    <main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+      <section>
+        <div style="display: flex; align-items: baseline; padding: 56px 2px 12px"><span style="flex: 1; font-size: 20px; font-weight: 700">Projects</span><span style="color: #0A84FF; font-size: 14px; font-weight: 600">New project</span></div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+          <div class="pc">
+            <div style="display: flex; align-items: center; gap: 12px"><span class="big" style="background: #64D2FF">T</span><div style="flex: 1"><div style="font-size: 17px; font-weight: 600">tally-app</div><div class="sec" style="font-size: 13px">Expo · 13 windows</div></div></div>
+            <div><div class="wl"><span class="dot" style="background: #FF9F0A"></span>Claude 4 needs you</div><div class="wl"><span class="dot" style="background: #FF453A"></span>Build #14 failed</div><div class="wl"><span class="dot" style="background: #0A84FF"></span>Preview · Tally</div></div>
+          </div>
+          <div class="pc">
+            <div style="display: flex; align-items: center; gap: 12px"><span class="big" style="background: #BF5AF2">S</span><div style="flex: 1"><div style="font-size: 17px; font-weight: 600">scribe-ai</div><div class="sec" style="font-size: 13px">Python · 14 windows</div></div></div>
+            <div><div class="wl"><span class="dot" style="background: #FF9F0A"></span>Codex 7 needs you</div><div class="wl"><span class="dot" style="background: #30D158"></span>Codex 5 ready to merge</div><div class="wl"><span class="dot" style="background: #0A84FF"></span>uvicorn on :8000</div></div>
+          </div>
+          <div class="pc">
+            <div style="display: flex; align-items: center; gap: 12px"><span class="big" style="background: #FFD60A">N</span><div style="flex: 1"><div style="font-size: 17px; font-weight: 600">orion-notes</div><div class="sec" style="font-size: 13px">GTK4 · 8 windows</div></div></div>
+            <div><div class="wl"><span class="dot" style="background: #8E8E93"></span>Codex 10 interrupted</div><div class="wl"><span class="dot" style="background: #0A84FF"></span>x86 build 64%</div><div class="wl"><span class="dot" style="background: #0A84FF"></span>Ubuntu desktop</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div style="display: flex; align-items: baseline; padding: 0 2px 12px"><span style="flex: 1; font-size: 20px; font-weight: 700">Recent windows</span><span style="color: #0A84FF; font-size: 14px; font-weight: 600">All 35 windows</span></div>
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+          <div class="thumb"><div class="tv" style="background: #F2F2F7"><div class="bar" style="width: 40%; background: #1C1C1E"></div><div style="height: 20px; border-radius: 5px; background: #fff"></div><div style="height: 20px; border-radius: 5px; background: #fff"></div></div><div style="font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center"><span class="mini" style="background: #64D2FF">T</span>Preview · Tally</div></div>
+          <div class="thumb"><div class="tv"><div class="bar" style="width: 70%; background: #0A84FF"></div><div class="bar" style="width: 90%"></div><div class="bar" style="width: 60%"></div><div class="bar" style="width: 80%"></div></div><div style="font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center"><span class="mini" style="background: #64D2FF">T</span>Claude 4</div></div>
+          <div class="thumb"><div class="tv"><div class="bar" style="width: 55%; background: #FF453A"></div><div class="bar" style="width: 85%"></div><div class="bar" style="width: 75%"></div><div class="bar" style="width: 40%"></div></div><div style="font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center"><span class="mini" style="background: #64D2FF">T</span>Build #14</div></div>
+          <div class="thumb"><div class="tv"><div class="bar" style="width: 30%; background: #FF7AB2"></div><div class="bar" style="width: 70%"></div><div class="bar" style="width: 85%; background: rgba(48,209,88,.5)"></div><div class="bar" style="width: 50%"></div></div><div style="font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center"><span class="mini" style="background: #BF5AF2">S</span>chunker.py</div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <nav aria-label="Dock" style="flex: none; align-self: center; margin: 16px 0 18px; height: 76px; border-radius: 24px; background: rgba(44,44,46,.86); border: 0.5px solid rgba(255,255,255,.1); display: flex; align-items: center; gap: 12px; padding: 0 14px">
+    <span class="dk">CC<span class="run"></span></span>
+    <span class="dk">CX<span class="run"></span></span>
+    <span class="dk" style="background: #0A84FF">O</span>
+    <span class="dk mono" style="font-size: 16px">&gt;_<span class="run"></span></span>
+    <span class="dk"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"></path></svg><span class="run"></span></span>
+    <span class="dk"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></span>
+    <span class="dk"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"></circle><circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="8" r="2.2"></circle><path d="M6 8.2v7.6M18 10.2c0 4-6 3-10.5 6.2"></path></svg></span>
+    <span style="width: 0.5px; height: 44px; background: rgba(255,255,255,.2)"></span>
+    <span class="dk" style="background: #2C2C2E"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg></span>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

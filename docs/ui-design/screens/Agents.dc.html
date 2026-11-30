@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — agents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.seg{flex:1;height:30px;border-radius:8px;border:0;font:600 12.5px Inter,system-ui,sans-serif;color:#fff;background:transparent;white-space:nowrap}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:10px 8px 6px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:0.5px solid rgba(84,84,88,.5)}
+.mt{width:34px;height:34px;border-radius:10px;background:#3A3A3C;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none;position:relative}
+.pt{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:4px;font-size:8px;font-weight:700;color:#000;display:flex;align-items:center;justify-content:center;border:1.5px solid #1C1C1E}
+.scroll::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; display: flex; align-items: center; padding: 4px 10px 10px 16px">
+    <div style="flex: 1">
+      <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Agents</div>
+      <div class="sec" style="font-size: 13px">{{ summary }}</div>
+    </div>
+    <button class="ib" aria-label="New agent session" style="background: #0A84FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+  </div>
+  <div style="flex: none; margin: 0 10px 4px; display: flex; gap: 2px; background: #1C1C1E; border-radius: 10px; padding: 2px">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+      <button class="seg" onClick="{{ t.pick }}" style="background: {{ t.bg }}">{{ t.label }}</button>
+    </sc-for>
+  </div>
+
+  <div class="scroll" style="flex: 1; overflow-y: auto; padding: 0 6px 10px">
+    <sc-for list="{{ groups }}" as="g" hint-placeholder-count="3">
+      <div class="h">{{ g.title }}</div>
+      <div style="background: #1C1C1E; border-radius: 16px; overflow: hidden">
+        <sc-for list="{{ g.items }}" as="s" hint-placeholder-count="4">
+          <div class="row">
+            <span class="mt">{{ s.mono }}<span class="pt" style="background: {{ s.pc }}">{{ s.pl }}</span></span>
+            <div style="flex: 1; min-width: 0">
+              <div style="display: flex; align-items: center; gap: 6px"><span style="font-size: 15px; font-weight: 600">{{ s.name }}</span><span class="sec" style="font-size: 12px">{{ s.time }}</span></div>
+              <div class="sec" style="font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ s.task }}</div>
+            </div>
+            <sc-if value="{{ s.need }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 16 16" role="img" aria-label="Needs you"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg></sc-if>
+            <sc-if value="{{ s.run }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg></sc-if>
+            <sc-if value="{{ s.done }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 16 16" role="img" aria-label="Finished"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+            <sc-if value="{{ s.stop }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 16 16" role="img" aria-label="Interrupted"><circle cx="8" cy="8" r="7" fill="#8E8E93"></circle><path d="M6.2 5v6M9.8 5v6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #3A3A3C; color: #fff; font-size: 10px">AI</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600">Agents</div>
+        <div class="sec" style="font-size: 12px">All projects</div>
+      </div>
+    </div>
+    <a href="Attention.dc.html" class="glass" aria-label="2 need you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>2
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const f = (this.state && this.state.f) || 'all';
+    const P = { t: ['T', '#64D2FF'], s: ['S', '#BF5AF2'], n: ['N', '#FFD60A'] };
+    const S = [
+      ['cc','Claude 4','t','need','Wants to run npx expo install expo-notifications','4 min'],
+      ['cx','Codex 7','s','need','Where should the embeddings cache live?','11 min'],
+      ['cc','Claude 1','t','run','Writing tests for streak calculation','6 min'],
+      ['cc','Claude 6','t','run','Refactoring storage to SQLite','31 min'],
+      ['cx','Codex 1','t','run','Accessibility labels on Today screen','3 min'],
+      ['cx','Codex 9','t','run','Onboarding flow, step 2 of 3','12 min'],
+      ['cx','Codex 3','s','run','Streaming summariser endpoint','18 min'],
+      ['cx','Codex 5','s','run','Fix overlap test','2 min'],
+      ['cc','Claude 2','s','run','Evaluating prompt variants','25 min'],
+      ['cc','Claude 8','s','run','Migrating config to pydantic v2','7 min'],
+      ['cc','Claude 7','n','run','GTK4 sidebar with libadwaita','9 min'],
+      ['cx','Codex 8','n','run','Packaging .deb for x86_64','15 min'],
+      ['cx','Codex 10','n','stop','Stopped by Android · conversation saved','14:12'],
+      ['cc','Claude 3','t','done','Dark mode colours for habit rings','20 min'],
+      ['cx','Codex 4','t','done','Fixed date rollover at midnight','1 h'],
+      ['cx','Codex 2','s','done','Retry for model client','9 min'],
+      ['cx','Codex 6','s','done','README quick start','2 h'],
+      ['cc','Claude 9','s','done','Typed CLI flags with Typer','40 min'],
+      ['cc','Claude 10','n','done','Flatpak manifest draft','3 h'],
+      ['cc','Claude 5','s','idle','Idle · no task','1 h']
+    ];
+    const rows = S.filter((s) => f === 'all' || s[0] === f);
+    const mk = (s) => ({ mono: s[0] === 'cc' ? 'CC' : 'CX', name: s[1], pl: P[s[2]][0], pc: P[s[2]][1], task: s[4], time: s[5],
+      need: s[3] === 'need', run: s[3] === 'run', done: s[3] === 'done', stop: s[3] === 'stop' });
+    const defs = [['need', 'Needs you'], ['run', 'Running'], ['stop', 'Interrupted'], ['done', 'Finished'], ['idle', 'Idle']];
+    const groups = defs.map((d) => ({ title: d[1] + ' · ' + rows.filter((s) => s[3] === d[0]).length, items: rows.filter((s) => s[3] === d[0]).map(mk) })).filter((g) => g.items.length);
+    const tdefs = [['all', 'All 20'], ['cc', 'Claude Code 10'], ['cx', 'Codex 10']];
+    const tabs = tdefs.map((t) => ({ label: t[1], bg: t[0] === f ? '#3A3A3C' : 'transparent', pick: () => this.setState({ f: t[0] }) }));
+    return { groups, tabs, summary: '10 running · 2 need you · 1 interrupted' };
+  }
+}
+</script>
+</body>
+</html>

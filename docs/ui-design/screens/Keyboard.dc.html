@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — replying with keyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:40px;border-radius:12px;border:0;background:#3A3A3C;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0;font:600 15px Inter,system-ui,sans-serif}
+.key{flex:1;height:42px;border-radius:6px;background:#4A4A4C;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.5)}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+
+  <div style="height: 40px; flex: none; margin: 0 6px; background: #1C1C1E; border-radius: 14px; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px">
+    <svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Failed"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg>
+    <span style="font-weight: 600; white-space: nowrap">Build #14</span>
+    <span class="mono sec" style="font-size: 11.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">drawable/ic_notify not found</span>
+    <span style="color: #0A84FF; font-weight: 600; white-space: nowrap">Expand</span>
+  </div>
+
+  <section aria-label="Claude 4 session" style="flex: 1; margin: 6px 6px 0; background: #1C1C1E; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; overflow: hidden">
+    <div style="flex: 1; padding: 12px 12px 4px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; font-size: 14px; line-height: 1.45; overflow: hidden">
+      <div class="sec" style="font-size: 12px; text-align: center">Allowed once · npx expo install expo-notifications</div>
+      <div>Installed expo-notifications 0.29. The web build schedules correctly. The native release build will need a monochrome notification icon.</div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <span class="mono" style="font-size: 12px; background: #2C2C2E; border-radius: 8px; padding: 4px 8px">M package.json</span>
+        <span class="mono" style="font-size: 12px; background: #2C2C2E; border-radius: 8px; padding: 4px 8px">M app.json</span>
+      </div>
+    </div>
+    <div style="margin: 6px 10px 10px; border-radius: 20px; background: #2C2C2E; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 6px">
+        <span style="font-size: 12px; font-weight: 600; background: rgba(10,132,255,.2); color: #64B5FF; border-radius: 8px; padding: 3px 8px">Build #14 · 2 log lines</span>
+      </div>
+      <div style="font-size: 15px; line-height: 1.4">The release build fails on mergeReleaseResources. Add ic_notify through the expo-notifications config plugin, then re-run Build #14 and tell me when it passes<span style="display: inline-block; width: 2px; height: 18px; background: #0A84FF; vertical-align: -3px; margin-left: 1px"></span></div>
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span class="sec" style="font-size: 12px">Claude Code · tally-app · sonnet</span>
+        <a href="Main.dc.html" aria-label="Send and return to Preview" style="width: 34px; height: 34px; border-radius: 17px; background: #0A84FF; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <div style="flex: none; background: #1C1C1E; border-top: 0.5px solid rgba(84,84,88,.6); padding: 6px 6px; display: flex; align-items: center; gap: 6px">
+    <a href="Main.dc.html" aria-label="Back to Preview, Tally" style="height: 40px; border-radius: 12px; background: #3A3A3C; display: flex; align-items: center; gap: 6px; padding: 0 10px; color: #0A84FF; font-size: 14px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>Preview
+    </a>
+    <button class="ib" aria-label="Switch window" style="width: auto; padding: 0 10px; gap: 6px; font-size: 14px"><span class="tile" style="background: #64D2FF">T</span>Claude 4</button>
+    <button class="ib" aria-label="Mention a file">@</button>
+    <button class="ib" aria-label="Slash command">/</button>
+    <button class="ib" aria-label="Attach">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"></path></svg>
+    </button>
+    <button class="ib" aria-label="Hide keyboard" style="margin-left: auto">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+  </div>
+
+  <div aria-label="Android on-screen keyboard" style="height: 290px; flex: none; background: #2B2B2D; padding: 10px 4px 0; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{ rows }}" as="row" hint-placeholder-count="3">
+      <div style="display: flex; gap: 5px; padding: 0 {{ row.pad }}px">
+        <sc-for list="{{ row.keys }}" as="k" hint-placeholder-count="10">
+          <div class="key">{{ k }}</div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display: flex; gap: 5px">
+      <div class="key" style="flex: 1.4; font-size: 15px; background: #3A3A3C">?123</div>
+      <div class="key" style="flex: 1; background: #3A3A3C">,</div>
+      <div class="key" style="flex: 5; font-size: 14px; color: rgba(235,235,245,.62)">English</div>
+      <div class="key" style="flex: 1; background: #3A3A3C">.</div>
+      <div class="key" style="flex: 1.4; background: #0A84FF; font-size: 15px">↵</div>
+    </div>
+    <div style="flex: 1"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      rows: [
+        { pad: 0, keys: ['q','w','e','r','t','y','u','i','o','p'] },
+        { pad: 18, keys: ['a','s','d','f','g','h','j','k','l'] },
+        { pad: 0, keys: ['⇧','z','x','c','v','b','n','m','⌫'] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

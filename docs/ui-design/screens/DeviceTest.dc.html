@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — testing the installed app</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#000;flex:none}
+.act{height:34px;border-radius:17px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#2C2C2E;display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
+.lg{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;line-height:1.6;white-space:pre}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+
+  <section aria-label="Tally, installed release build" style="height: 400px; flex: none; margin: 0 6px; border-radius: 20px; background: #F2F2F7; color: #1C1C1E; padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; position: relative">
+    <div style="font-size: 28px; font-weight: 700">Today</div>
+    <div style="background: #fff; border-radius: 14px; padding: 12px 14px; font-size: 15px; font-weight: 600">Read 20 pages<div style="font-size: 12px; color: #6C6C70; font-weight: 400">Done · 12-day streak</div></div>
+    <div style="background: #fff; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px"><div style="flex: 1; font-size: 15px; font-weight: 600">Evening reminder<div style="font-size: 12px; color: #6C6C70; font-weight: 400">8:00 PM</div></div><div style="width: 51px; height: 31px; border-radius: 16px; background: #34C759; position: relative"><div style="position: absolute; right: 2px; top: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff"></div></div></div>
+    <div style="position: absolute; left: 12px; right: 12px; top: 210px; background: rgba(255,255,255,.96); border-radius: 18px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.18); display: flex; gap: 10px; align-items: center">
+      <span style="width: 34px; height: 34px; border-radius: 9px; background: #34C759; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700">T</span>
+      <div style="flex: 1"><div style="font-size: 14px; font-weight: 600">Tally</div><div style="font-size: 13px; color: #3C3C43">Time for your evening habits</div></div>
+    </div>
+    <div style="position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; color: #6C6C70">Tally · build #14 release · installed app</div>
+  </section>
+
+  <div aria-label="Android split screen divider" style="height: 16px; flex: none; display: flex; align-items: center; justify-content: center"><div style="width: 40px; height: 4px; border-radius: 2px; background: #8E8E93"></div></div>
+
+  <section aria-label="Orion test session" style="flex: 1; margin: 0 6px; border-radius: 20px; background: #1C1C1E; display: flex; flex-direction: column; overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px">
+      <span class="tile" style="background: #64D2FF">T</span>
+      <div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Test session · Tally</div><div class="sec" style="font-size: 12px">dev.tally.app · running in the window above</div></div>
+      <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>
+    </div>
+    <div style="display: flex; gap: 6px; padding: 4px 10px 8px; overflow: hidden">
+      <button class="act" style="background: #0A84FF">Reinstall #15</button>
+      <button class="act">Restart app</button>
+      <button class="act">Screenshot → Claude 4</button>
+    </div>
+    <div style="flex: 1; background: #000; margin: 0 8px; border-radius: 12px; padding: 8px 10px; overflow: hidden; color: rgba(235,235,245,.72)">
+      <div class="lg">20:00:00 I ReactNativeJS  scheduleReminder 20:00</div>
+      <div class="lg">20:00:00 I ExpoNotifications  delivered id=7</div>
+      <div class="lg" style="color: #30D158">20:00:01 I Tally  notification shown ✓</div>
+      <div class="lg">20:00:04 D ReactNativeJS  render Today</div>
+      <div class="lg" style="color: #FFB340">20:00:04 W ReactNativeJS  key prop missing</div>
+      <div class="lg">         in HabitRow (at Today.tsx:42)</div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; font-size: 13px">
+      <span class="sec" style="flex: 1">Logcat filtered to this app · 1 warning</span>
+      <span style="color: #0A84FF; font-weight: 600">Send to agent</span>
+    </div>
+  </section>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

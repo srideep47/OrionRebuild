@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Git changes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.seg{flex:1;height:30px;border-radius:8px;border:0;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:transparent}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:0 8px}
+.card{background:#1C1C1E;border-radius:16px;overflow:hidden;flex:none}
+.fr{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-bottom:0.5px solid rgba(84,84,88,.6);width:100%;border-left:0;border-right:0;border-top:0;background:transparent;color:#fff;font:inherit;text-align:left}
+.ck{width:22px;height:22px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center}
+.ag{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.mt{width:30px;height:30px;border-radius:8px;background:#3A3A3C;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex:none}
+.pbtn{height:32px;border-radius:16px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;color:#fff;background:#3A3A3C;flex:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px 10px 16px">
+    <div style="flex: 1">
+      <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Git</div>
+      <div class="sec mono" style="font-size: 12.5px">main · ↑1 to push · origin github</div>
+    </div>
+    <button class="pbtn" style="height: 36px; border-radius: 18px">Pull</button>
+    <button class="pbtn" style="height: 36px; border-radius: 18px; background: #0A84FF">Push 1</button>
+  </div>
+  <div style="flex: none; margin: 0 10px 12px; display: flex; gap: 2px; background: #1C1C1E; border-radius: 10px; padding: 2px">
+    <button class="seg" style="background: #3A3A3C">Changes</button>
+    <a href="GitHistory.dc.html" class="seg" style="display: flex; align-items: center; justify-content: center; color: #fff">History</a>
+    <button class="seg">Branches</button>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 6px; display: flex; flex-direction: column; gap: 8px">
+    <div class="h">Your edits on main</div>
+    <div class="card">
+      <sc-for list="{{ files }}" as="f" hint-placeholder-count="3">
+        <button class="fr" onClick="{{ f.toggle }}">
+          <span class="ck" style="background: {{ f.bg }}; border: {{ f.bd }}"><sc-if value="{{ f.on }}" hint-placeholder-val="{{ true }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span>
+          <span class="mono" style="flex: 1; font-size: 13.5px">{{ f.name }}</span>
+          <span class="mono" style="font-size: 12px"><span style="color: #30D158">{{ f.add }}</span> <span style="color: #FF6961">{{ f.del }}</span></span>
+          <span class="mono" style="font-size: 12px; font-weight: 600; color: #FF9F0A; width: 14px; text-align: center">M</span>
+        </button>
+      </sc-for>
+      <div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+        <div style="background: #2C2C2E; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4">Fix chunk overlap dropping first character<div class="sec" style="font-size: 12px; margin-top: 4px">Suggested from the diff · tap to edit</div></div>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <span class="sec" style="font-size: 13px; flex: 1">{{ stagedText }}</span>
+          <button class="pbtn" style="background: #0A84FF; height: 38px; border-radius: 19px; padding: 0 18px; font-size: 14px">Commit</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="h" style="margin-top: 6px">Agent branches · each agent works in its own copy</div>
+    <div class="card">
+      <div class="ag">
+        <span class="mt">CX</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 15px; font-weight: 600">Codex 5 · fix overlap test</div><div class="sec mono" style="font-size: 11.5px">codex/overlap · 3 files · 14 tests pass</div></div>
+        <button class="pbtn" style="background: rgba(48,209,88,.2); color: #30D158">Merge</button>
+      </div>
+      <div class="ag">
+        <span class="mt">CC</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 15px; font-weight: 600">Claude 8 · pydantic v2</div><div class="sec mono" style="font-size: 11.5px">claude/pydantic · running · 5 files</div></div>
+        <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>
+      </div>
+      <a href="GitConflict.dc.html" class="ag" style="color: #fff; border-bottom: 0">
+        <span class="mt">CX</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 15px; font-weight: 600">Codex 3 · streaming endpoint</div><div class="mono" style="font-size: 11.5px; color: #FFB340">codex/streaming · conflicts with main in api.py</div></div>
+        <span class="pbtn" style="background: rgba(255,159,10,.2); color: #FFB340">Resolve</span>
+      </a>
+    </div>
+  </div>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #BF5AF2">S</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600">Git</div>
+        <div class="sec" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">scribe-ai · swipe ‹ › for Files, Terminal</div>
+      </div>
+    </div>
+    <a href="Launcher.dc.html" class="ib glass" aria-label="Open something new" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </a>
+    <a href="Attention.dc.html" class="glass" aria-label="1 needs you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = (this.state && this.state.st) || { a: true, b: true, c: false };
+    const defs = [
+      ['a', 'scribe/chunker.py', '+1', '−1'],
+      ['b', 'tests/test_chunker.py', '+6', '−0'],
+      ['c', 'notes/todo.md', '+3', '−0']
+    ];
+    const files = defs.map((d) => ({
+      name: d[1], add: d[2], del: d[3], on: !!st[d[0]],
+      bg: st[d[0]] ? '#0A84FF' : 'transparent',
+      bd: st[d[0]] ? '0' : '1.5px solid rgba(235,235,245,.4)',
+      toggle: () => this.setState({ st: Object.assign({}, st, { [d[0]]: !st[d[0]] }) })
+    }));
+    const n = defs.filter((d) => st[d[0]]).length;
+    return { files, stagedText: n + ' of 3 files staged' };
+  }
+}
+</script>
+</body>
+</html>

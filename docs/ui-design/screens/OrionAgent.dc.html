@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion Agent setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:12px 8px 6px}
+.card{background:#1C1C1E;border-radius:16px;overflow:hidden}
+.line{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-bottom:0.5px solid rgba(84,84,88,.6);font-size:15px}
+.val{color:rgba(235,235,245,.62);font-size:14px}
+.pill{font-size:12.5px;font-weight:600;border-radius:8px;padding:4px 9px}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; padding: 32px 10px 24px; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px">
+    <a href="AgentAccounts.dc.html" style="font-size: 16px">‹ Agent tools</a>
+    <span style="color: #0A84FF; font-size: 16px; font-weight: 600">Done</span>
+  </div>
+  <div style="display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px">
+    <span style="width: 48px; height: 48px; border-radius: 13px; background: #0A84FF; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700">O</span>
+    <div><div style="font-size: 24px; font-weight: 700">Orion Agent</div><div class="sec" style="font-size: 13px">Orion’s own coding agent, using API models you choose</div></div>
+  </div>
+
+  <div class="h">Providers</div>
+  <div class="card">
+    <div class="line"><span style="flex: 1">Anthropic API</span><span class="val mono" style="font-size: 12.5px">key ••••4f2a</span><span class="sec">›</span></div>
+    <div class="line"><span style="flex: 1">OpenAI-compatible endpoint</span><span class="val">[your base URL]</span><span class="sec">›</span></div>
+    <div class="line" style="border-bottom: 0; color: #0A84FF">+ Add provider</div>
+  </div>
+  <div class="sec" style="font-size: 12px; padding: 6px 8px 0">Keys are stored in the Android Keystore and never sent to Orion’s servers.</div>
+
+  <div class="h">Models by role</div>
+  <div class="card">
+    <div class="line"><span style="flex: 1">Planning and review</span><span class="val mono" style="font-size: 12.5px">claude-opus-5-5</span><span class="sec">›</span></div>
+    <div class="line"><span style="flex: 1">Writing code</span><span class="val mono" style="font-size: 12.5px">claude-sonnet-5-5</span><span class="sec">›</span></div>
+    <div class="line" style="border-bottom: 0"><span style="flex: 1">Quick edits</span><span class="val mono" style="font-size: 12.5px">claude-haiku-5-5</span><span class="sec">›</span></div>
+  </div>
+
+  <div class="h">What it may do without asking</div>
+  <div class="card">
+    <div class="line"><span style="flex: 1">Read project files</span><span class="pill" style="background: rgba(48,209,88,.18); color: #30D158">Allowed</span></div>
+    <div class="line"><span style="flex: 1">Edit files</span><span class="pill" style="background: rgba(48,209,88,.18); color: #30D158">On its own branch</span></div>
+    <div class="line"><span style="flex: 1">Run commands</span><span class="pill" style="background: rgba(255,159,10,.2); color: #FFB340">Ask first</span></div>
+    <div class="line" style="border-bottom: 0"><span style="flex: 1">Use the network</span><span class="pill" style="background: #3A3A3C; color: #fff">Off</span></div>
+  </div>
+
+  <div class="h">Spending</div>
+  <div class="card">
+    <div class="line"><span style="flex: 1">Daily limit</span><span class="val">[your limit]</span><span class="sec">›</span></div>
+    <div class="line" style="border-bottom: 0"><span style="flex: 1">When the limit is reached</span><span class="val">Pause and ask</span><span class="sec">›</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

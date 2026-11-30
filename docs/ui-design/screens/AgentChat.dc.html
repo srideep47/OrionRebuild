@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Claude Code session</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.chip{height:30px;border-radius:15px;border:0;padding:0 10px;font:600 12.5px Inter,system-ui,sans-serif;color:#fff;background:#2C2C2E;display:inline-flex;align-items:center;gap:5px;flex:none;white-space:nowrap}
+.tool{display:flex;align-items:center;gap:8px;background:#1C1C1E;border-radius:12px;padding:9px 12px;font-size:13px}
+.seg{height:26px;border-radius:7px;border:0;font:600 12px Inter,system-ui,sans-serif;color:#fff;background:transparent;padding:0 10px}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px 8px 14px">
+    <div style="flex: 1; min-width: 0">
+      <div style="font-size: 17px; font-weight: 600">Streak tests</div>
+      <div class="sec" style="font-size: 12px">Claude 1 · Claude Code 2.4 · tally-app · branch claude/streak</div>
+    </div>
+    <div style="display: flex; gap: 2px; background: #1C1C1E; border-radius: 9px; padding: 2px">
+      <button class="seg" style="background: #3A3A3C">Chat</button>
+      <button class="seg">Terminal</button>
+    </div>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; font-size: 15px; line-height: 1.45">
+    <div style="align-self: flex-end; max-width: 84%; background: #0A84FF; border-radius: 18px 18px 6px 18px; padding: 9px 13px">Write tests for the streak calculation, including the midnight and time-zone cases. Then make them pass.</div>
+
+    <div style="background: #1C1C1E; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+      <div class="sec" style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em">Plan · 2 of 4</div>
+      <div style="display: flex; gap: 8px; align-items: center"><span style="color: #30D158">✓</span><span class="sec" style="text-decoration: line-through">Read streak.ts and existing tests</span></div>
+      <div style="display: flex; gap: 8px; align-items: center"><span style="color: #30D158">✓</span><span class="sec" style="text-decoration: line-through">Write 9 failing tests</span></div>
+      <div style="display: flex; gap: 8px; align-items: center"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg><span>Fix time-zone handling</span></div>
+      <div style="display: flex; gap: 8px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 7px; border: 1.5px solid rgba(235,235,245,.4)"></span><span class="sec">Run the full suite</span></div>
+    </div>
+
+    <div class="tool"><span class="mono sec" style="font-size: 12px">Read</span><span style="flex: 1">3 files</span><span class="sec">›</span></div>
+    <a href="DiffReview.dc.html" class="tool" style="color: #fff"><span class="mono sec" style="font-size: 12px">Edit</span><span class="mono" style="flex: 1; font-size: 13px">lib/streak.ts</span><span class="mono" style="font-size: 12px"><span style="color: #30D158">+24</span> <span style="color: #FF6961">−3</span></span><span class="sec">›</span></a>
+    <div class="tool"><span class="mono sec" style="font-size: 12px">Run</span><span class="mono" style="flex: 1; font-size: 13px">npm test streak</span><span style="color: #FF6961; font-size: 12.5px; font-weight: 600">2 failed</span><span class="sec">›</span></div>
+    <div>Two time-zone tests still fail: the streak resets at UTC midnight rather than local midnight. I’m switching the comparison to the device’s local date<span style="display: inline-block; width: 7px; height: 7px; border-radius: 4px; background: #0A84FF; margin-left: 4px"></span></div>
+  </div>
+
+  <div style="flex: none; padding: 10px 8px 0; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; gap: 6px; overflow: hidden">
+      <button class="chip">Opus · high</button>
+      <button class="chip">Ask before commands</button>
+      <button class="chip"><span style="width: 32px; height: 5px; border-radius: 3px; background: #3A3A3C; overflow: hidden; display: inline-block"><span style="display: block; width: 38%; height: 5px; background: #0A84FF"></span></span>38% context</button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px">
+      <div style="flex: 1; height: 46px; border-radius: 23px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px">
+        <span class="sec" style="flex: 1; font-size: 15px">Message while it works…</span>
+        <button class="ib" aria-label="Dictate" style="width: 34px; height: 34px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+      </div>
+      <button class="ib" aria-label="Stop Claude 1" style="width: 46px; height: 46px; background: #2C2C2E"><svg width="16" height="16" viewBox="0 0 24 24" fill="#FF453A" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"></rect></svg></button>
+    </div>
+  </div>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #64D2FF">T</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600">Claude 1</div>
+        <div class="sec" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">tally-app · swipe ‹ › for Claude 3, Claude 4</div>
+      </div>
+      <svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>
+    </div>
+    <a href="Attention.dc.html" class="glass" aria-label="2 need you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>2
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

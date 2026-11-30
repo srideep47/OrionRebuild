@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — file selection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.r{display:flex;align-items:center;gap:12px;height:46px;padding:0 12px;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.nm{flex:1;min-width:0;font:400 14px 'JetBrains Mono',ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck{width:22px;height:22px;border-radius:11px;border:1.5px solid rgba(235,235,245,.4);flex:none}
+.on{background:#0A84FF;border-color:#0A84FF;display:flex;align-items:center;justify-content:center}
+.ta{flex:1;border:0;background:transparent;color:#0A84FF;display:flex;flex-direction:column;align-items:center;gap:3px;font:500 11px Inter,system-ui,sans-serif;padding:6px 0}
+.ar{display:flex;align-items:center;gap:12px;height:56px;padding:0 14px;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.mono-t{width:32px;height:32px;border-radius:9px;background:#3A3A3C;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 16px">
+    <span style="color: #0A84FF">Select all</span>
+    <span style="font-weight: 600">3 selected</span>
+    <span style="color: #0A84FF; font-weight: 600">Done</span>
+  </div>
+
+  <div style="margin: 0 6px; background: #1C1C1E; border-radius: 18px; overflow: hidden">
+    <div class="r"><span class="ck"></span><span class="nm">__init__.py</span></div>
+    <div class="r"><span class="ck on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="nm">api.py</span></div>
+    <div class="r"><span class="ck on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="nm">chunker.py</span></div>
+    <div class="r"><span class="ck"></span><span class="nm">cli.py</span></div>
+    <div class="r"><span class="ck"></span><span class="nm">config.py</span></div>
+    <div class="r" style="border-bottom: 0"><span class="ck on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span class="nm">summarise.py</span></div>
+  </div>
+
+  <div style="position: absolute; inset: 0; background: rgba(0,0,0,.5)"></div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #1C1C1E; border-radius: 28px 28px 0 0; padding: 8px 0 0; display: flex; flex-direction: column">
+    <div style="align-self: center; width: 36px; height: 5px; border-radius: 3px; background: #48484A; margin-bottom: 10px"></div>
+    <div style="padding: 0 16px 10px">
+      <div style="font-size: 20px; font-weight: 700">Send 3 files to</div>
+      <div class="sec" style="font-size: 13px">api.py, chunker.py, summarise.py · scribe-ai</div>
+    </div>
+    <div style="margin: 0 10px; background: #2C2C2E; border-radius: 16px; overflow: hidden">
+      <div class="ar"><span class="mono-t">CX</span><div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Codex 5</div><div class="sec" style="font-size: 12px">Running · fix overlap test</div></div><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg></div>
+      <div class="ar"><span class="mono-t">CC</span><div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Claude 8</div><div class="sec" style="font-size: 12px">Running · pydantic v2 migration</div></div><svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg></div>
+      <div class="ar" style="border-bottom: 0"><span class="mono-t" style="background: #0A84FF">+</span><div style="flex: 1"><div style="font-size: 15px; font-weight: 600; color: #0A84FF">New agent session with these files</div><div class="sec" style="font-size: 12px">Choose Claude Code, Codex, Antigravity, Grok Build or Orion Agent</div></div></div>
+    </div>
+
+    <div style="display: flex; padding: 14px 8px 4px; margin-top: 10px; border-top: 0.5px solid rgba(84,84,88,.6)">
+      <button class="ta"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"></path><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path></svg>Share</button>
+      <button class="ta"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Move</button>
+      <button class="ta"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M4 19h16"></path></svg>To phone</button>
+      <button class="ta"><span class="mono" style="font-size: 15px; height: 22px; display: flex; align-items: center">&gt;_</span>Terminal</button>
+      <button class="ta" style="color: #FF453A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>Delete</button>
+    </div>
+    <div class="sec" style="font-size: 12px; text-align: center; padding: 2px 16px 0">Delete moves files to Orion’s trash for 30 days</div>
+    <div style="height: 26px"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

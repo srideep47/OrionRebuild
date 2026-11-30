@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — terminal with keyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:20px;height:20px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;flex:none}
+.tab{height:28px;border-radius:14px;border:0;padding:0 11px;font:600 12px Inter,system-ui,sans-serif;color:#fff;background:#1C1C1E;display:inline-flex;align-items:center;gap:6px;flex:none}
+.sug{height:34px;border-radius:10px;border:0;padding:0 10px;font:500 12.5px 'JetBrains Mono',ui-monospace,monospace;color:#fff;background:#3A3A3C;display:inline-flex;align-items:center;flex:none;white-space:nowrap}
+.tk{flex:1;min-width:0;height:42px;border-radius:9px;border:0;background:#3A3A3C;color:#fff;font:600 13px Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:0}
+.key{flex:1;height:42px;border-radius:6px;background:#4A4A4C;display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.5)}
+.out{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;line-height:1.55;color:rgba(235,235,245,.72);white-space:pre}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="height: 36px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px">
+    <button class="tab" style="background: #3A3A3C">bash</button>
+    <button class="tab"><svg width="11" height="11" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>uvicorn</button>
+    <button class="tab">ssh build-box</button>
+  </div>
+
+  <div style="flex: 1; margin: 0 6px; background: #1C1C1E; border-radius: 16px 16px 0 0; padding: 10px 12px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; overflow: hidden">
+    <div class="out"><span style="color: #FF6961">FAILED</span> test_chunker.py::test_overlap_keeps_sentences
+  assert chunks[1].startswith("The cache")
+<span style="color: #FF6961">AssertionError</span>: got 'he cache is warmed…'
+1 failed, 13 passed in 3.71s</div>
+    <div class="mono" style="font-size: 13px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><span class="sec">~/scribe-ai</span><span style="color: #BF5AF2">main</span><span style="color: #30D158">❯</span></div>
+    <div class="mono" style="font-size: 14px">pytest -q tests/test_chunker.py -k overlap<span style="display: inline-block; width: 8px; height: 17px; background: #0A84FF; vertical-align: -3px; margin-left: 1px"></span></div>
+  </div>
+
+  <div style="flex: none; background: #1C1C1E; border-top: 0.5px solid rgba(84,84,88,.6); padding: 6px 6px 0; display: flex; align-items: center; gap: 6px">
+    <button class="sug" aria-label="Switch window" style="font-family: Inter, system-ui, sans-serif; font-weight: 600; gap: 6px"><span class="tile" style="background: #BF5AF2">S</span>bash</button>
+    <div style="display: flex; gap: 6px; overflow: hidden; flex: 1">
+      <button class="sug">-k overlap -x</button>
+      <button class="sug">--lf</button>
+      <button class="sug">-vv</button>
+    </div>
+    <button class="sug" aria-label="Hide keyboard" style="width: 40px; justify-content: center; padding: 0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+  </div>
+  <div style="flex: none; background: #1C1C1E; padding: 6px 6px 8px; display: flex; gap: 4px">
+    <button class="tk">Esc</button>
+    <button class="tk">Tab</button>
+    <button class="tk" onClick="{{ toggleCtrl }}" style="background: {{ ctrlBg }}; color: {{ ctrlFg }}">Ctrl</button>
+    <button class="tk">Alt</button>
+    <button class="tk" aria-label="Up">↑</button>
+    <button class="tk" aria-label="Down">↓</button>
+    <button class="tk" aria-label="Left">←</button>
+    <button class="tk" aria-label="Right">→</button>
+    <button class="tk mono">|</button>
+    <button class="tk mono">~</button>
+  </div>
+
+  <div aria-label="Android on-screen keyboard" style="height: 290px; flex: none; background: #2B2B2D; padding: 10px 4px 0; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{ rows }}" as="row" hint-placeholder-count="3">
+      <div style="display: flex; gap: 5px; padding: 0 {{ row.pad }}px">
+        <sc-for list="{{ row.keys }}" as="k" hint-placeholder-count="10">
+          <div class="key">{{ k }}</div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display: flex; gap: 5px">
+      <div class="key" style="flex: 1.4; font-size: 15px; background: #3A3A3C">?123</div>
+      <div class="key" style="flex: 1; background: #3A3A3C">-</div>
+      <div class="key" style="flex: 5; font-size: 14px; color: rgba(235,235,245,.62)">space</div>
+      <div class="key" style="flex: 1; background: #3A3A3C">/</div>
+      <div class="key" style="flex: 1.4; background: #0A84FF; font-size: 15px">↵</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const on = !!(this.state && this.state.ctrl);
+    return {
+      ctrlBg: on ? '#fff' : '#3A3A3C',
+      ctrlFg: on ? '#000' : '#fff',
+      toggleCtrl: () => this.setState({ ctrl: !on }),
+      rows: [
+        { pad: 0, keys: ['q','w','e','r','t','y','u','i','o','p'] },
+        { pad: 18, keys: ['a','s','d','f','g','h','j','k','l'] },
+        { pad: 0, keys: ['⇧','z','x','c','v','b','n','m','⌫'] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

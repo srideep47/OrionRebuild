@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — terminal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.tab{height:32px;border-radius:16px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1C1C1E;display:inline-flex;align-items:center;gap:6px;flex:none}
+.blk{background:#1C1C1E;border-radius:14px;overflow:hidden;flex:none}
+.bh{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px}
+.cmd{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;color:#fff;padding:0 12px 8px}
+.out{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11.5px;line-height:1.55;color:rgba(235,235,245,.72);background:#0E0E0F;padding:8px 12px;white-space:pre}
+.bf{display:flex;align-items:center;gap:14px;padding:8px 12px;font-size:12.5px;font-weight:600}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+
+  <div style="height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
+    <div style="display: flex; gap: 6px; flex: 1; overflow: hidden">
+      <button class="tab" style="background: #3A3A3C">bash</button>
+      <button class="tab"><svg width="12" height="12" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>uvicorn</button>
+      <button class="tab">ssh build-box</button>
+      <button class="tab" aria-label="New terminal tab" style="width: 32px; padding: 0; justify-content: center">+</button>
+    </div>
+    <button class="ib" aria-label="Search output"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 6px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px">
+    <div class="blk">
+      <div class="bh"><span class="sec mono">~/scribe-ai</span><span style="color: #BF5AF2" class="mono">main</span><span style="flex: 1"></span><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Finished"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg><span class="sec">0 · 41 s</span></div>
+      <div class="cmd">uv pip install sentence-transformers</div>
+      <div class="bf" style="padding-top: 0"><span class="sec" style="font-weight: 500">Installed 14 packages · output folded</span><span style="flex: 1"></span><span style="color: #0A84FF">Show</span></div>
+    </div>
+
+    <div class="blk" style="outline: 1.5px solid rgba(255,69,58,.5)">
+      <div class="bh"><span class="sec mono">~/scribe-ai</span><span style="color: #BF5AF2" class="mono">main</span><span style="flex: 1"></span><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Failed"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg><span style="color: #FF6961">exit 1 · 3.8 s</span></div>
+      <div class="cmd">pytest -q tests/test_chunker.py</div>
+      <div class="out">..........F...
+<span style="color: #FF6961">FAILED</span> test_chunker.py::test_overlap_keeps_sentences
+  assert chunks[1].startswith("The cache")
+<span style="color: #FF6961">AssertionError</span>: got 'he cache is warmed…'
+1 failed, 13 passed in 3.71s</div>
+      <div class="bf"><span style="color: #0A84FF">Send to Codex 5</span><span style="color: #0A84FF">Open test file</span><span style="flex: 1"></span><span style="color: #0A84FF">Re-run</span></div>
+    </div>
+
+    <div class="blk">
+      <div class="bh"><span class="sec mono">~/scribe-ai</span><span style="color: #BF5AF2" class="mono">main</span><span style="flex: 1"></span><svg width="14" height="14" viewBox="0 0 16 16" role="img" aria-label="Running"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg><span style="color: #64B5FF">Running · 12 min</span></div>
+      <div class="cmd">uvicorn scribe.api:app --reload</div>
+      <div class="out">INFO  Uvicorn running on http://127.0.0.1:8000
+INFO  GET /health 200 · 2 ms
+INFO  Detected change in 'scribe/chunker.py'. Reloading…</div>
+      <div class="bf"><span style="color: #0A84FF">Open :8000 in Preview</span><span style="flex: 1"></span><span style="color: #FF453A">Stop</span></div>
+    </div>
+
+    <div style="display: flex; gap: 6px; overflow: hidden; flex: none; padding: 2px 0">
+      <span class="tab mono" style="font-weight: 500; font-size: 12px">pytest -q</span>
+      <span class="tab mono" style="font-weight: 500; font-size: 12px">git status</span>
+      <span class="tab mono" style="font-weight: 500; font-size: 12px">uv run scribe ask</span>
+    </div>
+    <a href="TerminalKeys.dc.html" class="mono" style="flex: none; height: 44px; border-radius: 14px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 14px; color: rgba(235,235,245,.62)"><span style="color: #30D158">❯</span>Type a command</a>
+  </div>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #BF5AF2">S</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Terminal · 3 tabs</div>
+        <div class="sec" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">scribe-ai · swipe ‹ › for chunker.py, Codex 5</div>
+      </div>
+    </div>
+    <a href="Launcher.dc.html" class="ib glass" aria-label="Open something new" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </a>
+    <a href="Attention.dc.html" class="glass" aria-label="1 needs you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

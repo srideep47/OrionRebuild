@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.ib{width:44px;height:44px;border-radius:22px;border:0;background:transparent;color:#fff;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.glass{background:rgba(44,44,46,.86)}
+.chip{height:32px;border-radius:16px;border:0;padding:0 12px;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1C1C1E;display:inline-flex;align-items:center;gap:6px;flex:none}
+.r{display:flex;align-items:center;gap:10px;height:46px;padding:0 12px;border-bottom:0.5px solid rgba(84,84,88,.6)}
+.nm{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gs{font:600 12px 'JetBrains Mono',ui-monospace,monospace;width:16px;text-align:center;flex:none}
+.who{font-size:11.5px;font-weight:600;border-radius:6px;padding:2px 6px;flex:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="height: 32px; flex: none"></div>
+  <div style="flex: none; padding: 4px 8px 8px 16px; display: flex; align-items: center; gap: 4px">
+    <div style="flex: 1; min-width: 0">
+      <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Files</div>
+    </div>
+    <button class="ib" aria-label="Select files"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.2l2.7 2.7L16 9.6"></path></svg></button>
+    <button class="ib" aria-label="New file or folder"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+  </div>
+
+  <div style="flex: none; display: flex; gap: 6px; padding: 0 8px 10px; overflow: hidden">
+    <button class="chip" style="background: #fff; color: #000"><span class="tile" style="background: #BF5AF2; width: 18px; height: 18px; font-size: 9px; border-radius: 5px">S</span>scribe-ai</button>
+    <button class="chip">Changed 6</button>
+    <button class="chip">Phone storage</button>
+    <button class="chip">Linux home</button>
+  </div>
+
+  <div class="mono sec" style="flex: none; font-size: 12.5px; padding: 0 16px 8px; display: flex; gap: 6px; align-items: center">
+    <span style="color: #0A84FF">scribe-ai</span><span>/</span><span style="color: #0A84FF">scribe</span><span style="flex: 1"></span><span style="font-family: Inter, system-ui, sans-serif">Name ▾</span>
+  </div>
+
+  <div style="flex: 1; margin: 0 6px; background: #1C1C1E; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column">
+    <div class="r">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="#64B5FF" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      <span class="nm">providers</span><span class="sec" style="font-size: 13px">4 items</span><span class="sec">›</span>
+    </div>
+    <div class="r">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="#64B5FF" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      <span class="nm">prompts</span><span class="who" style="background: rgba(94,92,230,.25); color: #A7A6FF">Claude 2</span><span class="sec">›</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">__init__.py</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">api.py</span><span class="who" style="background: rgba(94,92,230,.25); color: #A7A6FF">Codex 3</span><span class="gs" style="color: #FF9F0A">M</span>
+    </div>
+    <div class="r" style="background: rgba(10,132,255,.14)">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">chunker.py</span><span class="who" style="background: rgba(94,92,230,.25); color: #A7A6FF">Codex 5</span><span class="who" style="background: rgba(48,209,88,.2); color: #30D158">you</span><span class="gs" style="color: #FF9F0A">M</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">cli.py</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">config.py</span><span class="who" style="background: rgba(94,92,230,.25); color: #A7A6FF">Claude 8</span><span class="gs" style="color: #FF9F0A">M</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">embeddings.py</span><span class="who" style="background: rgba(255,159,10,.2); color: #FFB340">Codex 7 waiting</span><span class="gs" style="color: #30D158">A</span>
+    </div>
+    <div class="r">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: #FFD60A">py</span>
+      <span class="nm mono" style="font-size: 14px">summarise.py</span>
+    </div>
+    <div class="r" style="border-bottom: 0">
+      <span class="mono" style="width: 22px; text-align: center; font-size: 11px; font-weight: 600; color: rgba(235,235,245,.62)">md</span>
+      <span class="nm mono" style="font-size: 14px">README.md</span><span class="sec" style="font-size: 13px">2 h</span>
+    </div>
+    <div style="flex: 1"></div>
+    <div class="sec" style="font-size: 12px; padding: 10px 14px; border-top: 0.5px solid rgba(84,84,88,.6); display: flex; gap: 14px; flex-wrap: wrap">
+      <span><span style="color: #A7A6FF">■</span> changed by an agent</span><span><span style="color: #30D158">■</span> changed by you</span><span class="mono">M A</span> Git status
+    </div>
+  </div>
+
+  <label style="flex: none; margin: 8px 8px 0; height: 44px; border-radius: 14px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 12px">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="rgba(235,235,245,.62)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+    <input aria-label="Search file names and contents" placeholder="Search names and contents in scribe-ai" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 15px Inter, system-ui, sans-serif">
+  </label>
+
+  <div style="flex: none; padding: 8px 8px 0; display: flex; align-items: center; gap: 6px">
+    <a href="Overview.dc.html" class="ib glass" aria-label="All windows" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg>
+    </a>
+    <div class="glass" style="flex: 1; min-width: 0; height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 12px">
+      <span class="tile" style="background: #BF5AF2">S</span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-size: 15px; font-weight: 600">Files</div>
+        <div class="sec" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">scribe-ai · swipe ‹ › for Git, chunker.py</div>
+      </div>
+    </div>
+    <a href="Launcher.dc.html" class="ib glass" aria-label="Open something new" style="color: #fff">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+    </a>
+    <a href="Attention.dc.html" class="glass" aria-label="1 needs you" style="height: 48px; border-radius: 16px; display: flex; align-items: center; gap: 4px; padding: 0 12px; color: #fff; font-size: 15px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>1
+    </a>
+  </div>
+  <div style="height: 22px; flex: none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

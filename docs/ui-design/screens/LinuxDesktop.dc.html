@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Ubuntu desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.tile{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.rb{width:40px;height:40px;border-radius:12px;border:0;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;position:relative;padding:0}
+.ctl{height:34px;border-radius:17px;border:0;padding:0 12px;font:600 12.5px Inter,system-ui,sans-serif;color:#fff;background:transparent;display:inline-flex;align-items:center;gap:6px}
+.note{padding:8px 10px;border-radius:6px;font-size:12px}
+</style>
+</helmet>
+<div class="o" style="width: 915px; height: 412px; background: #000; display: flex; gap: 6px; padding: 6px 10px 6px 6px; overflow: hidden">
+  <nav aria-label="Shelf" style="width: 48px; flex: none; background: rgba(44,44,46,.86); border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0">
+    <button class="rb" aria-label="All windows"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect></svg></button>
+    <div style="width: 24px; height: 0.5px; background: rgba(84,84,88,.8); margin: 2px 0"></div>
+    <button class="rb" aria-label="tally-app"><span class="tile" style="background: #64D2FF">T</span></button>
+    <button class="rb" aria-label="scribe-ai"><span class="tile" style="background: #BF5AF2">S</span></button>
+    <button class="rb" aria-label="orion-notes, current" style="background: #3A3A3C"><span class="tile" style="background: #FFD60A">N</span></button>
+    <div style="flex: 1"></div>
+    <button class="rb" aria-label="Open something new"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+  </nav>
+
+  <section aria-label="Ubuntu desktop display" style="flex: 1; border-radius: 14px; overflow: hidden; position: relative; background: #3B3F46; color: #1C1C1E; font-family: system-ui, sans-serif">
+    <div style="height: 24px; background: #2A2D33; color: #E5E5EA; display: flex; align-items: center; gap: 16px; padding: 0 10px; font-size: 12px"><span style="font-weight: 600">Applications</span><span>orion-notes</span><span style="flex: 1"></span><span>ARM64</span></div>
+    <div style="position: absolute; left: 40px; top: 46px; width: 600px; height: 312px; background: #FAFAFA; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; overflow: hidden">
+      <div style="height: 40px; background: #EBEBED; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid #D8D8DC; font-size: 13px; font-weight: 600"><span style="flex: 1; text-align: center">Notes</span><span style="width: 14px; height: 14px; border-radius: 7px; background: #D1D1D6"></span><span style="width: 14px; height: 14px; border-radius: 7px; background: #D1D1D6"></span></div>
+      <div style="flex: 1; display: flex">
+        <div style="width: 180px; background: #F2F2F4; border-right: 1px solid #E0E0E4; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px">
+          <div class="note" style="background: #3584E4; color: #fff; font-weight: 600">Release checklist</div>
+          <div class="note">Meeting notes</div>
+          <div class="note">Ideas for v2</div>
+          <div class="note">Shopping</div>
+        </div>
+        <div style="flex: 1; padding: 16px 18px; font-size: 14px; line-height: 1.55">
+          <div style="font-size: 20px; font-weight: 700; margin-bottom: 8px">Release checklist</div>
+          <div>☑ Build on the phone (ARM64)</div>
+          <div>☐ Build on build-box (x86_64)</div>
+          <div>☐ Package .deb and Flatpak</div>
+          <div style="margin-top: 10px; color: #6C6C70; font-size: 12px">Saved to ~/projects/orion-notes/data</div>
+        </div>
+      </div>
+    </div>
+    <div aria-hidden="true" style="position: absolute; left: 300px; top: 150px; width: 34px; height: 34px; border-radius: 17px; border: 2px solid rgba(255,255,255,.9); background: rgba(10,132,255,.25)"></div>
+
+    <div style="position: absolute; right: 10px; top: 34px; background: rgba(28,28,30,.9); border-radius: 18px; padding: 2px; display: flex; flex-direction: column; color: #fff; backdrop-filter: blur(20px)">
+      <button class="ctl" style="background: #3A3A3C">Touch: direct</button>
+      <button class="ctl">Trackpad</button>
+      <button class="ctl">Keyboard</button>
+      <button class="ctl">Scale 1.5×</button>
+      <button class="ctl">Clipboard ⇄</button>
+    </div>
+    <div style="position: absolute; right: 10px; bottom: 10px; background: rgba(28,28,30,.9); border-radius: 12px; padding: 6px 10px; font: 500 11.5px Inter, system-ui, sans-serif; color: rgba(235,235,245,.75); display: flex; gap: 8px; align-items: center"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"></circle></svg>Ubuntu 24.04 ARM64 · 2 GB · project folder shared</div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":915,"height":412}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

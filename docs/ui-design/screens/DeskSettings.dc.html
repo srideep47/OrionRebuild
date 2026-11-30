@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — display and desk</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:rgba(235,235,245,.62);padding:12px 8px 6px}
+.card{background:#1C1C1E;border-radius:14px;overflow:hidden}
+.opt{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:0.5px solid rgba(84,84,88,.6);width:100%;border-left:0;border-right:0;border-top:0;background:transparent;color:#fff;font:inherit;text-align:left}
+.rad{width:22px;height:22px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center}
+.seg{flex:1;height:32px;border-radius:8px;border:0;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:transparent}
+.pane{background:#2C2C2E;border-radius:4px;min-width:0}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; padding: 32px 10px 24px; overflow: hidden">
+  <div style="display: flex; align-items: center; height: 44px; padding: 0 6px"><a href="Settings.dc.html" style="font-size: 16px">‹ Settings</a></div>
+  <div style="padding: 0 6px 4px">
+    <div style="font-size: 26px; font-weight: 700">Display and desk</div>
+    <div class="sec" style="font-size: 13px">Monitor connected · 2560 × 1440 · mirroring</div>
+  </div>
+
+  <div style="margin: 12px 0 4px; display: flex; justify-content: center">
+    <div style="width: 300px; height: 170px; border-radius: 10px; background: #0B0B0C; border: 6px solid #2C2C2E; padding: 6px; display: flex; flex-direction: column; gap: 4px">
+      <div style="height: 8px; border-radius: 2px; background: #2C2C2E"></div>
+      <div style="flex: 1; display: grid; grid-template-columns: {{ cols }}; gap: 4px">
+        <sc-for list="{{ panes }}" as="p" hint-placeholder-count="3"><div class="pane" style="background: {{ p }}"></div></sc-for>
+      </div>
+    </div>
+  </div>
+  <div class="sec" style="font-size: 12px; text-align: center">{{ previewText }}</div>
+
+  <div class="h">On the monitor</div>
+  <div class="card">
+    <sc-for list="{{ modes }}" as="m" hint-placeholder-count="3">
+      <button class="opt" onClick="{{ m.pick }}" style="opacity: {{ m.op }}">
+        <span class="rad" style="background: {{ m.bg }}; border: {{ m.bd }}"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{ m.dot }}"></span></span>
+        <span style="flex: 1"><span style="display: block; font-size: 15px; font-weight: 600">{{ m.name }}</span><span class="sec" style="display: block; font-size: 12.5px; line-height: 1.35">{{ m.desc }}</span></span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div class="h">Text and layout size</div>
+  <div style="display: flex; gap: 2px; background: #1C1C1E; border-radius: 10px; padding: 2px">
+    <sc-for list="{{ scales }}" as="s" hint-placeholder-count="4">
+      <button class="seg" onClick="{{ s.pick }}" style="background: {{ s.bg }}">{{ s.label }}</button>
+    </sc-for>
+  </div>
+
+  <div class="h">The phone while at the desk</div>
+  <div class="card">
+    <div class="opt"><span class="rad" style="background: #0A84FF"><span style="width: 8px; height: 8px; border-radius: 4px; background: #fff"></span></span><span style="flex: 1; font-size: 15px">Touchpad and keyboard</span></div>
+    <div class="opt"><span class="rad" style="border: 1.5px solid rgba(235,235,245,.4)"></span><span style="flex: 1; font-size: 15px">Attention list and approvals</span></div>
+    <div class="opt" style="border-bottom: 0"><span class="rad" style="border: 1.5px solid rgba(235,235,245,.4)"></span><span style="flex: 1; font-size: 15px">Screen off, keep working</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const st = this.state || {};
+    const mode = st.mode || 'desk';
+    const scale = st.scale || 125;
+    const M = [
+      ['mirror', 'Mirror the phone', 'Same picture as the phone, scaled up', true],
+      ['desk', 'Desk layout', 'Orion redraws for the monitor while mirroring', true],
+      ['second', 'Separate second screen', 'Not supported on this phone’s current Android settings', false]
+    ];
+    const modes = M.map((m) => ({
+      name: m[1], desc: m[2], op: m[3] ? 1 : 0.45,
+      bg: m[0] === mode ? '#0A84FF' : 'transparent', bd: m[0] === mode ? '0' : '1.5px solid rgba(235,235,245,.4)', dot: m[0] === mode ? '#fff' : 'transparent',
+      pick: () => { if (m[3]) this.setState({ mode: m[0] }); }
+    }));
+    const scales = [100, 125, 150, 175].map((v) => ({ label: v + '%', bg: v === scale ? '#3A3A3C' : 'transparent', pick: () => this.setState({ scale: v }) }));
+    let n = scale <= 125 ? 3 : 2;
+    if (mode === 'mirror') n = 1;
+    const colors = ['#0A84FF', '#2C2C2E', '#3A3A3C'];
+    const panes = colors.slice(0, n);
+    const cols = n === 1 ? '1fr' : (n === 2 ? '1.3fr 1fr' : '1.2fr 1fr 0.8fr');
+    const previewText = mode === 'mirror' ? 'Phone layout, enlarged' : (n + ' windows side by side at ' + scale + '%');
+    return { modes, scales, panes, cols, previewText };
+  }
+}
+</script>
+</body>
+</html>
