@@ -48,6 +48,8 @@ A script started from Orion’s bundled Ubuntu terminal wrote its PID, sequence 
 
 Orion held its foreground service and CPU wake lock during the screen-off test. The job exited normally after 190 timestamps. The test app then had zero active jobs and released the service and wake lock. The phone was charging over USB throughout. Longer battery-only operation remains unverified.
 
+The same build was used to test the editor, source control, terminal, localhost preview and Android build and install workflows. [Core workstation test results](honor-play-core.md)
+
 ## Screen comparisons
 
 Each pair shows the emulator on the left and the supplied design on the right.
