@@ -2,11 +2,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_orion"
+        android:networkSecurityConfig="@xml/preview_network_security"
         android:label="Orion Rebuild"
         android:theme="@style/Theme.OrionRebuild">
+        <service android:name=".shell.WorkspaceService" android:exported="false" android:stopWithTask="false" />
+        <receiver android:name=".shell.JobResponseReceiver" android:exported="false" />
         <receiver
             android:name="com.legion.orion.runtime.buildtools.ApkInstallReceiver"
             android:exported="false" />
