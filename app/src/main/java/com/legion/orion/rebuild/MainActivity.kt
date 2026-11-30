@@ -1,47 +1,40 @@
 package com.legion.orion.rebuild
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.legion.orion.rebuild.shell.ShellStore
 import com.legion.orion.rebuild.ui.Workspace
 import com.legion.orion.rebuild.ui.WorkspaceViewModel
+import com.legion.orion.rebuild.ui.theme.OrionTheme
 
 class MainActivity : ComponentActivity() {
-    private val workspace by viewModels<WorkspaceViewModel>()
+    private val shell by lazy { ShellStore.get(application) }
+    private val workspace by lazy { WorkspaceViewModel.get(application) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) shell.handleIntent(intent)
         setContent {
-            MaterialTheme(colorScheme = OrionColors) {
-                Workspace(workspace.state.collectAsStateWithLifecycle().value, workspace)
-            }
+            OrionTheme { Workspace(workspace.state.collectAsStateWithLifecycle().value, workspace, shell) }
         }
     }
-}
 
-private val OrionColors = darkColorScheme(
-    primary = Color(0xffffad8c),
-    onPrimary = Color(0xff412017),
-    primaryContainer = Color(0xff63342c),
-    onPrimaryContainer = Color(0xffffdfd2),
-    secondary = Color(0xffd9bcdb),
-    onSecondary = Color(0xff37263a),
-    secondaryContainer = Color(0xff443048),
-    onSecondaryContainer = Color(0xfff1dbf0),
-    background = Color(0xff17101a),
-    surface = Color(0xff211721),
-    surfaceContainerLow = Color(0xff271b28),
-    surfaceContainer = Color(0xff2c202e),
-    surfaceContainerHigh = Color(0xff362737),
-    surfaceContainerHighest = Color(0xff403044),
-    surfaceVariant = Color(0xff3c2b3f),
-    onSurface = Color(0xfff5eaf3),
-    onSurfaceVariant = Color(0xffd2becf),
-    outline = Color(0xff978295),
-    outlineVariant = Color(0xff533d53),
-)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        shell.handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        shell.refreshNotificationPermission()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) shell.refreshNotificationPermission()
+    }
+}

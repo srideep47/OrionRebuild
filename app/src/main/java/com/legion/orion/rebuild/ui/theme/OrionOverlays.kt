@@ -98,6 +98,7 @@ fun OrionSheet(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     headerGap: Dp = 10.dp,
+    showTitle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var closing by remember { mutableStateOf(false) }
@@ -162,8 +163,9 @@ fun OrionSheet(
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             ) {
                 Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
+                    .then(if (showTitle) Modifier else Modifier.focusRequester(sheetFocus).focusable())
                     .size(36.dp, 5.dp).background(OrionColors.surface4, RoundedCornerShape(3.dp)))
-                Row(
+                if (showTitle) Row(
                     Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = headerGap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
