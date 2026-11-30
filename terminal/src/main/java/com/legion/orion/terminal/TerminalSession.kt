@@ -4,6 +4,8 @@ import java.io.Closeable
 import java.io.File
 import java.util.ArrayDeque
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -24,12 +26,8 @@ class TerminalSession(
     argv: List<String>,
     env: Map<String, String>,
     workingDirectory: File,
+    private val record: (ByteArray) -> Unit = {},
 ) : Closeable {
-    private val handle = PtyNative.spawn(
-        argv.toTypedArray(),
-        env.map { (name, value) -> "$name=$value" }.toTypedArray(),
-        workingDirectory.absolutePath,
-    )
     private val closeRequested = AtomicBoolean()
     private var wakeFd = PtyNative.createWake()
     private val input = ArrayBlockingQueue<ByteArray>(128)
@@ -37,13 +35,35 @@ class TerminalSession(
     private val history = ArrayDeque<ByteArray>()
     private var historySize = 0
     private var output: ((ByteArray) -> Unit)? = null
+    private val termination = CompletableFuture<Int>()
+
+    fun onExit(listener: (Int) -> Unit) {
+        termination.thenAccept(listener)
+    }
 
     @Volatile
     var exitCode: Int? = null
         private set
     val isRunning: Boolean get() = exitCode == null
 
-    init { thread(name = "orion-pty", isDaemon = true) { pump() } }
+    init {
+        // Linux binds the parent-death signal to the thread that forked. The pump stays alive
+        // until this child exits, whereas a pooled coroutine worker can retire while it runs.
+        val started = CompletableFuture<Unit>()
+        thread(name = "orion-pty", isDaemon = true) {
+            val handle = try {
+                PtyNative.spawn(argv.toTypedArray(), env.map { (key, value) -> "$key=$value" }.toTypedArray(),
+                    workingDirectory.absolutePath)
+            } catch (failure: Throwable) {
+                PtyNative.closeDescriptors(-1, wakeFd)
+                started.completeExceptionally(failure)
+                return@thread
+            }
+            started.complete(Unit)
+            pump(handle)
+        }
+        try { started.join() } catch (failure: CompletionException) { throw failure.cause ?: failure }
+    }
 
     @Synchronized
     fun attach(listener: (ByteArray) -> Unit): ByteArray {
@@ -67,6 +87,7 @@ class TerminalSession(
         history.addLast(part)
         historySize += part.size
         while (historySize > 256 * 1024) historySize -= history.removeFirst().size
+        record(part)
         output?.invoke(part)
     }
 
@@ -82,7 +103,7 @@ class TerminalSession(
         PtyNative.wake(wakeFd)
     }
 
-    private fun pump() {
+    private fun pump(handle: Long) {
         val fd = handle.toInt()
         val pid = (handle ushr 32).toInt()
         val wake = wakeFd
@@ -117,8 +138,12 @@ class TerminalSession(
                 Thread.sleep(35)
                 exit = PtyNative.reap(pid, closeRequested.get())
             }
-            publish("\r\n[Process exited with status $exit]\r\n".toByteArray())
-            exitCode = exit
+            try {
+                publish("\r\n[Process exited with status $exit]\r\n".toByteArray())
+            } finally {
+                exitCode = exit
+                termination.complete(exit)
+            }
         }
     }
 

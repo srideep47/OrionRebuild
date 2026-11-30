@@ -6,7 +6,12 @@ import android.provider.OpenableColumns
 import android.system.Os
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.coroutines.CoroutineContext
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.UUID
@@ -48,7 +53,7 @@ class Projects(private val context: Context) {
         }.filter { it.root.isDirectory }
     }
 
-    fun create(name: String, starter: Starter, initialize: (Project) -> Unit): Project {
+    suspend fun create(name: String, starter: Starter, initialize: suspend (Project) -> Unit): Project {
         val label = name.trim().ifBlank { error("Enter a project name.") }
         require(label.length <= 80) { "Use a project name of at most 80 characters." }
         val project = UUID.randomUUID().toString().let { Project(it, label, File(storage, it)) }
@@ -143,13 +148,15 @@ class Projects(private val context: Context) {
         return label
     }
 
-    fun importArchive(uri: Uri, initialize: (Project) -> Unit): Project {
+    suspend fun importArchive(uri: Uri, initialize: suspend (Project) -> Unit): Project {
+        val context = currentCoroutineContext()
         val label = displayName(uri).substringBeforeLast('.').ifBlank { "Imported project" }
         return create(label.take(80), Starter.Empty) { project ->
             val root = project.root.toPath()
-            val input = context.contentResolver.openInputStream(uri) ?: error("Could not open the archive.")
+            val input = this.context.contentResolver.openInputStream(uri) ?: error("Could not open the archive.")
             ZipInputStream(input.buffered()).use { archive ->
                 while (true) {
+                    context.ensureActive()
                     val entry = archive.nextEntry ?: break
                     val target = root.resolve(entry.name).normalize()
                     require(target.startsWith(root) && '\\' !in entry.name) { "The archive contains an invalid path." }
@@ -158,7 +165,7 @@ class Projects(private val context: Context) {
                     else {
                         Files.createDirectories(target.parent)
                         check(Files.notExists(target)) { "Duplicate file in the archive: ${entry.name}" }
-                        target.toFile().outputStream().use { archive.copyTo(it, 64 * 1024) }
+                        target.toFile().outputStream().use { copyArchiveData(archive, it, context) }
                     }
                 }
             }
@@ -167,7 +174,8 @@ class Projects(private val context: Context) {
         }
     }
 
-    fun exportArchive(project: Project, uri: Uri) {
+    suspend fun exportArchive(project: Project, uri: Uri) {
+        val execution = currentCoroutineContext()
         val root = project.root.toPath()
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("Could not open the destination.")
         ZipOutputStream(output.buffered()).use { archive ->
@@ -176,10 +184,20 @@ class Projects(private val context: Context) {
                     Files.isRegularFile(it, NOFOLLOW_LINKS) && root.relativize(it).none { part -> part.toString() == ".git" }
                 }.forEach { file ->
                     archive.putNextEntry(ZipEntry(root.relativize(file).toString()))
-                    Files.newInputStream(file).use { it.copyTo(archive, 64 * 1024) }
+                    Files.newInputStream(file).use { copyArchiveData(it, archive, execution) }
                     archive.closeEntry()
                 }
             }
+        }
+    }
+
+    private fun copyArchiveData(input: InputStream, output: OutputStream, execution: CoroutineContext) {
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            execution.ensureActive()
+            val count = input.read(buffer)
+            if (count < 0) return
+            output.write(buffer, 0, count)
         }
     }
 

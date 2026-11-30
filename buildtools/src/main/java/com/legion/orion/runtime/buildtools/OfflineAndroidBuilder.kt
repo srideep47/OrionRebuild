@@ -23,7 +23,7 @@ class OfflineAndroidBuilder(private val tools: BuildToolchain) {
         dex.mkdirs()
         require(manifest.isFile && sources.isNotEmpty()) { "The Android starter needs a manifest and Java sources." }
 
-        fun stage(name: String, args: List<String>) {
+        suspend fun stage(name: String, args: List<String>) {
             log(name)
             val result = ProcessBuilder(args)
                 .directory(project)
@@ -35,14 +35,8 @@ class OfflineAndroidBuilder(private val tools: BuildToolchain) {
                     environment()["TMPDIR"] = temp.path
                     environment()["JAVA_HOME"] = tools.javaHome.path
                     environment()["LD_LIBRARY_PATH"] = "${jdkLib.path}/server:${jdkLib.path}"
-                }.start()
-            try {
-                result.inputStream.bufferedReader().useLines { it.forEach(log) }
-                val status = result.waitFor()
-                check(status == 0) { "$name failed with exit code $status." }
-            } finally {
-                if (result.isAlive) result.destroyForcibly()
-            }
+                }.runLogged(log)
+            check(result == 0) { "$name failed with exit code $result." }
         }
 
         fun java(vararg args: String) = listOf(

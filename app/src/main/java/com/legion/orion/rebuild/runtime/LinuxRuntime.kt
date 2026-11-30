@@ -57,8 +57,13 @@ class LinuxRuntime(private val context: Context) {
         }
     }
 
-    fun terminal(project: File, command: List<String> = listOf("/bin/bash", "-i")) =
-        TerminalSession(arguments(project, command), hostEnvironment(), project)
+    fun terminal(project: File, command: List<String> = listOf("/bin/bash", "-i"), record: (ByteArray) -> Unit = {}) =
+        TerminalSession(arguments(project, command), hostEnvironment(), project, record)
+
+    fun androidTerminal(project: File, record: (ByteArray) -> Unit) =
+        TerminalSession(listOf("/system/bin/sh", "-i"), System.getenv() + mapOf(
+            "HOME" to context.filesDir.path, "TMPDIR" to context.cacheDir.path, "TERM" to "xterm-256color",
+        ), project, record)
 
     fun run(project: File, command: List<String>): ShellResult {
         val process = ProcessBuilder(arguments(project, command))

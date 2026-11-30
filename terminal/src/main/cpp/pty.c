@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <jni.h>
 #include <poll.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/eventfd.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -51,8 +53,10 @@ JNIEXPORT jlong JNICALL Java_com_legion_orion_terminal_PtyNative_spawn(
     int saved_errno = ENOMEM;
     if (argv && argv[0] && envp && path) {
         struct winsize size = {.ws_row = 24, .ws_col = 80};
+        const pid_t owner = getpid();
         pid = forkpty(&fd, NULL, NULL, &size);
         if (pid == 0) {
+            if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) < 0 || getppid() != owner) _exit(125);
             if (chdir(path) == 0) execve(argv[0], argv, envp);
             const char message[] = "Orion: could not start process\r\n";
             (void)write(STDERR_FILENO, message, sizeof(message) - 1);
@@ -152,8 +156,22 @@ JNIEXPORT jint JNICALL Java_com_legion_orion_terminal_PtyNative_reap(
     (void)env;
     (void)self;
     if (terminate) {
+        // forkpty made this child a session leader. Interactive shells put each
+        // pipeline into a different process group (including background jobs).
         kill(-pid, SIGKILL);
         kill(pid, SIGKILL);
+        DIR *tasks = opendir("/proc");
+        if (tasks) {
+            struct dirent *entry;
+            while ((entry = readdir(tasks)) != NULL) {
+                char *end = NULL;
+                long candidate = strtol(entry->d_name, &end, 10);
+                if (candidate > 0 && *end == '\0' && getsid((pid_t)candidate) == pid) {
+                    kill((pid_t)candidate, SIGKILL);
+                }
+            }
+            closedir(tasks);
+        }
     }
     int status;
     pid_t result;

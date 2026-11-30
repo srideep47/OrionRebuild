@@ -87,7 +87,7 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
         }
 
         try {
-            val proc = ProcessBuilder(cmd)
+            ProcessBuilder(cmd)
                 .directory(projectDir)
                 .redirectErrorStream(true)
                 .apply {
@@ -104,10 +104,7 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
                 environment()["LD_LIBRARY_PATH"] =
                     listOf(File(jdkLib, "server"), jdkLib).joinToString(File.pathSeparator) { it.absolutePath }
                 }
-                .start()
-
-            proc.inputStream.bufferedReader().forEachLine(onLog)
-            proc.waitFor()
+                .runLogged(onLog)
         } finally {
             if (originalLocalProperties == null) localProperties.delete()
             else localProperties.writeBytes(originalLocalProperties)

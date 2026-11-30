@@ -15,6 +15,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":terminal"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.apache.commons:commons-compress:1.26.2")

@@ -6,6 +6,8 @@ import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Paths
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,6 +50,9 @@ class ToolchainInstaller(
     ): BuildToolchain.Status = withContext(Dispatchers.IO) {
         toolchain.root.mkdirs()
         for (c in components) {
+            // Finish the current archive before observing cancellation so a half-written component
+            // cannot satisfy its installation sentinel on a later retry.
+            currentCoroutineContext().ensureActive()
             val sentinel = File(toolchain.root, c.sentinel)
             if (sentinel.exists()) { onProgress("${c.name}: already installed"); continue }
             onProgress("${c.name}: installing…")

@@ -50,6 +50,7 @@ data class ProjectState(
 data class WorkspaceUiState(
     val projects: List<Project> = emptyList(),
     val selected: Project? = null,
+    val focusedWindowId: String? = null,
     val sessions: Map<String, ProjectState> = emptyMap(),
     val setup: String = "Preparing ARM64 Linux",
     val ready: Boolean = false,
@@ -64,7 +65,7 @@ data class WorkspaceUiState(
     val vmRunning: Boolean = false,
     val notice: String? = null,
 ) {
-    val current: ProjectState get() = sessions[selected?.id] ?: ProjectState()
+    val current: ProjectState get() = sessions[focusedWindowId ?: selected?.id] ?: ProjectState()
 }
 
 enum class Agent(val label: String, val binary: String, val documentation: String) {

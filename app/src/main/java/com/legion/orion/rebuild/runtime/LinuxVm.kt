@@ -36,7 +36,10 @@ class LinuxVm(private val context: Context) {
 
     val ubuntuInstalled: Boolean get() = File(ubuntu, ".ready").isFile
 
-    suspend fun boot(guest: VmGuest, image: Uri?, progress: (String) -> Unit): RunningVm = withContext(Dispatchers.IO) {
+    suspend fun boot(
+        guest: VmGuest, image: Uri?, record: (ByteArray) -> Unit,
+        onSpawn: (RunningVm) -> Unit, progress: (String) -> Unit,
+    ): RunningVm = withContext(Dispatchers.IO) {
         provision(progress)
         val graphical = guest == VmGuest.Ubuntu
         if (graphical && !ubuntuInstalled) {
@@ -123,10 +126,10 @@ class LinuxVm(private val context: Context) {
                     "HOME" to workingDirectory.path,
                     "TERM" to "xterm-256color",
                 ),
-                workingDirectory,
+                workingDirectory, record,
             ),
             display.takeIf { graphical },
-        )
+        ).also(onSpawn)
     }
 
     suspend fun powerDown() = withContext(Dispatchers.IO) {
