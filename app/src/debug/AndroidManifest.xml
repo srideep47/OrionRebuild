@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".gallery.DesignGalleryActivity"
+            android:exported="true"
+            android:label="Design gallery"
+            android:theme="@style/Theme.OrionGallery" />
+    </application>
+</manifest>

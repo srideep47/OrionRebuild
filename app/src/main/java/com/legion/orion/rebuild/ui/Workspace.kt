@@ -139,6 +139,7 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel) {
                     )
                 }
                 if (state.projects.isEmpty()) item { Text("Your projects will appear here.") }
+                item { DesignGalleryEntry { library = false } }
                 item {
                     TextButton(
                         enabled = state.ready && !state.creating,

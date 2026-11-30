@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -68,6 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dismiss
@@ -76,6 +78,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,6 +97,7 @@ fun OrionSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    headerGap: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var closing by remember { mutableStateOf(false) }
@@ -120,7 +124,7 @@ fun OrionSheet(
         val velocityThreshold = with(LocalDensity.current) { 800.dp.toPx() }
         val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         val sheetFocus = remember { FocusRequester() }
-        LaunchedEffect(sheetFocus) { sheetFocus.requestFocus() }
+        FocusOnWindowOpen(sheetFocus)
         Box(Modifier.fillMaxSize().onPreviewKeyEvent {
             if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
                 closing = true
@@ -160,7 +164,7 @@ fun OrionSheet(
                 Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
                     .size(36.dp, 5.dp).background(OrionColors.surface4, RoundedCornerShape(3.dp)))
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = headerGap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -203,6 +207,15 @@ private object MenuPosition : PopupPositionProvider {
             x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
             y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
         )
+    }
+}
+
+/** A popup or dialog can compose before Android has given its window keyboard focus. */
+@Composable
+private fun FocusOnWindowOpen(target: FocusRequester) {
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(target, windowFocused) {
+        if (windowFocused) target.requestFocus()
     }
 }
 
@@ -254,6 +267,8 @@ fun OrionContextMenu(
                     Modifier.fillMaxWidth()
                         .heightIn(min = if (compact) 28.dp else if (action.destructive && action.subtitle != null) 56.dp else 46.dp)
                         .then(if (index == 0) Modifier.focusRequester(firstItem) else Modifier)
+                        // Clickable normally excludes touch-mode focus, including a menu opened by tap.
+                        .focusProperties { canFocus = true }
                         .then(if (compact) Modifier.clip(RoundedCornerShape(6.dp)) else Modifier)
                         .background(when {
                             highlighted -> OrionColors.accent
@@ -294,7 +309,7 @@ fun OrionContextMenu(
                         .fillMaxWidth().height(.5.dp).background(Color.White.copy(alpha = .12f)))
                 }
             }
-            LaunchedEffect(Unit) { firstItem.requestFocus() }
+            FocusOnWindowOpen(firstItem)
         }
     }
 }
