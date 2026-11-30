@@ -40,6 +40,14 @@ Android’s notification permission controls visibility in the drawer. On this u
 
 The debug APK assembled, release Kotlin compiled, and debug lint finished with 0 errors and the same 7 warnings as Stage 1. All eight packaged Ubuntu, VM and Android toolchain assets passed their checksum checks.
 
+## Honor Play screen-off test
+
+On 30 November 2026, the physical Honor Play (COR-AL00, Android 9, API 28) ran the new Stage 2 build **Orion Rebuild (Test)** alongside the existing installation. The installed test package was `com.legion.orion.rebuild.honorqa`. Its SHA-256 matched the host test APK, `82e4e346812b0da756b7eca043b20480598f6b47a66847fa3fae90a4544a825e`.
+
+A script started from Orion’s bundled Ubuntu terminal wrote its PID, sequence number and timestamp into the QA project. On Android Home it advanced from tick 1 to 16. With the app still in the background and the display fully off, it advanced from tick 17 to 189 in 180 seconds. PID 17275 and the Orion job ID stayed the same. The largest gap between recorded timestamps in that interval was two seconds.
+
+Orion held its foreground service and CPU wake lock during the screen-off test. The job exited normally after 190 timestamps. The test app then had zero active jobs and released the service and wake lock. The phone was charging over USB throughout. Longer battery-only operation remains unverified.
+
 ## Screen comparisons
 
 Each pair shows the emulator on the left and the supplied design on the right.
