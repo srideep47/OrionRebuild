@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — App Store</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.ic{width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;flex:none}
+.get{min-width:76px;height:32px;border-radius:16px;border:0;padding:0 14px;font:700 14px Inter,system-ui,sans-serif;cursor:pointer;flex:none}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0}
+.tab{flex:1;height:30px;border-radius:8px;border:0;font:600 13px Inter,system-ui,sans-serif;color:#fff;cursor:pointer}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 20px 18px 0; display: flex; align-items: flex-end; gap: 10px">
+    <div style="flex: 1"><div class="sec" style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em">Tuesday 1 December</div><div style="font-size: 32px; font-weight: 700; letter-spacing: -0.02em">{{heading}}</div></div>
+    <span style="width: 36px; height: 36px; border-radius: 18px; background: #5E5CE6; display: flex; align-items: center; justify-content: center; font-weight: 700" aria-label="Your profile">S</span>
+  </div>
+  <div style="margin: 14px 16px 6px; display: flex; gap: 2px; background: #1C1C1E; border-radius: 10px; padding: 2px" role="tablist">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+      <button class="tab" role="tab" aria-selected="{{t.on}}" style="{{t.style}}" onClick="{{t.pick}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <div style="flex: 1; overflow-y: auto; padding: 6px 16px 10px">
+    <sc-if value="{{showFeature}}" hint-placeholder-val="{{ true }}">
+      <div style="border-radius: 22px; overflow: hidden; background: linear-gradient(160deg,#1E2A5C,#1C1C1E 70%); padding: 18px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px">
+        <div class="sec" style="font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #64B5FF">New for Orion</div>
+        <div style="font-size: 22px; font-weight: 700; line-height: 1.2">Every coding agent, as a real app</div>
+        <div class="sec" style="font-size: 14px; line-height: 1.45">Install Claude Code, Codex, Antigravity, Grok and Gemini. Each opens as a native chat, signs in with its own account and updates on its own.</div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isUpdates}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 6px 0 10px; border-bottom: .5px solid rgba(84,84,88,.6)">
+        <div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Update automatically</div><div class="sec" style="font-size: 12.5px">Agents wait until their running sessions finish</div></div>
+        <span style="width: 51px; height: 31px; border-radius: 16px; background: #30D158; position: relative"><span style="position: absolute; right: 2px; top: 2px; width: 27px; height: 27px; border-radius: 14px; background: #fff"></span></span>
+      </div>
+    </sc-if>
+
+    <sc-for list="{{sections}}" as="s" hint-placeholder-count="2">
+      <section style="margin-bottom: 10px">
+        <div style="font-size: 20px; font-weight: 700; padding: 6px 0 2px">{{s.title}}</div>
+        <sc-for list="{{s.apps}}" as="a" hint-placeholder-count="3">
+          <div class="row" style="border-bottom: .5px solid rgba(84,84,88,.6)">
+            <span class="ic" style="{{a.tile}}">{{a.glyph}}</span>
+            <div style="flex: 1; min-width: 0">
+              <div style="font-size: 15.5px; font-weight: 600">{{a.name}}</div>
+              <div class="sec" style="font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{a.blurb}}</div>
+            </div>
+            <button class="get" style="{{a.btnStyle}}" onClick="{{a.act}}">{{a.btn}}</button>
+          </div>
+        </sc-for>
+      </section>
+    </sc-for>
+  </div>
+  <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; margin: 4px 0 8px; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'Discover', status: { gemini: 'get', grok: 'update', codex: 'update', firefox: 'get', vscode: 'get', node: 'get', gimp: 'get' } };
+  }
+  renderVals() {
+    const st = this.state.status;
+    const set = (id, v) => this.setState({ status: { ...st, [id]: v } });
+    const app = (id, name, glyph, tile, blurb, cat, version) => {
+      const s = st[id] || 'open';
+      const btn = s === 'get' ? 'Get' : s === 'update' ? 'Update' : s === 'working' ? '…' : 'Open';
+      const btnStyle = s === 'open' ? 'background: rgba(118,118,128,.24); color: #0A84FF' : 'background: #0A84FF; color: #fff';
+      return { id, name, glyph, tile, blurb: s === 'update' ? 'New ' + version + ' · waits for 1 running session' : blurb, cat, btn, btnStyle,
+        update: s === 'update',
+        act: () => { if (s === 'get' || s === 'update') { set(id, 'working'); setTimeout(() => this.setState({ status: { ...this.state.status, [id]: 'open' } }), 900); } } };
+    };
+    const t = (bg, fg) => 'background: ' + bg + '; color: ' + (fg || '#fff');
+    const all = [
+      app('claude', 'Claude Code', 'CC', t('#1C1C1E'), 'Anthropic’s coding agent · signed in', 'Agents', ''),
+      app('codex', 'Codex', 'CX', t('#1C1C1E'), 'OpenAI’s coding agent · signed in', 'Agents', '0.173'),
+      app('antigravity', 'Antigravity', 'AG', t('#1C1C1E'), 'Google’s agent CLI · signed in', 'Agents', ''),
+      app('grok', 'Grok Build', 'GB', t('#1C1C1E'), 'xAI’s coding agent', 'Agents', '1.0.97'),
+      app('gemini', 'Gemini CLI', 'GE', t('#1C1C1E'), 'Google’s open-source agent', 'Agents', ''),
+      app('firefox', 'Firefox', 'Fx', t('#2C2C2E', '#FF9F0A'), 'Linux browser in an Orion window', 'Linux', ''),
+      app('vscode', 'Code - OSS', '{ }', t('#0A6CFF'), 'The open-source VS Code for Linux', 'Linux', ''),
+      app('gimp', 'GIMP', 'Gi', t('#3A3A3C'), 'Image editor', 'Linux', ''),
+      app('node', 'Node.js 24', 'JS', t('#30D158', '#000'), 'Runtime and npm, for every project', 'Tools', ''),
+      app('python', 'Python 3.12', 'Py', t('#FFD60A', '#000'), 'Installed with Ubuntu', 'Tools', ''),
+    ];
+    const tab = this.state.tab;
+    let sections;
+    if (tab === 'Updates') sections = [{ title: 'Available', apps: all.filter((a) => a.update) }, { title: 'Up to date', apps: all.filter((a) => !a.update && a.btn === 'Open') }];
+    else if (tab === 'Agents') sections = [{ title: 'AI agents', apps: all.filter((a) => a.cat === 'Agents') }];
+    else if (tab === 'Linux') sections = [{ title: 'Linux apps', apps: all.filter((a) => a.cat === 'Linux') }, { title: 'Developer tools', apps: all.filter((a) => a.cat === 'Tools') }];
+    else sections = [{ title: 'AI agents', apps: all.filter((a) => a.cat === 'Agents').slice(0, 3) }, { title: 'Popular Linux apps', apps: all.filter((a) => a.cat === 'Linux') }];
+    const updates = all.filter((a) => a.update).length;
+    const tabs = ['Discover', 'Agents', 'Linux', 'Updates'].map((label) => ({
+      label: label === 'Updates' && updates ? 'Updates ' + updates : label, on: tab === label,
+      style: tab === label ? 'background: #636366' : 'background: transparent',
+      pick: () => this.setState({ tab: label }),
+    }));
+    return { tabs, sections: sections.filter((s) => s.apps.length), heading: tab === 'Discover' ? 'App Store' : tab, showFeature: tab === 'Discover', isUpdates: tab === 'Updates' };
+  }
+}
+</script>
+</body>
+</html>

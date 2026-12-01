@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Make an app with the Assistant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.dim{background:rgba(0,0,0,.45);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.card{background:rgba(44,44,50,.8);border-radius:20px;padding:14px}
+.btn{height:50px;border-radius:25px;border:0;font:600 16px Inter,system-ui,sans-serif;color:#fff;cursor:pointer}
+.sw{width:34px;height:34px;border-radius:17px;border:3px solid transparent;cursor:pointer;padding:0}
+.orb{border-radius:50%;background:radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)}
+.step{display:flex;align-items:center;gap:10px;font-size:14px;min-height:30px}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; position: relative; overflow: hidden">
+  <div class="dim" style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 22px 14px 10px; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span class="orb" style="width: 30px; height: 30px; flex: none"></span>
+      <div style="flex: 1"><div style="font-size: 17px; font-weight: 700">Orion</div><div class="sec" style="font-size: 12.5px">{{stage}}</div></div>
+      <div style="display: flex; gap: 5px" aria-label="Step {{stepNo}} of 3"><span style="{{d1}}"></span><span style="{{d2}}"></span><span style="{{d3}}"></span></div>
+    </div>
+
+    <div style="align-self: flex-end; max-width: 88%; background: #0A84FF; border-radius: 20px; padding: 10px 14px; font-size: 15.5px; line-height: 1.4">Make me a focus timer that pauses notifications and logs time per project.</div>
+
+    <sc-if value="{{s0}}" hint-placeholder-val="{{ true }}">
+      <div class="card" style="display: flex; flex-direction: column; gap: 4px">
+        <div class="step"><span style="color: #30D158; font-weight: 700">✓</span><span style="flex: 1">Planned 3 screens: timer, history, settings</span></div>
+        <div class="step"><span style="color: #30D158; font-weight: 700">✓</span><span style="flex: 1">Uses Orion for Do Not Disturb and project list</span></div>
+        <div class="step"><span style="color: #30D158; font-weight: 700">✓</span><span style="flex: 1">Wrote the app <span class="mono sec" style="font-size: 12px">index.html · app.js · 412 lines</span></span></div>
+        <div class="step"><span style="width: 14px; height: 14px; border-radius: 7px; border: 2px solid #0A84FF; border-right-color: transparent; display: inline-block"></span><span style="flex: 1">Testing it on this phone…</span></div>
+      </div>
+      <div class="sec" style="font-size: 13px; line-height: 1.45; padding: 0 4px">Apps you make run in an Orion window with access only to what they ask for: here, Do Not Disturb and your project names.</div>
+    </sc-if>
+
+    <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; gap: 12px; align-items: stretch">
+        <div style="width: 170px; height: 300px; border-radius: 22px; background: #111; outline: 1px solid rgba(255,255,255,.12); overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 18px 12px; gap: 10px; flex: none">
+          <span class="sec" style="font-size: 11px; font-weight: 600">tally-app · Focus 2 of 4</span>
+          <span style="{{ring}}"><span style="font-size: 26px; font-weight: 700">18:42</span></span>
+          <span style="{{pill}}">Pause</span>
+          <span class="sec" style="font-size: 10.5px">Notifications paused</span>
+        </div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
+          <div style="font-size: 13px; font-weight: 600" class="sec">NAME</div>
+          <div style="height: 40px; border-radius: 10px; background: rgba(44,44,50,.85); display: flex; align-items: center; padding: 0 10px; font-size: 15px">Focus</div>
+          <div style="font-size: 13px; font-weight: 600" class="sec">COLOUR</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap" role="radiogroup" aria-label="App colour">
+            <sc-for list="{{colors}}" as="c" hint-placeholder-count="4"><button class="sw" role="radio" aria-checked="{{c.on}}" aria-label="{{c.name}}" style="{{c.style}}" onClick="{{c.pick}}"></button></sc-for>
+          </div>
+          <div style="font-size: 13px; font-weight: 600" class="sec">ICON</div>
+          <span style="{{iconStyle}}">25</span>
+        </div>
+      </div>
+      <div class="card" style="font-size: 14px; line-height: 1.45">Want changes? Just say so: “make the ring thinner”, “add a weekly chart”. I’ll update it in place.</div>
+    </sc-if>
+
+    <sc-if value="{{s2}}" hint-placeholder-val="{{ false }}">
+      <div class="card" style="display: flex; align-items: center; gap: 14px">
+        <span style="{{iconStyle}}">25</span>
+        <div style="flex: 1"><div style="font-size: 16px; font-weight: 600">Focus is on your Home Screen</div><div class="sec" style="font-size: 13px">Page 1 · next to Settings. It updates when you ask for changes.</div></div>
+      </div>
+      <div class="card" style="display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+        <div style="font-weight: 600">Also added</div>
+        <div class="sec">A small Focus widget is ready in the widget gallery.</div>
+        <a href="OS-WidgetGallery.dc.html" style="font-weight: 600">See the widget</a>
+      </div>
+    </sc-if>
+
+    <div style="flex: 1"></div>
+    <sc-if value="{{s0}}" hint-placeholder-val="{{ true }}"><button class="btn" style="background: #0A84FF" onClick="{{next}}">Show me the app</button></sc-if>
+    <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}"><button class="btn" style="background: #0A84FF" onClick="{{next}}">Add to Home Screen</button></sc-if>
+    <sc-if value="{{s2}}" hint-placeholder-val="{{ false }}"><a href="OS-Home.dc.html" class="btn" style="background: #0A84FF; display: flex; align-items: center; justify-content: center; color: #fff">Go to Home</a></sc-if>
+    <button class="btn" style="background: rgba(118,118,128,.3); height: 42px; font-size: 14.5px" onClick="{{restart}}">Start over</button>
+    <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -6px 0 -4px; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 0, color: '#FF453A' }; }
+  renderVals() {
+    const s = this.state;
+    const dot = (n) => 'width: 7px; height: 7px; border-radius: 4px; background: ' + (s.step >= n ? '#fff' : 'rgba(255,255,255,.3)');
+    const palette = [['Red', '#FF453A'], ['Orange', '#FF9F0A'], ['Green', '#30D158'], ['Blue', '#0A84FF'], ['Purple', '#BF5AF2']];
+    return {
+      s0: s.step === 0, s1: s.step === 1, s2: s.step === 2, stepNo: s.step + 1,
+      stage: ['Building your app', 'Your app, ready to try', 'Added to Home Screen'][s.step],
+      d1: dot(0), d2: dot(1), d3: dot(2),
+      colors: palette.map(([name, hex]) => ({ name, on: s.color === hex,
+        style: 'background: ' + hex + '; border-color: ' + (s.color === hex ? '#fff' : 'transparent'),
+        pick: () => this.setState({ color: hex }) })),
+      ring: 'width: 128px; height: 128px; border-radius: 64px; border: 8px solid ' + s.color + '; display: flex; align-items: center; justify-content: center',
+      pill: 'height: 30px; border-radius: 15px; padding: 0 16px; display: flex; align-items: center; font-size: 13px; font-weight: 600; background: ' + s.color,
+      iconStyle: 'width: 60px; height: 60px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; flex: none; background: ' + s.color,
+      next: () => this.setState({ step: Math.min(2, s.step + 1) }),
+      restart: () => this.setState({ step: 0 }),
+    };
+  }
+}
+</script>
+</body>
+</html>

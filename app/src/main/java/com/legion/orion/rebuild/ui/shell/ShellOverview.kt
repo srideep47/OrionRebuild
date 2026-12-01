@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,21 +51,29 @@ internal fun ShellOverview(shell: ShellState, projects: List<Project>, focusSear
     }
     fun matches(w: ShellWindow, f: String) = when (f) {
         "All" -> true
-        "Needs you" -> linked[w.id].orEmpty().any { it.state == OrionJobState.NeedsYou }
+        "Needs you" -> linked[w.id].orEmpty().any { it.unresolved }
         "Running" -> linked[w.id].orEmpty().any { it.active }
         else -> w.type.label == f
     }
     val selected = candidates.filter { w -> matches(w, filter) && (needle.isEmpty() || w.id in logMatches ||
-        sequenceOf(w.title, w.type.label, projects.nameOf(w.projectId))
+        sequenceOf(w.title, w.displayTitle, w.type.label, projects.nameOf(w.projectId))
             .plus(sequenceOf("path", "document", "directory", "url", "provider").mapNotNull(w.ui::get))
             .plus(linked[w.id].orEmpty().asSequence().flatMap { sequenceOf(it.title, it.summary) }).any { it.contains(needle, true) }) }
+    // Two cards across on a portrait phone, more when the screen is wide (landscape, tablet, desk).
+    val width = LocalConfiguration.current.screenWidthDp
+    val columns = if (width >= 1000) 4 else if (width >= 600) 3 else 2
     val groups = selected.groupBy { if (!it.open) "Background" else if (grouped) it.projectId.orEmpty() else "Recent" }
     Column(Modifier.fillMaxSize().background(OrionColors.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Windows", style = OrionType.largeTitle)
-                ShellText("${shell.openWindows.size} open · ${shell.jobs.count { it.active }} running")
+                ShellText(buildList {
+                    add("${shell.openWindows.size} open")
+                    add("${shell.jobs.count { it.active }} running")
+                    if (shell.needsYouCount > 0) add("${shell.needsYouCount} need you")
+                    if (shell.failedCount > 0) add("${shell.failedCount} failed")
+                }.joinToString(" · "))
             }
             ShellAction(if (grouped) "By project" else "Recent") { grouped = !grouped }
             ShellIcon(OrionIcons.Add, "Open launcher", launch, fill = Color.Transparent)
@@ -88,10 +97,10 @@ internal fun ShellOverview(shell: ShellState, projects: List<Project>, focusSear
                     }
                 }
                 val cards = if (grouped) windows.sortedBy { shell.jobFor(it)?.priority ?: 5 } else windows
-                items(cards.chunked(2), key = { it.first().id }) { pair ->
+                items(cards.chunked(columns), key = { it.first().id }) { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { w -> WindowCard(w, shell.jobFor(w), w.id == shell.activeId, Modifier.weight(1f), { open(w) }, { menu(w) }) }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        row.forEach { w -> WindowCard(w, shell.jobFor(w), w.id == shell.activeId, Modifier.weight(1f), { open(w) }, { menu(w) }) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -140,10 +149,11 @@ private fun WindowCard(w: ShellWindow, job: ShellJob?, current: Boolean, modifie
                 else if (w.type == WindowType.Agent && w.ui["provider"] != null) ShellText(agentMonogram(w.ui["provider"].orEmpty()), size = 9, bold = true, color = OrionColors.label)
                 else Icon(w.type.icon(), null, Modifier.size(14.dp), tint = OrionColors.label)
             }
-            ShellText(w.title, Modifier.weight(1f), size = 14, bold = true, color = OrionColors.label)
+            ShellText(w.displayTitle, Modifier.weight(1f), size = 14, bold = true, color = OrionColors.label)
             if (job != null) StatusGlyph(job.state, size = 14.dp)
         }
-        val summary = job?.summary?.takeIf(String::isNotBlank) ?: when (w.type) {
+        // "Completed" and "Running" repeat the status line below, so show what the window holds instead.
+        val summary = job?.summary?.takeIf { it.isNotBlank() && it != "Completed" && it != "Running" } ?: when (w.type) {
             WindowType.Files -> w.ui["directory"].orEmpty().ifEmpty { "Project root" }
             WindowType.Editor -> w.ui["document"].orEmpty().ifEmpty { "Choose a file" }
             WindowType.Browser, WindowType.Preview -> w.ui["url"].orEmpty().ifEmpty { "No page open" }
@@ -154,7 +164,7 @@ private fun WindowCard(w: ShellWindow, job: ShellJob?, current: Boolean, modifie
         val note = when {
             !w.open -> "Background"
             current -> "You were here"
-            job != null -> job.state.label
+            job != null -> job.state.label + " · " + job.age()
             w.pinned -> "Pinned"
             else -> null
         }

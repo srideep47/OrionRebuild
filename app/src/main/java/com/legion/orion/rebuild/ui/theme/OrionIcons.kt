@@ -185,6 +185,12 @@ object OrionIcons {
         }
     }
 
+    val Terminal: ImageVector by lazy {
+        glyph("Terminal") {
+            stroke("M5 7l5 5-5 5M12 17h7", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
     val Build: ImageVector by lazy {
         glyph("Build") {
             stroke("M12 3l8 4.5v9L12 21l-8-4.5v-9z", 1.7f, join = StrokeJoin.Round)

@@ -30,20 +30,30 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
     var tab by rememberSaveable { mutableIntStateOf(initial) }
     var replying by rememberSaveable { mutableStateOf<String?>(null) }
     var answer by rememberSaveable { mutableStateOf("") }
-    val running = shell.jobs.filter { it.active }
-    val finished = shell.jobs.filter { it.state == OrionJobState.Finished }.sortedByDescending { it.updatedAt }
-    val items = when (tab) { 0 -> shell.attention; 1 -> running; else -> finished }
+    val running = shell.jobs.filter { it.active }.sortedWith(compareBy<ShellJob> { it.priority }.thenByDescending { it.updatedAt })
+    val finished = shell.jobs.filter { it.state == OrionJobState.Finished || (it.state == OrionJobState.Failed && it.seen) }
+        .sortedByDescending { it.updatedAt }
+    val attention = shell.attention
+    val recent = shell.unseenFinished
     val maxHeight = (LocalConfiguration.current.screenHeightDp * .78f).dp
     val count = shell.openWindows.size
     OrionSheet("Activity", dismiss, Modifier.height(maxHeight), subtitle = "${running.size} running · $count ${if (count == 1) "window" else "windows"}", headerGap = 5.dp) {
-        SegmentedControl(listOf("Attention ${shell.attention.size}", "Running ${running.size}", "Finished ${finished.size}"),
+        SegmentedControl(listOf("Attention ${attention.size}", "Running ${running.size}", "Finished ${finished.size}"),
             tab, { tab = it })
         Spacer(Modifier.height(7.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (items.isEmpty()) item {
-                ListCard(color = OrionColors.surface2) { OrionRow(listOf("No jobs need attention","No running jobs","No finished jobs")[tab]) }
+            if (tab != 0) {
+                val rows = if (tab == 1) running else finished
+                if (rows.isEmpty()) item {
+                    ListCard(color = OrionColors.surface2) { OrionRow(if (tab == 1) "No running jobs" else "No finished jobs") }
+                }
+                items(rows, key = { it.id }) { job -> CompactJobRow(job, projects) { show(job) } }
+                return@LazyColumn
             }
-            items(items, key = { it.id }) { job ->
+            if (attention.isEmpty()) item {
+                ListCard(color = OrionColors.surface2) { OrionRow("Nothing needs you right now") }
+            }
+            items(attention, key = { it.id }) { job ->
                 val shape = RoundedCornerShape(16.dp)
                 Column(Modifier.fillMaxWidth().background(OrionColors.surface2, shape)
                     .then(if (job.state == OrionJobState.Failed) Modifier.border(1.5.dp, OrionColors.failed.copy(alpha = .55f), shape) else Modifier)
@@ -54,7 +64,7 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
                             ShellText(job.title, size = 16, bold = true, color = OrionColors.label)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ProjectMark(projects, job.projectId, TileSize.Mini)
-                                ShellText(projects.nameOf(job.projectId) + " · " + job.state.label)
+                                ShellText(projects.nameOf(job.projectId) + " · " + job.state.label + " · " + job.age())
                             }
                         }
                     }
@@ -69,22 +79,48 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
                             PillButton("Reply…", { replying = job.id; answer = "" }, style = PillStyle.Primary)
                         }
                         PillButton(if (job.state == OrionJobState.Failed) "Open log" else "Open", { show(job) })
-                        if (job.state == OrionJobState.Failed && job.kind == JobKind.Build && job.details.containsKey("action")) {
-                            PillButton("Re-run", { restart(job) }, enabled = running.none { it.windowId == job.windowId })
+                        if (job.state == OrionJobState.Failed && job.restartable) {
+                            PillButton(if (job.kind == JobKind.Build) "Re-run" else "Restart", { restart(job) },
+                                enabled = running.none { it.windowId == job.windowId })
                         }
                     }
                     if (replying == job.id) {
-                        androidx.compose.material3.OutlinedTextField(answer, { answer = it }, label = { Text("Reply") })
+                        OrionField(answer, { answer = it }, "Reply", focus = true, fill = OrionColors.surface1,
+                            keyboard = androidx.compose.foundation.text.KeyboardOptions(
+                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))
                         PillButton("Send reply", { respond(job, answer); replying = null }, enabled = answer.isNotBlank(), style = PillStyle.Primary)
                     }
                 }
             }
+            if (recent.isNotEmpty()) {
+                item { SectionHeader("Finished since you looked", Modifier.padding(top = 6.dp)) }
+                items(recent, key = { "recent-" + it.id }) { job -> CompactJobRow(job, projects) { show(job) } }
+            }
         }
         shell.returnPoint?.let { point ->
             shell.windows.firstOrNull { it.id == point.windowId }?.let { w ->
-                PillButton("Return to ${w.title}", onReturn, style = PillStyle.Tinted)
+                PillButton("Return to ${w.displayTitle}", onReturn, style = PillStyle.Tinted)
             }
         }
+    }
+}
+
+/** One-line job row used for running and finished work, matching the design's compact "Finished" row. */
+@Composable
+internal fun CompactJobRow(job: ShellJob, projects: List<Project>, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(OrionColors.surface2, RoundedCornerShape(16.dp))
+        .clickable(onClick = open).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatusGlyph(job.state, size = 18.dp)
+        Column(Modifier.weight(1f)) {
+            ShellText(job.title, size = 15, bold = true, color = OrionColors.label)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProjectMark(projects, job.projectId, TileSize.Mini)
+                ShellText(listOf(projects.nameOf(job.projectId), job.summary.ifBlank { job.state.label }, job.age())
+                    .joinToString(" · "))
+            }
+        }
+        ShellText("Open", color = OrionColors.accent, size = 15, bold = true)
     }
 }
 
@@ -126,7 +162,7 @@ internal fun ShellRecovery(shell: ShellState, projects: List<Project>, dismiss: 
                 SectionHeader("You were in")
                 Spacer(Modifier.height(8.dp))
                 ListCard {
-                    OrionRow(last.title, leading = { ProjectMark(projects, last.projectId) }, value = "Go back", onClick = { openLast(last) })
+                    OrionRow(last.displayTitle, leading = { ProjectMark(projects, last.projectId) }, value = "Go back", onClick = { openLast(last) })
                 }
             }
             item {

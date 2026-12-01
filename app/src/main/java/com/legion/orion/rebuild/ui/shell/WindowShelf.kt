@@ -25,10 +25,10 @@ internal fun WindowShelf(shell: ShellState, w: ShellWindow, projects: List<Proje
                          activity: () -> Unit, home: () -> Unit, cycle: (Int) -> Unit, returnTo: () -> Unit) {
     val toHome by rememberUpdatedState(home)
     val switch by rememberUpdatedState(cycle)
-    val ret = shell.windows.firstOrNull { it.id == shell.returnPoint?.windowId }
-    val needs = shell.jobs.count { it.state == OrionJobState.NeedsYou }
-    val failed = shell.jobs.count { it.state == OrionJobState.Failed }
-    val neighbor = shell.openWindows.filter { it.id != w.id }.take(2).joinToString(", ") { it.title }
+    val ret = shell.windows.firstOrNull { it.id == shell.returnPoint?.windowId && it.id != w.id }
+    val needs = shell.needsYouCount
+    val failed = shell.failedCount
+    val neighbor = shell.openWindows.filter { it.id != w.id }.take(2).joinToString(", ") { it.displayTitle }
     val job = shell.jobFor(w)
     val glass = OrionColors.glass
     Row(Modifier.fillMaxWidth().background(OrionColors.bg)
@@ -49,18 +49,18 @@ internal fun WindowShelf(shell: ShellState, w: ShellWindow, projects: List<Proje
         ShellIcon(OrionIcons.Overview, "All windows", overview, fill = glass)
         if (ret != null) {
             Row(Modifier.widthIn(max = 86.dp).height(44.dp).background(glass, RoundedCornerShape(16.dp))
-                .clickable(role = Role.Button, onClick = returnTo).semantics { contentDescription = "Return to ${ret.title}" }
+                .clickable(role = Role.Button, onClick = returnTo).semantics { contentDescription = "Return to ${ret.displayTitle}" }
                 .padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(OrionIcons.Return, null, Modifier.size(16.dp), tint = OrionColors.accent)
-                ShellText(ret.title, size = 13, color = OrionColors.accent, bold = true)
+                ShellText(ret.displayTitle, size = 13, color = OrionColors.accent, bold = true)
             }
         }
         Row(Modifier.weight(1f).height(48.dp).background(glass, RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = overview).semantics { contentDescription = "Current window, ${w.title}" }
+            .clickable(role = Role.Button, onClick = overview).semantics { contentDescription = "Current window, ${w.displayTitle}" }
             .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             ProjectMark(projects, w.projectId)
             Column(Modifier.weight(1f)) {
-                ShellText(w.title, size = 15, color = OrionColors.label, bold = true)
+                ShellText(w.displayTitle, size = 15, color = OrionColors.label, bold = true)
                 ShellText(projects.nameOf(w.projectId) + if (neighbor.isEmpty()) "" else " · swipe ‹ › for $neighbor", size = 12)
             }
             if (job != null) StatusGlyph(job.state, size = 15.dp)

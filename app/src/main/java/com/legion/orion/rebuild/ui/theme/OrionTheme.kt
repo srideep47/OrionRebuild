@@ -138,10 +138,14 @@ private val shellTypography = with(OrionType) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun OrionTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = shellScheme, typography = shellTypography) {
-        CompositionLocalProvider(LocalContentColor provides OrionColors.label) {
+        // No Material ripples anywhere: presses use the iOS-style highlight.
+        CompositionLocalProvider(LocalContentColor provides OrionColors.label,
+            androidx.compose.foundation.LocalIndication provides PressHighlight,
+            androidx.compose.material3.LocalRippleConfiguration provides null) {
             ProvideTextStyle(OrionType.body, content)
         }
     }

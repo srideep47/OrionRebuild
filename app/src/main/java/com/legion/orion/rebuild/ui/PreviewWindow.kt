@@ -8,10 +8,19 @@ import android.webkit.WebResourceRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.sp
+import com.legion.orion.rebuild.ui.shell.ShellIcon
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,24 +82,20 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
     var url by rememberSaveable { mutableStateOf(window.ui["url"].orEmpty()) }
     var error by remember { mutableStateOf(false) }
     var browser by remember { mutableStateOf<WebView?>(null) }
+    val focus = LocalFocusManager.current
     val navigate = {
         val dest = previewAddress(address)
         error = dest == null
         if (dest != null) {
+            focus.clearFocus() // Put the keyboard away so the page is visible.
             url = dest
             store.windows.saveUi(window.id, mapOf("url" to dest))
             if (pages.needsReload(window.id)) pages.retry(window.id) else browser?.loadUrl(dest)
         }
     }
+    // The page fills a rounded pane and the address bar sits at the bottom, within reach of the thumb.
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(address, { address = it }, Modifier.weight(1f), label = { Text("Address") },
-                singleLine = true, isError = error, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { navigate() }))
-            PillButton("Go", { navigate() }, style = PillStyle.Primary)
-        }
-        if (error) Text("Enter an HTTPS address or a localhost URL.", Modifier.padding(horizontal = 12.dp), color = OrionColors.failedText)
+      Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
         if (url.isEmpty()) {
             Text(if (window.type == WindowType.Preview) "Enter your development server’s address." else "Enter a web address.",
                 Modifier.padding(14.dp), style = OrionType.secondary)
@@ -136,6 +141,29 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
             }, modifier = Modifier.fillMaxSize())
             LaunchedEffect(window.ui["url"]) {
                 window.ui["url"]?.let { address = it; url = it }
+            }
+        }
+      }
+        if (error) Text("Enter an HTTPS address or a localhost URL.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            style = OrionType.secondary.copy(color = OrionColors.failedText))
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ShellIcon(OrionIcons.Back, "Back", { browser?.takeIf { it.canGoBack() }?.goBack() }, fill = OrionColors.glass)
+            Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).background(OrionColors.glass)
+                .padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(address, { address = it }, Modifier.weight(1f),
+                    singleLine = true, textStyle = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.label),
+                    cursorBrush = SolidColor(OrionColors.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onGo = { navigate() }),
+                    decorationBox = { input ->
+                        Box {
+                            if (address.isEmpty()) Text("Search or enter address", style = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.secondaryLabel))
+                            input()
+                        }
+                    })
+                ShellIcon(OrionIcons.Reload, "Reload", { if (url.isEmpty()) navigate() else browser?.reload() ?: navigate() },
+                    fill = Color.Transparent, side = 40.dp)
             }
         }
     }

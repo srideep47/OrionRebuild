@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Add a widget</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.sheet{background:#1C1C1E}
+.chip{height:32px;border-radius:16px;border:0;padding:0 13px;font:600 13px Inter,system-ui,sans-serif;flex:none;cursor:pointer}
+.item{display:flex;align-items:center;gap:12px;min-height:58px;border:0;background:transparent;color:#fff;font:inherit;text-align:left;width:100%;padding:6px 4px;cursor:pointer;border-bottom:.5px solid rgba(84,84,88,.6)}
+.gl{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;flex:none}
+.seg{flex:1;height:30px;border-radius:8px;border:0;font:600 13px Inter,system-ui,sans-serif;color:#fff;cursor:pointer}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; display: flex; flex-direction: column; overflow: hidden">
+  <div class="sheet" style="flex: 1; margin-top: 40px; border-radius: 30px 30px 0 0; display: flex; flex-direction: column; padding: 10px 16px 10px; gap: 12px; min-height: 0">
+    <div style="align-self: center; width: 36px; height: 5px; border-radius: 3px; background: #48484A"></div>
+    <div style="display: flex; align-items: center"><a href="OS-Widgets.dc.html" style="font-size: 17px">Cancel</a><span style="flex: 1; text-align: center; font-size: 17px; font-weight: 600">Add a widget</span><span style="width: 52px"></span></div>
+
+    <div style="border-radius: 22px; background: radial-gradient(120% 90% at 20% 10%,#1f2a63 0%,rgba(31,42,99,0) 60%),#0b0c14; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; flex: none">
+      <div style="{{previewBox}}">
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(235,235,245,.7)"><span style="{{dotStyle}}"></span>{{selName}}</div>
+        <div style="font-size: 26px; font-weight: 700; letter-spacing: -0.02em">{{selValue}}</div>
+        <div class="sec" style="font-size: 12px">{{selDetail}}</div>
+        <sc-if value="{{showExtra}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; margin-top: 4px">
+            <sc-for list="{{selRows}}" as="r" hint-placeholder-count="3"><div style="display: flex"><span style="flex: 1">{{r.a}}</span><span class="sec">{{r.b}}</span></div></sc-for>
+          </div>
+        </sc-if>
+      </div>
+      <div style="display: flex; gap: 2px; background: #2C2C2E; border-radius: 10px; padding: 2px; width: 220px" role="radiogroup" aria-label="Widget size">
+        <sc-for list="{{sizes}}" as="s" hint-placeholder-count="3"><button class="seg" role="radio" aria-checked="{{s.on}}" style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 6px; overflow-x: auto; flex: none" role="tablist" aria-label="Widget categories">
+      <sc-for list="{{cats}}" as="c" hint-placeholder-count="5"><button class="chip" role="tab" aria-selected="{{c.on}}" style="{{c.style}}" onClick="{{c.pick}}">{{c.label}}</button></sc-for>
+    </div>
+
+    <div style="flex: 1; min-height: 0; overflow-y: auto">
+      <sc-for list="{{list}}" as="w" hint-placeholder-count="6">
+        <button class="item" aria-pressed="{{w.on}}" onClick="{{w.pick}}">
+          <span class="gl" style="{{w.tile}}">{{w.glyph}}</span>
+          <span style="flex: 1; min-width: 0"><span style="display: block; font-size: 15px; font-weight: 600">{{w.name}}</span><span class="sec" style="font-size: 12.5px">{{w.about}}</span></span>
+          <span style="{{w.checkStyle}}">✓</span>
+        </button>
+      </sc-for>
+    </div>
+    <a href="OS-Widgets.dc.html" style="height: 52px; border-radius: 26px; background: #0A84FF; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 600; flex: none">Add {{selName}} · {{sizeName}}</a>
+    <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { cat: 'All', sel: 'ci', size: 'M' }; }
+  renderVals() {
+    const s = this.state;
+    const tile = (bg, fg) => 'background: ' + bg + '; color: ' + (fg || '#fff');
+    const widgets = [
+      { id: 'agents', cat: 'AI', name: 'Agents', about: 'Every session, what it’s doing, who needs you', glyph: 'AI', tile: tile('#2C2C2E'), color: '#0A84FF', value: '3 active', detail: '1 needs you · 2 running', rows: [{ a: 'Antigravity', b: 'tests 3/4' }, { a: 'Codex', b: 'needs you' }, { a: 'Claude Code', b: 'finished' }] },
+      { id: 'limits', cat: 'AI', name: 'Agent limits', about: 'Usage and reset times for each account', glyph: '%', tile: tile('#5E5CE6'), color: '#5E5CE6', value: '38%', detail: 'Claude · resets in 3 h', rows: [{ a: 'Codex', b: '12%' }, { a: 'Antigravity', b: '71%' }, { a: 'Grok', b: '4%' }] },
+      { id: 'ask', cat: 'AI', name: 'Ask Orion', about: 'Type or speak to the Assistant from Home', glyph: '✦', tile: 'background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)', color: '#64D2FF', value: 'Ask Orion…', detail: 'Antigravity · Hydrogen', rows: [] },
+      { id: 'jobs', cat: 'Work', name: 'Jobs', about: 'Builds, installs and scripts running now', glyph: '▶', tile: tile('#30D158'), color: '#30D158', value: '3 running', detail: 'tally build 64%', rows: [{ a: 'tally build', b: '64%' }, { a: 'npm install', b: 'done' }, { a: 'pytest', b: '2 failed' }] },
+      { id: 'ci', cat: 'Work', name: 'Builds & pull requests', about: 'GitHub checks, PRs and deploys per project', glyph: 'PR', tile: tile('#FF9F0A'), color: '#FF9F0A', value: '1 failing', detail: 'scribe-ai main · 2 tests', rows: [{ a: 'tally #42', b: 'passed' }, { a: 'scribe-ai main', b: 'failed' }, { a: 'notes deb', b: '64%' }] },
+      { id: 'tests', cat: 'Work', name: 'Tests', about: 'Pass rate and trend for each project', glyph: '✓', tile: tile('#30D158', '#000'), color: '#30D158', value: '97%', detail: '2 failing in scribe-ai', rows: [{ a: 'tally-app', b: '9/9' }, { a: 'scribe-ai', b: '41/43' }, { a: 'orion-notes', b: '12/12' }] },
+      { id: 'servers', cat: 'Work', name: 'Dev servers', about: 'Ports that are up, open one in Preview', glyph: ':80', tile: tile('#2C2C2E', '#30D158'), color: '#30D158', value: '3 up', detail: ':5173 · :8000 · :3000', rows: [{ a: ':5173', b: 'tally' }, { a: ':8000', b: 'scribe api' }, { a: ':3000', b: 'docs' }] },
+      { id: 'git', cat: 'Work', name: 'Git status', about: 'Uncommitted changes and commits to push', glyph: 'G', tile: tile('#FF9F0A'), color: '#FF9F0A', value: '7 changes', detail: 'tally · 2 to push', rows: [{ a: 'tally-app', b: '5 files' }, { a: 'scribe-ai', b: '2 files' }, { a: 'orion-notes', b: 'clean' }] },
+      { id: 'errors', cat: 'Work', name: 'Errors', about: 'New errors from your running apps’ logs', glyph: '!', tile: tile('#FF453A'), color: '#FF453A', value: '2 new', detail: 'TypeError in api.py', rows: [{ a: 'api.py:118', b: '2 min' }, { a: 'streak.ts:40', b: '1 h' }] },
+      { id: 'activity', cat: 'Work', name: 'Activity', about: 'Commits and agent work, day by day', glyph: '▦', tile: tile('#30D158'), color: '#30D158', value: '23 commits', detail: 'This week · 6 by you', rows: [] },
+      { id: 'system', cat: 'System', name: 'System', about: 'CPU, memory and temperature', glyph: '◔', tile: tile('#3A3A3C'), color: '#30D158', value: '34% CPU', detail: '1.8 / 12 GB memory', rows: [{ a: 'Temperature', b: '38 °C' }, { a: 'Linux', b: 'running' }] },
+      { id: 'storage', cat: 'System', name: 'Storage', about: 'Space used by Linux, projects and apps', glyph: '◉', tile: tile('#3A3A3C'), color: '#64D2FF', value: '62%', detail: '21 GB free', rows: [{ a: 'Linux', b: '12 GB' }, { a: 'Projects', b: '4 GB' }, { a: 'Trash', b: '2.3 GB' }] },
+      { id: 'battery', cat: 'System', name: 'Battery', about: 'Charge and what is keeping the phone awake', glyph: '▮', tile: tile('#30D158', '#000'), color: '#30D158', value: '82%', detail: 'Kept awake by 1 job', rows: [] },
+      { id: 'updates', cat: 'System', name: 'Updates', about: 'App Store and Ubuntu package updates', glyph: '↓', tile: tile('#0A84FF'), color: '#0A84FF', value: '2 apps', detail: '14 Ubuntu packages', rows: [] },
+      { id: 'todo', cat: 'Personal', name: 'To-do', about: 'Your list, shared with the Assistant', glyph: '☐', tile: tile('#FFD60A', '#000'), color: '#FFD60A', value: '2 left', detail: 'Review tally PR #42', rows: [{ a: 'Answer Codex', b: '' }, { a: 'Ship notes .deb', b: '' }] },
+      { id: 'calendar', cat: 'Personal', name: 'Calendar', about: 'Today’s events from your phone calendar', glyph: '31', tile: tile('#fff', '#FF453A'), color: '#FF453A', value: '2 events', detail: 'Standup · 11:00', rows: [] },
+      { id: 'focus', cat: 'Personal', name: 'Focus timer', about: 'Pomodoro that pauses notifications', glyph: '25', tile: tile('#FF453A'), color: '#FF453A', value: '18:42', detail: 'Focus · 2 of 4', rows: [] },
+      { id: 'notes', cat: 'Personal', name: 'Notes', about: 'A pinned note or the latest one', glyph: '✎', tile: tile('#FFD60A', '#000'), color: '#FFD60A', value: 'Release plan', detail: 'Edited 2 h ago', rows: [] },
+      { id: 'clock', cat: 'Personal', name: 'World clock', about: 'Times for your team’s cities', glyph: '◷', tile: tile('#fff', '#000'), color: '#fff', value: '10:42', detail: 'London 05:12 · SF 21:12', rows: [] },
+    ];
+    const cats = ['All', 'Work', 'AI', 'System', 'Personal'].map((label) => ({
+      label, on: s.cat === label,
+      style: s.cat === label ? 'background: #fff; color: #000' : 'background: #2C2C2E; color: #fff',
+      pick: () => this.setState({ cat: label }),
+    }));
+    const sel = widgets.find((w) => w.id === s.sel) || widgets[0];
+    const list = widgets.filter((w) => s.cat === 'All' || w.cat === s.cat).map((w) => ({
+      ...w, on: w.id === s.sel,
+      checkStyle: 'color: #0A84FF; font-weight: 700; font-size: 17px; visibility: ' + (w.id === s.sel ? 'visible' : 'hidden'),
+      pick: () => this.setState({ sel: w.id }),
+    }));
+    const dims = { S: 'width: 150px; height: 150px', M: 'width: 316px; height: 150px', L: 'width: 316px; height: 250px' };
+    const sizes = [['S', 'Small'], ['M', 'Medium'], ['L', 'Large']].map(([k, label]) => ({
+      label, on: s.size === k, style: s.size === k ? 'background: #636366' : 'background: transparent', pick: () => this.setState({ size: k }),
+    }));
+    return {
+      cats, list, sizes,
+      selName: sel.name, selValue: sel.value, selDetail: sel.detail,
+      selRows: sel.rows, showExtra: s.size !== 'S' && sel.rows.length > 0,
+      sizeName: { S: 'Small', M: 'Medium', L: 'Large' }[s.size],
+      dotStyle: 'width: 8px; height: 8px; border-radius: 4px; background: ' + sel.color,
+      previewBox: dims[s.size] + '; border-radius: 22px; background: rgba(60,60,68,.6); padding: 14px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; color: #fff',
+    };
+  }
+}
+</script>
+</body>
+</html>

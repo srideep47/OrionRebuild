@@ -56,7 +56,12 @@ internal fun ShellLauncher(shell: ShellState, projects: List<Project>, startProj
                         ShellText(project.name, color = if (selected) Color.Black else OrionColors.label, bold = true, size = 14)
                     }
                 }
-                PillButton("+ New", newProject)
+                Row(Modifier.height(36.dp).clip(OrionShapes.pill).background(OrionColors.surface2)
+                    .clickable(role = Role.Button, onClick = newProject).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(OrionIcons.Add, null, Modifier.size(16.dp), tint = OrionColors.label)
+                    ShellText("New", color = OrionColors.label, bold = true, size = 14)
+                }
             }
             val pick: (AppTile) -> Unit = { tile -> launch(tile.type, pid, tile.provider, background) }
             val matches: (AppTile) -> Boolean = { it.label.contains(query.trim(), ignoreCase = true) }

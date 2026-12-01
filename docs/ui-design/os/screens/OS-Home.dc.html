@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Home screen, page 1</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),radial-gradient(80% 45% at 8% 96%,#0b3a4c 0%,rgba(11,58,76,0) 60%),#04050b}
+.glass{background:rgba(44,44,52,.55);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%)}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:#fff;min-width:0;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.app:hover{color:#fff}
+.ic{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;position:relative;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.mg{font-size:20px;font-weight:700;letter-spacing:-0.02em}
+.badge{position:absolute;right:-5px;top:-5px;min-width:22px;height:22px;border-radius:11px;background:#FF453A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px;text-shadow:none}
+.w{border-radius:24px;padding:14px;color:#fff}
+.lbl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:rgba(235,235,245,.7)}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; display: flex; flex-direction: column; padding: 28px 18px 10px; overflow: hidden; gap: 18px">
+
+  <a href="OS-Assistant.dc.html" class="glass w" style="display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="width: 34px; height: 34px; border-radius: 17px; background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2); flex: none"></span>
+      <div style="flex: 1"><div style="font-size: 15px; font-weight: 600">Good morning</div><div class="sec" style="font-size: 12.5px">Assistant · Antigravity · Hydrogen</div></div>
+    </div>
+    <div style="height: 44px; border-radius: 14px; background: rgba(0,0,0,.35); display: flex; align-items: center; gap: 8px; padding: 0 12px">
+      <span class="sec" style="flex: 1; font-size: 15px">Ask Orion to do anything…</span>
+      <svg width="20" height="20" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M192 448h128M384 208v32c0 70.4-57.6 128-128 128h0c-70.4 0-128-57.6-128-128v-32M256 368v80"></path><path d="M256 320a78.83 78.83 0 01-56.55-24.1A80.89 80.89 0 01176 239V128a79.69 79.69 0 0180-80c44.86 0 80 35.14 80 80v111c0 44.66-35.89 81-80 81z"></path></svg>
+    </div>
+  </a>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+    <a href="OS-Notifications.dc.html" class="glass w" style="display: flex; flex-direction: column; gap: 8px; height: 156px">
+      <div class="lbl">Running</div>
+      <div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 34px; font-weight: 700; letter-spacing: -0.03em">3</span><span class="sec" style="font-size: 13px">jobs</span></div>
+      <div style="font-size: 12.5px; line-height: 1.55">
+        <div><span style="color: #64B5FF">●</span> Antigravity · tests</div>
+        <div><span style="color: #FF9F0A">●</span> Codex needs you</div>
+        <div><span style="color: #64B5FF">●</span> tally build 64%</div>
+      </div>
+    </a>
+    <a href="OS-Files.dc.html" class="glass w" style="display: flex; flex-direction: column; gap: 10px; height: 156px">
+      <div class="lbl">Projects</div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <span style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px"><span style="width: 40px; height: 40px; border-radius: 11px; background: #64D2FF; color: #000; display: flex; align-items: center; justify-content: center; font-weight: 700">T</span>tally-app</span>
+        <span style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px"><span style="width: 40px; height: 40px; border-radius: 11px; background: #BF5AF2; color: #000; display: flex; align-items: center; justify-content: center; font-weight: 700">S</span>scribe-ai</span>
+      </div>
+    </a>
+  </div>
+
+  <nav aria-label="Apps" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 20px; column-gap: 8px; margin-top: 4px">
+    <a href="OS-Assistant.dc.html" class="app"><span class="ic" style="background: #1C1C1E; color: #fff"><span class="mg">CC</span></span>Claude Code</a>
+    <a href="OS-Assistant.dc.html" class="app"><span class="ic" style="background: #1C1C1E; color: #fff"><span class="mg">CX</span><span class="badge" style="background: #FF9F0A; color: #000">1</span></span>Codex</a>
+    <a href="OS-Assistant.dc.html" class="app"><span class="ic" style="background: #1C1C1E; color: #fff"><span class="mg">AG</span></span>Antigravity</a>
+    <a href="OS-Files.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#FFE15A,#FFC800); color: #000"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M440.9 136.3a4 4 0 000-6.91L288.16 40.65a64.14 64.14 0 00-64.33 0L71.12 129.39a4 4 0 000 6.91L254 243.88a4 4 0 004.06 0zM54 163.51a4 4 0 00-6 3.49v173.89a48 48 0 0023.84 41.39L234 479.51a4 4 0 006-3.46V274.3a4 4 0 00-2-3.46zM272 275v201a4 4 0 006 3.46l162.15-97.23A48 48 0 00464 340.89V167a4 4 0 00-6-3.45l-184 108a4 4 0 00-2 3.45z"></path></svg></span>Projects</a>
+    <a href="OS-Store.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M454.65 169.4A31.82 31.82 0 00432 160h-64v-16a112 112 0 00-224 0v16H80a32 32 0 00-32 32v216c0 39 33 72 72 72h272a72.22 72.22 0 0050.48-20.55 69.48 69.48 0 0021.52-50.2V192a31.75 31.75 0 00-9.35-22.6zM176 144a80 80 0 01160 0v16H176zm192 96a112 112 0 01-224 0v-16a16 16 0 0132 0v16a80 80 0 00160 0v-16a16 16 0 0132 0z"></path></svg><span class="badge">2</span></span>App Store</a>
+    <a href="OS-Split.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#FFB340,#FF8A00); color: #fff"><svg width="30" height="30" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M416 160a64 64 0 10-96.27 55.24c-2.29 29.08-20.08 37-75 48.42-17.76 3.68-35.93 7.45-52.71 13.93v-126.2a64 64 0 10-64 0v209.22a64 64 0 1064.42.24c2.39-18 16-24.33 65.26-34.52 27.43-5.67 55.78-11.54 79.78-26.95 29-18.58 44.53-46.78 46.36-83.89A64 64 0 00416 160zM160 64a32 32 0 11-32 32 32 32 0 0132-32zm0 384a32 32 0 1132-32 32 32 0 01-32 32zm192-256a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg></span>Git</a>
+    <a href="OS-Notifications.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#4CD964,#28B446); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M432 272a48.09 48.09 0 00-45.25 32h-39.22l-28.35-85.06a16 16 0 00-30.56.66l-44.51 155.76-52.33-314a16 16 0 00-31.3-1.25L99.51 304H48a16 16 0 000 32h64a16 16 0 0015.52-12.12l45.34-181.37 51.36 308.12A16 16 0 00239.1 464h.91a16 16 0 0015.37-11.6l49.8-174.28 15.64 46.94A16 16 0 00336 336h50.75A48 48 0 10432 272z"></path></svg></span>Activity</a>
+    <a href="OS-Settings.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#8E8E93,#5A5A5F); color: #fff"><svg width="34" height="34" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M256 176a80 80 0 1080 80 80.24 80.24 0 00-80-80zm172.72 80a165.53 165.53 0 01-1.64 22.34l48.69 38.12a11.59 11.59 0 012.63 14.78l-46.06 79.52a11.64 11.64 0 01-14.14 4.93l-57.25-23a176.56 176.56 0 01-38.82 22.67l-8.56 60.78a11.93 11.93 0 01-11.51 9.86h-92.12a12 12 0 01-11.51-9.53l-8.56-60.78A169.3 169.3 0 01151.05 393L93.8 416a11.64 11.64 0 01-14.14-4.92L33.6 331.57a11.59 11.59 0 012.63-14.78l48.69-38.12A174.58 174.58 0 0183.28 256a165.53 165.53 0 011.64-22.34l-48.69-38.12a11.59 11.59 0 01-2.63-14.78l46.06-79.52a11.64 11.64 0 0114.14-4.93l57.25 23a176.56 176.56 0 0138.82-22.67l8.56-60.78A11.93 11.93 0 01209.94 26h92.12a12 12 0 0111.51 9.53l8.56 60.78A169.3 169.3 0 01361 119l57.2-23a11.64 11.64 0 0114.14 4.92l46.06 79.52a11.59 11.59 0 01-2.63 14.78l-48.69 38.12a174.58 174.58 0 011.64 22.66z"></path></svg></span>Settings</a>
+  </nav>
+
+  <div style="flex: 1"></div>
+
+  <a href="OS-Search.dc.html" class="glass" style="align-self: center; height: 34px; border-radius: 17px; display: flex; align-items: center; gap: 6px; padding: 0 14px; color: #fff; font-size: 13.5px; font-weight: 500">
+    <svg width="14" height="14" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M456.69 421.39L362.6 327.3a173.81 173.81 0 0034.84-104.58C397.44 126.38 319.06 48 222.72 48S48 126.38 48 222.72s78.38 174.72 174.72 174.72A173.81 173.81 0 00327.3 362.6l94.09 94.09a25 25 0 0035.3-35.3zM97.92 222.72a124.8 124.8 0 11124.8 124.8 124.95 124.95 0 01-124.8-124.8z"></path></svg>Search
+  </a>
+  <a href="OS-Widgets.dc.html" style="align-self: center; display: flex; gap: 7px; padding: 4px" aria-label="Page 1 of 3. Next page">
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: #fff"></span>
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.35)"></span>
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.35)"></span>
+  </a>
+
+  <nav aria-label="Dock" class="glass" style="height: 92px; border-radius: 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 0 10px">
+    <a href="OS-Files.dc.html" class="app" aria-label="Files"><span class="ic" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg></span></a>
+    <a href="OS-Split.dc.html" class="app" aria-label="Terminal"><span class="ic" style="background: #1C1C1E; color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg></span></a>
+    <a href="OS-Split.dc.html" class="app" aria-label="Code"><span class="ic" style="background: linear-gradient(180deg,#7D7BFF,#5E5CE6); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M160 389a20.91 20.91 0 01-13.82-5.2l-128-112a21 21 0 010-31.6l128-112a21 21 0 0127.66 31.61L63.89 256l109.94 96.19A21 21 0 01160 389zM352 389a21 21 0 01-13.84-36.81L448.11 256l-109.94-96.19a21 21 0 0127.66-31.61l128 112a21 21 0 010 31.6l-128 112A20.89 20.89 0 01352 389zM208 437a21 21 0 01-20.12-27l96-320a21 21 0 1140.23 12l-96 320A21 21 0 01208 437z"></path></svg></span></a>
+    <a href="OS-Switcher.dc.html" class="app" aria-label="Browser"><span class="ic" style="background: #fff; color: #fff"><svg width="36" height="36" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><circle cx="256" cy="256" r="24"></circle><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm105.07 113.33l-46.88 117.2a64 64 0 01-35.66 35.66l-117.2 46.88a8 8 0 01-10.4-10.4l46.88-117.2a64 64 0 0135.66-35.66l117.2-46.88a8 8 0 0110.4 10.4z"></path></svg></span></a>
+  </nav>
+  <a href="OS-Switcher.dc.html" aria-label="Swipe up and hold: open apps" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

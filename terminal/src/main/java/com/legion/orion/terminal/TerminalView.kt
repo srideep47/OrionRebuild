@@ -8,10 +8,13 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.util.Base64
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -59,7 +62,7 @@ class TerminalView(
     }
 
     init {
-        setBackgroundColor(0xff1b1420.toInt())
+        setBackgroundColor(0xff1c1c1e.toInt())
         if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             setWebContentsDebuggingEnabled(true)
         }
@@ -146,6 +149,19 @@ class TerminalView(
         if (visibility == View.VISIBLE) resumeIfVisible() else suspendOutput()
     }
 
+    /**
+     * Shell input must reach the PTY exactly as typed. Report a field with no suggestions and no
+     * auto-capitalisation so keyboards such as SwiftKey and Gboard do not rewrite commands.
+     */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs)
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        return connection
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (ready) resumeIfVisible()
@@ -212,7 +228,12 @@ class TerminalView(
         }.let { Unit }
 
         @JavascriptInterface
-        fun send(text: String) { if (!released) session.send(text) }
+        fun send(text: String) {
+            if (released) return
+            val filter = inputFilter
+            // The filter reads UI state (sticky Ctrl and Alt), so it runs on the main thread in typing order.
+            if (filter == null) session.send(text) else main.post { if (!released) session.send(filter(text)) }
+        }
 
         @JavascriptInterface
         fun resize(rows: Int, columns: Int) { if (!released) session.resize(rows, columns) }
@@ -221,7 +242,9 @@ class TerminalView(
         fun openLink(url: String) {
             if (url.length > 4096) return
             val uri = Uri.parse(url)
-            if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null) return
+            // HTTPS anywhere, or plain HTTP to this phone's own loopback, where CLI sign-in callbacks listen.
+            val loopback = uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1")
+            if ((uri.scheme != "https" && !loopback) || uri.host.isNullOrBlank() || uri.userInfo != null) return
             main.post {
                 if (!released) {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
@@ -230,6 +253,9 @@ class TerminalView(
             }
         }
     }
+
+    /** Rewrites typed input before it reaches the shell, for example to apply a sticky Ctrl from the key bar. */
+    @Volatile var inputFilter: ((String) -> String)? = null
 
     fun release() {
         if (released) return

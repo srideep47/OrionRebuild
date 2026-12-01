@@ -18,9 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.legion.orion.rebuild.shell.*
 import com.legion.orion.rebuild.ui.shell.OrionShell
+import com.legion.orion.rebuild.ui.shell.displayTitle
 import com.legion.orion.rebuild.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private val singleWindowTools = setOf(WindowType.Files, WindowType.Git, WindowType.Build, WindowType.Packages,
+    WindowType.Settings, WindowType.Projects, WindowType.Vm, WindowType.Desktop)
 
 @Composable
 fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellStore) {
@@ -32,10 +36,18 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellSt
     LaunchedEffect(openPages) { pages.retain(openPages) }
     DisposableEffect(pages) { onDispose { pages.retain(emptySet()) } }
     LaunchedEffect(state.notice) {
-        state.notice?.let { snackbar.showSnackbar(it, withDismissAction = true); model.notice(null) }
+        state.notice?.let { snackbar.showSnackbar(it, duration = SnackbarDuration.Short); model.notice(null) }
     }
-    val launch: (WindowType, String?, String?, Boolean) -> Unit = { type, projectId, providerName, background ->
+    val launch: (WindowType, String?, String?, Boolean) -> Unit = launch@{ type, projectId, providerName, background ->
         val provider = Agent.entries.firstOrNull { it.name == providerName }
+        // Tools that show one view of a project return to the project's open window instead of stacking copies.
+        // Terminals, agents and browsers are sessions, so each launch opens a new window.
+        val existing = if (providerName == null && type in singleWindowTools)
+            store.state.value.windows.firstOrNull { it.open && it.type == type && it.projectId == projectId } else null
+        if (existing != null) {
+            if (!background) store.windows.focus(existing.id)
+            return@launch
+        }
         val title = provider?.label ?: if (providerName == "Orion") "Orion Agent" else type.label
         val window = store.windows.open(type, projectId, title, background)
         if (providerName != null) store.windows.saveUi(window.id, mapOf("provider" to providerName))
@@ -46,7 +58,8 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellSt
         OrionShell(state, store, launch, { creating = true }, model::restartJob, model::jobLog) { window ->
             key(window.id) {
                 val position = remember(window.id) { WindowPosition(store, window.id) }
-                CompositionLocalProvider(LocalWindowPosition provides position) {
+                val nav = WindowNav(window.displayTitle) { store.windows.requestOverview() }
+                CompositionLocalProvider(LocalWindowPosition provides position, LocalWindowNav provides nav) {
                     LaunchedEffect(window.id, state.ready, state.focusedWindowId == null) {
                         model.focusWindow(window, startTerminal = state.ready)
                     }
@@ -72,7 +85,9 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellSt
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) { data ->
+            OrionToast(data.visuals.message) { data.dismiss() }
+        }
     }
     if (creating) NewProjectDialog({ creating = false }) { name, starter, remote, initializeGit ->
         creating = false
@@ -82,35 +97,7 @@ fun Workspace(state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellSt
 
 @Composable
 private fun ToolWindow(window: ShellWindow, state: WorkspaceUiState, model: WorkspaceViewModel, store: ShellStore) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val canPin = maxWidth >= 680.dp && window.type in listOf(WindowType.Agent, WindowType.Files,
-            WindowType.Editor, WindowType.Git, WindowType.Build) && window.projectId != null
-        if (!canPin) {
-            ToolBody(window, state, model, store)
-        } else {
-            val shell by store.state.collectAsStateWithLifecycle()
-            val side = shell.windows.firstOrNull { it.id == window.ui["sideTerminal"] && it.open }
-            val visible = side != null && window.ui["showSideTerminal"] == "true"
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = {
-                    val target = side ?: store.windows.open(WindowType.Terminal, window.projectId, background = true)
-                        .also { model.startShell(it) }
-                    store.windows.saveUi(window.id, mapOf("sideTerminal" to target.id, "showSideTerminal" to (!visible).toString()))
-                }) { Text(if (visible) "Hide side terminal" else "Show side terminal") }
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f)) { ToolBody(window, state, model, store) }
-                    if (visible) {
-                        val terminal = state.sessions[side.id]?.terminal
-                        if (terminal != null) {
-                            CompositionLocalProvider(LocalWindowPosition provides remember(side.id) { WindowPosition(store, side.id) }) {
-                                TerminalContent(terminal, Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ToolBody(window, state, model, store)
 }
 
 @Composable
@@ -122,18 +109,20 @@ private fun ToolBody(window: ShellWindow, state: WorkspaceUiState, model: Worksp
     val current = state.sessions[window.id] ?: ProjectState()
     val close = { store.windows.close(window.id); Unit }
     when (window.type) {
-        WindowType.Terminal -> TerminalPanel(current.terminal, { model.startShell(window) }, { model.startShell(window, true) })
-        WindowType.Agent -> if (window.ui["provider"] == "Orion" && current.agent == null) {
+        WindowType.Terminal -> TerminalWindow(current.terminal, { model.startShell(window) }, { model.startShell(window, true) })
+        WindowType.Agent -> if (window.ui["view"] == "chat" && Agent.entries.any { it.name == window.ui["provider"] && it.acpCommand != null }) {
+            AgentChatWindow(window, Agent.valueOf(window.ui.getValue("provider")), model, state.projects)
+        } else if (window.ui["provider"] == "Orion" && current.agent == null) {
             var entering by rememberSaveable { mutableStateOf(false) }
-            if (entering) AgentsPanel(current, model) else Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (entering) AgentsWindow(current, model, store, window) else Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Orion Agent", style = OrionType.largeTitle)
                 Text("No model is connected.", style = OrionType.secondary)
                 PillButton("Open agent tools", { entering = true })
             }
-        } else AgentsPanel(current, model)
-        WindowType.Files, WindowType.Editor -> FilesPanel(current, model)
-        WindowType.Git -> GitPanel(current, model)
-        WindowType.Build -> BuildPanel(current, model)
+        } else AgentsWindow(current, model, store, window)
+        WindowType.Files, WindowType.Editor -> FilesWindow(current, model, state.projects, window.projectId)
+        WindowType.Git -> GitWindow(current, model)
+        WindowType.Build -> BuildWindow(current, model, store, window, state.projects)
         WindowType.Packages -> PackagesPanel(current.tools, model::packageCommand, close)
         WindowType.Vm, WindowType.Desktop -> VmPanel(state, model, window.type == WindowType.Desktop, close)
         else -> Unit
@@ -198,7 +187,7 @@ private fun ShellSettings(state: WorkspaceUiState, model: WorkspaceViewModel, st
         SectionHeader("Battery and background")
         ListCard {
             OrionRow("Keep CPU awake during jobs", onClick = { store.setKeepCpuAwake(!shell.keepCpuAwake) },
-                trailing = { Switch(checked = shell.keepCpuAwake, onCheckedChange = null) })
+                trailing = { OrionSwitch(shell.keepCpuAwake, null) })
             OrionRow("Notifications", onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.dim{background:rgba(0,0,0,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)}
+.grp{background:rgba(52,52,58,.72);border-radius:20px;overflow:hidden}
+.r{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 14px;color:#fff}
+.r:hover{color:#fff}
+.gl{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none}
+.h{font-size:13px;font-weight:600;color:rgba(235,235,245,.7);padding:4px 6px 8px}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; position: relative; overflow: hidden">
+  <div class="dim" style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 22px 14px 10px; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <label style="flex: 1; height: 46px; border-radius: 14px; background: rgba(118,118,128,.3); display: flex; align-items: center; gap: 8px; padding: 0 12px">
+        <svg width="17" height="17" viewBox="0 0 512 512" fill="rgba(235,235,245,.8)" aria-hidden="true"><path d="M456.69 421.39L362.6 327.3a173.81 173.81 0 0034.84-104.58C397.44 126.38 319.06 48 222.72 48S48 126.38 48 222.72s78.38 174.72 174.72 174.72A173.81 173.81 0 00327.3 362.6l94.09 94.09a25 25 0 0035.3-35.3zM97.92 222.72a124.8 124.8 0 11124.8 124.8 124.95 124.95 0 01-124.8-124.8z"></path></svg>
+        <input aria-label="Search apps, files, projects and actions" placeholder="Apps, files, projects, actions" value="{{query}}" onInput="{{onQuery}}" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 17px Inter, system-ui, sans-serif">
+      </label>
+      <a href="OS-Home.dc.html" style="font-size: 17px">Cancel</a>
+    </div>
+
+    <div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px">
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+        <section>
+          <div class="h">{{g.title}}</div>
+          <div class="grp">
+            <sc-for list="{{g.items}}" as="i" hint-placeholder-count="2">
+              <a href="{{i.href}}" class="r" style="{{i.line}}">
+                <span class="gl" style="{{i.tile}}">{{i.glyph}}</span>
+                <span style="flex: 1; min-width: 0"><span style="display: block; font-size: 15.5px; font-weight: 500">{{i.name}}</span><span class="sec" style="font-size: 12.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.detail}}</span></span>
+              </a>
+            </sc-for>
+          </div>
+        </section>
+      </sc-for>
+      <a href="OS-Assistant.dc.html" class="grp r" style="background: rgba(10,132,255,.22)">
+        <span class="gl" style="background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)"></span>
+        <span style="flex: 1; min-width: 0"><span style="display: block; font-size: 15.5px; font-weight: 600">Ask Orion</span><span class="sec" style="font-size: 12.5px">{{askText}}</span></span>
+      </a>
+    </div>
+    <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { query: 'tally' }; }
+  renderVals() {
+    const q = this.state.query.trim().toLowerCase();
+    const t = (bg, fg) => 'background: ' + bg + '; color: ' + (fg || '#fff');
+    const all = [
+      { g: 'Apps', name: 'Terminal', detail: 'App', glyph: '>_', tile: t('#1C1C1E', '#30D158'), href: 'OS-Split.dc.html', words: 'terminal shell' },
+      { g: 'Apps', name: 'Files', detail: 'App', glyph: 'F', tile: t('#0A84FF'), href: 'OS-Files.dc.html', words: 'files' },
+      { g: 'Apps', name: 'Antigravity', detail: 'AI agent', glyph: 'AG', tile: t('#1C1C1E'), href: 'OS-Assistant.dc.html', words: 'antigravity agent' },
+      { g: 'Apps', name: 'App Store', detail: 'App', glyph: 'A', tile: t('#0A6CFF'), href: 'OS-Store.dc.html', words: 'store install apps' },
+      { g: 'Projects', name: 'tally-app', detail: 'Expo app · main · 5 changes', glyph: 'T', tile: t('#64D2FF', '#000'), href: 'OS-Switcher.dc.html', words: 'tally habit expo' },
+      { g: 'Projects', name: 'scribe-ai', detail: 'Python AI tool · 2 tests failing', glyph: 'S', tile: t('#BF5AF2', '#000'), href: 'OS-Files.dc.html', words: 'scribe python ai' },
+      { g: 'Files', name: 'streak.ts', detail: 'tally-app/lib · edited by Antigravity 4 min ago', glyph: 'TS', tile: t('#1C1C1E', '#64B5FF'), href: 'OS-Split.dc.html', words: 'tally streak ts' },
+      { g: 'Files', name: 'tally-icon.png', detail: 'Pictures · 2 days ago', glyph: '▣', tile: t('#F2F2F7', '#000'), href: 'OS-Files.dc.html', words: 'tally icon png picture' },
+      { g: 'Files', name: 'brief.md', detail: 'scribe-ai/design · contains “tally habits”', glyph: 'MD', tile: t('#1C1C1E'), href: 'OS-Files.dc.html', words: 'brief md tally design' },
+      { g: 'Actions', name: 'Run tally-app', detail: 'npm run dev · open Preview beside', glyph: '▶', tile: t('#30D158'), href: 'OS-Split.dc.html', words: 'run tally start' },
+      { g: 'Actions', name: 'Open tally-app in split screen', detail: 'Antigravity above, Terminal below', glyph: '◫', tile: t('#3A3A3C'), href: 'OS-Split.dc.html', words: 'split tally' },
+      { g: 'Actions', name: 'New project', detail: 'From a template or a Git URL', glyph: '+', tile: t('#FFD60A', '#000'), href: 'OS-BuildApp.dc.html', words: 'new project create' },
+    ];
+    const hit = all.filter((i) => !q || i.name.toLowerCase().includes(q) || i.words.includes(q));
+    const groups = ['Apps', 'Projects', 'Files', 'Actions'].map((title) => ({
+      title, items: hit.filter((i) => i.g === title).map((i, n) => ({ ...i, line: n ? 'border-top: .5px solid rgba(84,84,88,.6)' : '' })),
+    })).filter((g) => g.items.length);
+    return {
+      query: this.state.query, groups,
+      askText: q ? '“' + this.state.query + '”: let the Assistant find or do it' : 'Describe what you want to find or do',
+      onQuery: (e) => this.setState({ query: e.target.value }),
+    };
+  }
+}
+</script>
+</body>
+</html>

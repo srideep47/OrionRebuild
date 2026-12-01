@@ -57,13 +57,76 @@ class LinuxRuntime(private val context: Context) {
         }
     }
 
-    fun terminal(project: File, command: List<String> = listOf("/bin/bash", "-i"), record: (ByteArray) -> Unit = {}) =
-        TerminalSession(arguments(project, command), hostEnvironment(), project, record)
+    fun terminal(project: File, command: List<String>? = null, record: (ByteArray) -> Unit = {}): TerminalSession {
+        writeBrowserOpener()
+        val shell = command ?: listOf("/bin/bash", "--rcfile", "/etc/orion-bashrc", "-i").also { writePromptFile() }
+        return TerminalSession(arguments(project, shell), hostEnvironment(), project, record)
+    }
+
+    /**
+     * Orion's interactive prompt: the folder relative to the project and the Git branch, e.g. `~/src main $`.
+     * The project lives at /workspaces/<id>, which is noise in every prompt. Only Bash builtins run per prompt,
+     * because starting a process through PRoot is slow.
+     */
+    /**
+     * There is no browser inside Linux. CLIs that open one for sign-in (Codex, Grok, Antigravity, gh) call
+     * xdg-open or $BROWSER; this opener writes an OSC 7777 sequence to the terminal, and Orion's terminal
+     * opens the URL in the Android browser. The loopback callback then reaches the CLI on this phone.
+     */
+    /** A path inside the Ubuntu guest, for reading state such as an agent's saved sign-in. */
+    fun guestFile(path: String) = File(guest, path.removePrefix("/"))
+
+    private fun writeBrowserOpener() {
+        val text = """
+            #!/bin/sh
+            url="${'$'}1"
+            [ -n "${'$'}url" ] || exit 1
+            if [ -w /dev/tty ]; then printf '\033]7777;open;%s\007' "${'$'}url" > /dev/tty
+            else printf '\033]7777;open;%s\007' "${'$'}url" >&2; fi
+            printf 'Opened in your browser: %s\n' "${'$'}url" >&2
+        """.trimIndent() + "\n"
+        for (name in listOf("orion-open", "xdg-open", "sensible-browser", "www-browser")) {
+            val file = File(guest, "usr/local/bin/$name")
+            if (!file.isFile || file.readText() != text) {
+                file.parentFile?.mkdirs()
+                file.writeText(text)
+            }
+            file.setExecutable(true, false)
+        }
+    }
+
+    private fun writePromptFile() {
+        val file = File(guest, "etc/orion-bashrc")
+        val text = """
+            [ -f /root/.bashrc ] && . /root/.bashrc
+            __orion_prompt() {
+                local home='~' branch=""
+                local folder="${'$'}{PWD/#${'$'}ORION_WORKSPACE/${'$'}home}"
+                if [ -r "${'$'}ORION_WORKSPACE/.git/HEAD" ]; then
+                    read -r branch < "${'$'}ORION_WORKSPACE/.git/HEAD"
+                    case "${'$'}branch" in "ref: refs/heads/"*) branch=" ${'$'}{branch#ref: refs/heads/}" ;; *) branch=" ${'$'}{branch:0:7}" ;; esac
+                fi
+                PS1="\[\e[38;5;247m\]${'$'}folder\[\e[38;5;141m\]${'$'}branch\[\e[0m\] \$ "
+            }
+            PROMPT_COMMAND=__orion_prompt
+        """.trimIndent() + "\n"
+        if (!file.isFile || file.readText() != text) file.writeText(text)
+    }
 
     fun androidTerminal(project: File, record: (ByteArray) -> Unit) =
         TerminalSession(listOf("/system/bin/sh", "-i"), System.getenv() + mapOf(
             "HOME" to context.filesDir.path, "TMPDIR" to context.cacheDir.path, "TERM" to "xterm-256color",
         ), project, record)
+
+    /** A Linux process with plain pipes, for programs that speak a protocol on stdin and stdout (for example ACP). */
+    fun process(project: File, command: List<String>): Process =
+        ProcessBuilder(arguments(project, command))
+            .directory(project)
+            .apply { environment().putAll(hostEnvironment()) }
+            .start()
+
+    /** Where a project appears inside Linux. */
+    fun workspacePath(project: File) = "/workspaces/${project.name}"
 
     fun run(project: File, command: List<String>): ShellResult {
         val process = ProcessBuilder(arguments(project, command))
@@ -106,7 +169,7 @@ class LinuxRuntime(private val context: Context) {
             "/usr/bin/env", "-i",
             "HOME=/root", "USER=root", "TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8",
             "PATH=/root/.local/bin:/root/.local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "TMPDIR=/tmp", "ORION_WORKSPACE=$workspace", "PS1=\\w \\$ ",
+            "TMPDIR=/tmp", "ORION_WORKSPACE=$workspace", "PS1=\\w \\$ ", "BROWSER=/usr/local/bin/orion-open",
         ) + command
     }
 

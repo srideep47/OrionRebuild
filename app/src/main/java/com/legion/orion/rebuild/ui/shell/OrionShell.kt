@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -27,7 +28,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -115,13 +116,13 @@ fun OrionShell(
                     { store.jobs.respond(it.id, "allow") })
                 else -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(OrionShapes.pane).background(OrionColors.surface1).onGloballyPositioned { placement ->
+                        .clip(OrionShapes.pane).background(OrionColors.bg).onGloballyPositioned { placement ->
                             val r = placement.boundsInWindow()
                             area = Rect(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
                         }) {
                         holder.SaveableStateProvider(active.id) { windowContent(active) }
                     }
-                    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                    if (!rememberKeyboardVisible()) {
                         WindowShelf(shell, active, state.projects, { showOverview(false) }, { launcher(active.projectId) },
                             { activity(0) }, ::goHome, manager::cycle, manager::returnToPoint)
                     }
@@ -179,7 +180,7 @@ private fun WindowMenu(w: ShellWindow, job: ShellJob?, live: List<ShellJob>, pro
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProjectMark(projects, w.projectId, TileSize.Overview)
-                    ShellText(w.title, Modifier.weight(1f), size = 16, bold = true, color = OrionColors.label)
+                    ShellText(w.displayTitle, Modifier.weight(1f), size = 16, bold = true, color = OrionColors.label)
                     if (job != null) { StatusGlyph(job.state, size = 16.dp); ShellText(job.state.label) }
                 }
                 if (job != null && job.summary.isNotBlank()) ShellText(job.summary, lines = 3, color = OrionColors.label, size = 14)
@@ -188,7 +189,9 @@ private fun WindowMenu(w: ShellWindow, job: ShellJob?, live: List<ShellJob>, pro
             Box {
                 val actions = buildList {
                     add(OrionMenuAction("Open", open, OrionIcons.OpenWindow))
-                    if (w.projectId != null) add(OrionMenuAction("Review diff", diff, OrionIcons.ReviewDiff))
+                    // Diffs belong to code work. Files, Settings and similar windows have no changes of their own to review.
+                    if (w.projectId != null && w.type in listOf(WindowType.Editor, WindowType.Agent, WindowType.Git, WindowType.Terminal))
+                        add(OrionMenuAction("Review diff", diff, OrionIcons.ReviewDiff))
                     add(OrionMenuAction(if (w.pinned) "Unpin from shelf" else "Pin to shelf", pin, OrionIcons.Pin, dividerAfter = w.open))
                     if (w.open) add(OrionMenuAction("Close window", close, OrionIcons.CloseWindow,
                         subtitle = if (live.isNotEmpty()) "Work keeps running" else null))
@@ -224,4 +227,25 @@ private fun capturePanel(context: Context, bounds: Rect?, onReady: (ImageBitmap)
     } catch (_: IllegalArgumentException) {
         // The window can detach between the layout callback and the copy request.
     }
+}
+
+/**
+ * Whether the on-screen keyboard is up. The activity uses adjustResize without edge-to-edge, so Compose's
+ * IME inset stays 0. The visible window frame still shrinks when the keyboard opens.
+ */
+@Composable
+internal fun rememberKeyboardVisible(): Boolean {
+    val view = LocalView.current
+    var visible by remember { mutableStateOf(false) }
+    DisposableEffect(view) {
+        val frame = Rect()
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            view.getWindowVisibleDisplayFrame(frame)
+            val screen = view.rootView.height
+            visible = screen > 0 && screen - frame.bottom > screen * 0.15f
+        }
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+    }
+    return visible
 }

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — App switcher</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.dim{background:rgba(0,0,0,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px)}
+.chip{height:34px;border-radius:17px;border:0;padding:0 14px;font:600 13.5px Inter,system-ui,sans-serif;flex:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.card{width:236px;height:470px;border-radius:30px;overflow:hidden;background:#1C1C1E;box-shadow:0 18px 40px rgba(0,0,0,.55);display:flex;flex-direction:column;flex:none;color:#fff}
+.head{display:flex;align-items:center;gap:8px;padding:0 4px 8px;font-size:14px;font-weight:600}
+.ic{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; position: relative; overflow: hidden">
+  <div class="dim" style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 22px 0 10px; gap: 16px">
+    <div style="display: flex; align-items: baseline; padding: 0 18px"><div style="flex: 1; font-size: 24px; font-weight: 700">Open apps</div><span class="sec" style="font-size: 14px">{{count}} open</span></div>
+    <div style="display: flex; gap: 6px; padding: 0 14px; overflow-x: auto" role="tablist" aria-label="Projects">
+      <sc-for list="{{spaces}}" as="s" hint-placeholder-count="3">
+        <button class="chip" role="tab" aria-selected="{{s.on}}" style="{{s.style}}" onClick="{{s.pick}}"><span class="dot" style="{{s.dot}}"></span>{{s.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="flex: 1; display: flex; gap: 16px; overflow-x: auto; padding: 8px 18px 0; align-items: flex-start">
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="3">
+        <a href="{{c.href}}" style="display: flex; flex-direction: column; color: #fff">
+          <div class="head"><span class="ic" style="{{c.tile}}">{{c.glyph}}</span><span style="flex: 1">{{c.name}}</span><span class="sec" style="font-size: 12px; font-weight: 500">{{c.project}}</span></div>
+          <div class="card">
+            <sc-if value="{{c.isChat}}" hint-placeholder-val="{{ true }}">
+              <div style="padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12px">
+                <div style="align-self: flex-end; background: #0A84FF; border-radius: 14px; padding: 8px 10px; max-width: 85%">Write tests for the streak calculation</div>
+                <div style="background: #2C2C2E; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px"><span class="sec" style="font-size: 10px; font-weight: 700; letter-spacing: .04em">PLAN · 2 OF 4</span><span style="text-decoration: line-through; color: rgba(235,235,245,.6)">Read streak.ts</span><span style="text-decoration: line-through; color: rgba(235,235,245,.6)">Write 9 tests</span><span>Fix time zones</span></div>
+                <div class="mono" style="background: #2C2C2E; border-radius: 10px; padding: 8px; font-size: 10.5px">Edit lib/streak.ts <span style="color: #30D158">+24</span> <span style="color: #FF6961">-3</span></div>
+                <div style="line-height: 1.45">Two time-zone tests still fail. Switching to the local date…</div>
+              </div>
+            </sc-if>
+            <sc-if value="{{c.isTerm}}" hint-placeholder-val="{{ false }}">
+              <div class="mono" style="padding: 14px; font-size: 10.5px; line-height: 1.6; color: #E5E5EA">
+                <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ npm test</div>
+                <div>PASS  streak.test.ts (7)</div>
+                <div style="color: #FF6961">FAIL  tz.test.ts (2)</div>
+                <div>Tests: 2 failed, 7 passed</div>
+                <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ <span style="background: #0A84FF">&#160;</span></div>
+              </div>
+            </sc-if>
+            <sc-if value="{{c.isFiles}}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 12px">
+                <div style="font-size: 18px; font-weight: 700">design</div>
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+                  <span style="height: 70px; border-radius: 8px; background: #F2F2F7"></span><span style="height: 70px; border-radius: 8px; background: #2C2C2E"></span><span style="height: 70px; border-radius: 8px; background: #F2F2F7"></span>
+                  <span style="height: 70px; border-radius: 8px; background: #2C2C2E"></span><span style="height: 70px; border-radius: 8px; background: #F2F2F7"></span><span style="height: 70px; border-radius: 8px; background: #2C2C2E"></span>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{c.isWeb}}" hint-placeholder-val="{{ false }}">
+              <div style="flex: 1; background: #F2F2F7; color: #000; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 12px">
+                <div style="font-size: 20px; font-weight: 700">Tally</div>
+                <div style="background: #fff; border-radius: 12px; padding: 12px">Streak · 12 days</div>
+                <div style="background: #fff; border-radius: 12px; padding: 12px">Read 20 pages ✓</div>
+                <div style="background: #fff; border-radius: 12px; padding: 12px">Walk 8k steps</div>
+              </div>
+            </sc-if>
+          </div>
+        </a>
+      </sc-for>
+    </div>
+
+    <div class="sec" style="text-align: center; font-size: 12.5px; line-height: 1.5; padding: 0 30px">Swipe a card up to close it. Work keeps running.<br>Drag one card onto another for split screen.</div>
+    <div style="display: flex; justify-content: center; gap: 10px">
+      <a href="OS-Split.dc.html" class="chip" style="background: rgba(118,118,128,.36); color: #fff">Split screen</a>
+      <a href="OS-Home.dc.html" class="chip" style="background: rgba(118,118,128,.36); color: #fff">Close all</a>
+    </div>
+    <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { space: 'All' }; }
+  renderVals() {
+    const all = [
+      { name: 'Antigravity', project: 'tally-app', glyph: 'AG', tile: 'background: #2C2C2E', href: 'OS-Assistant.dc.html', kind: 'chat' },
+      { name: 'Terminal', project: 'tally-app', glyph: '>_', tile: 'background: #2C2C2E; color: #30D158', href: 'OS-Split.dc.html', kind: 'term' },
+      { name: 'Preview', project: 'tally-app', glyph: 'Pv', tile: 'background: #BF5AF2', href: 'OS-Split.dc.html', kind: 'web' },
+      { name: 'Files', project: 'scribe-ai', glyph: 'F', tile: 'background: #0A84FF', href: 'OS-Files.dc.html', kind: 'files' },
+    ];
+    const colors = { 'tally-app': '#64D2FF', 'scribe-ai': '#BF5AF2' };
+    const spaces = ['All', 'tally-app', 'scribe-ai'].map((label) => ({
+      label, on: this.state.space === label,
+      style: this.state.space === label ? 'background: #fff; color: #000' : 'background: rgba(118,118,128,.36); color: #fff',
+      dot: 'background: ' + (colors[label] || 'transparent') + (label === 'All' ? '; display: none' : ''),
+      pick: () => this.setState({ space: label }),
+    }));
+    const cards = all.filter((c) => this.state.space === 'All' || c.project === this.state.space).map((c) => ({
+      ...c, isChat: c.kind === 'chat', isTerm: c.kind === 'term', isFiles: c.kind === 'files', isWeb: c.kind === 'web',
+    }));
+    return { spaces, cards, count: cards.length };
+  }
+}
+</script>
+</body>
+</html>

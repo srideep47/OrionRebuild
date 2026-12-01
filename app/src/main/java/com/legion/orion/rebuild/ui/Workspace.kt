@@ -23,13 +23,28 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import com.legion.orion.rebuild.R
+import com.legion.orion.rebuild.ui.shell.rememberKeyboardVisible
+import com.legion.orion.rebuild.ui.theme.KeyBar
+import com.legion.orion.rebuild.ui.theme.OrionColors
+import com.legion.orion.rebuild.ui.theme.OrionIcons
+import com.legion.orion.rebuild.ui.theme.OrionKeyModifiers
+import com.legion.orion.rebuild.ui.theme.OrionKeyTool
+import com.legion.orion.rebuild.ui.theme.*
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.style.TextAlign
 import com.legion.orion.rebuild.runtime.VmGuest
 import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.rebuild.workspace.Starter
@@ -38,240 +53,101 @@ import com.legion.orion.terminal.TerminalView
 
 @Composable
 internal fun Setup(state: WorkspaceUiState, retry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text("Orion", style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(12.dp))
-        Text(state.setup, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(20.dp))
-        if (state.setupFailed) Button(onClick = retry) { Text("Retry") }
-        else LinearProgressIndicator(Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Orion", style = OrionType.largeTitle.copy(fontSize = 34.sp))
+        Spacer(Modifier.height(10.dp))
+        Text(state.setup, style = OrionType.secondary.copy(fontSize = 15.sp), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(22.dp))
+        if (state.setupFailed) PillButton("Retry", retry, style = PillStyle.Primary)
+        else LinearProgressIndicator(Modifier.width(180.dp).clip(OrionShapes.pill), color = OrionColors.accent, trackColor = OrionColors.surface2)
     }
 }
 
+private val starterDetail = mapOf(
+    Starter.Empty to "Empty folder, ready for any stack",
+    Starter.Android to "Kotlin, Gradle, APK built on the phone",
+    Starter.Native to "C with a native ARM64 build",
+)
+
+/** The New project sheet from the design: starter cards, a grouped details card and one clear action. */
 @Composable
 internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter, String, Boolean) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var remote by remember { mutableStateOf("") }
-    var starter by remember { mutableStateOf(Starter.Empty) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var remote by rememberSaveable { mutableStateOf("") }
+    var starter by rememberSaveable { mutableStateOf(Starter.Empty) }
     var initializeGit by rememberSaveable { mutableStateOf(true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New project") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Project name") }, singleLine = true)
-                OutlinedTextField(remote, { remote = it }, label = { Text("Git URL (optional)") }, singleLine = true)
-                if (remote.isBlank()) {
-                    Row(Modifier.fillMaxWidth().clickable { initializeGit = !initializeGit },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = initializeGit, onCheckedChange = null)
-                        Text("Initialize Git repository", Modifier.padding(start = 8.dp))
-                    }
-                    for (option in Starter.entries) {
-                        Row(Modifier.fillMaxWidth().clickable { starter = option }, verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = starter == option, onClick = { starter = option })
-                            Text(option.label)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = name.isNotBlank(),
-                onClick = { onCreate(name, if (remote.isBlank()) starter else Starter.Empty, remote, initializeGit) },
-            ) { Text(if (remote.isBlank()) "Create" else "Clone") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-internal fun AgentsPanel(state: ProjectState, model: WorkspaceViewModel) {
-    var custom by remember { mutableStateOf(false) }
-    var setup by remember { mutableStateOf<Agent?>(null) }
-    val agent = state.agent
-    if (agent != null) {
-        Column(Modifier.fillMaxSize()) {
-            ToolHeading(state.agentName.orEmpty()) {
-                TextButton(onClick = model::closeAgent) { Text("Close window") }
-            }
-            TerminalContent(agent, Modifier.weight(1f))
+    val clone = remote.isNotBlank()
+    val create = { if (name.isNotBlank()) onCreate(name.trim(), if (clone) Starter.Empty else starter, remote.trim(), initializeGit) }
+    OrionSheet("New project", onDismiss, showTitle = false) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Cancel", Modifier.clickable(role = Role.Button, onClick = onDismiss).padding(vertical = 8.dp),
+                style = OrionType.body.copy(fontSize = 17.sp), color = OrionColors.accent)
+            Text("New project", Modifier.weight(1f), style = OrionType.rowTitle.copy(fontSize = 17.sp),
+                color = OrionColors.label, textAlign = TextAlign.Center)
+            Text(if (clone) "Clone" else "Create", Modifier.clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create)
+                .padding(vertical = 8.dp), style = OrionType.rowTitle.copy(fontSize = 17.sp),
+                color = if (name.isNotBlank()) OrionColors.accent else OrionColors.secondaryLabel)
         }
-    } else {
-        LazyColumn(
-            Modifier.fillMaxSize(), state = windowListState("agents"),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            item {
-                Text("Coding agents", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Sessions open inside this project. Install and sign in using each provider’s CLI.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 5.dp, bottom = 9.dp),
-                )
-            }
-            items(Agent.entries, key = { it.name }) { provider ->
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                    ListItem(
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        leadingContent = { WorkspaceIcon(R.drawable.ic_smart_toy, contentDescription = null) },
-                        headlineContent = { Text(provider.label) },
-                        trailingContent = {
-                            TextButton(onClick = { setup = provider }) { Text("Setup") }
-                        },
-                        modifier = Modifier.clickable { model.agent(provider) },
-                    )
-                }
-            }
-            item {
-                OutlinedButton(onClick = { custom = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Run a custom cloud agent")
-                }
-            }
-        }
-    }
-    if (custom) TextPrompt("Custom cloud agent", "Command", "Run", { custom = false }) {
-        custom = false
-        model.customAgent(it)
-    }
-    setup?.let { provider ->
-        AlertDialog(
-            onDismissRequest = { setup = null },
-            title = { Text(provider.label) },
-            text = { Text("Install or update the provider’s Linux CLI, then open it to sign in.") },
-            confirmButton = {
-                Button(onClick = { setup = null; model.installAgent(provider) }) { Text("Install or update") }
-            },
-            dismissButton = { TextButton(onClick = { model.openDocs(provider.documentation) }) { Text("Provider docs") } },
-        )
-    }
-}
-
-@Composable
-internal fun FilesPanel(state: ProjectState, model: WorkspaceViewModel) {
-    var create by remember { mutableStateOf<String?>(null) }
-    var discard by remember { mutableStateOf(false) }
-    var rename by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    var delete by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), model::importFiles)
-    val document = state.document
-    Column(Modifier.fillMaxSize()) {
-        if (document != null) {
-            val close: () -> Unit = { if (document.isDirty) discard = true else model.closeDocument() }
-            BackHandler(onBack = close)
-            ToolHeading(document.relativePath.substringAfterLast('/') + if (document.isDirty) " *" else "") {
-                TextButton(onClick = model::save, enabled = document.isDirty) { Text("Save") }
-                IconButton(onClick = close) { WorkspaceIcon(R.drawable.ic_close, "Close file") }
-            }
-            BasicTextField(
-                value = document.text,
-                onValueChange = model::edit,
-                textStyle = TextStyle(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(windowScrollState("editor:" + document.relativePath)).padding(14.dp),
-            )
-        } else {
-            ToolHeading(if (state.directory.isBlank()) "/workspace" else state.directory) {
-                IconButton(onClick = model::up, enabled = state.directory.isNotBlank()) {
-                    WorkspaceIcon(R.drawable.ic_arrow_upward, "Parent directory")
-                }
-                IconButton(onClick = model::refreshFiles) { WorkspaceIcon(R.drawable.ic_refresh, "Refresh files") }
-                Box {
-                    var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menu = true }) { WorkspaceIcon(R.drawable.ic_add, "Add file or folder") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("New file") }, onClick = { menu = false; create = "New file" })
-                        DropdownMenuItem(text = { Text("New folder") }, onClick = { menu = false; create = "New folder" })
-                        DropdownMenuItem(text = { Text("Import files") }, onClick = {
-                            menu = false
-                            importFiles.launch(arrayOf("*/*"))
-                        })
-                    }
-                }
-            }
-            LazyColumn(Modifier.weight(1f), state = windowListState("files:" + state.directory, ready = state.entries.isNotEmpty())) {
-                items(state.entries, key = { it.relativePath }) { entry ->
-                    ListItem(
-                        headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = {
-                            WorkspaceIcon(if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_description, null)
-                        },
-                        trailingContent = {
-                            var actions by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { actions = true }) { WorkspaceIcon(R.drawable.ic_more_vert, "File actions") }
-                                DropdownMenu(expanded = actions, onDismissRequest = { actions = false }) {
-                                    DropdownMenuItem(text = { Text("Rename") }, onClick = { actions = false; rename = entry })
-                                    DropdownMenuItem(text = { Text("Delete") }, onClick = { actions = false; delete = entry })
-                                }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!clone) {
+                SectionHeader("Start from")
+                Starter.entries.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { option ->
+                            val selected = option == starter
+                            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) OrionColors.accent.copy(alpha = .16f) else OrionColors.surface2)
+                                .then(if (selected) Modifier.border(2.dp, OrionColors.accent, RoundedCornerShape(16.dp)) else Modifier)
+                                .clickable(role = Role.RadioButton) { starter = option }.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(option.label, style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
+                                Text(starterDetail[option].orEmpty(), style = OrionType.secondary.copy(fontSize = 13.5.sp))
                             }
-                        },
-                        modifier = Modifier.clickable { model.openEntry(entry) },
-                    )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
-                if (state.entries.isEmpty()) item {
-                    Text("This folder is empty.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SectionHeader("Details")
+            ListCard(color = OrionColors.surface2) {
+                FormRow("Name") {
+                    OrionField(name, { name = it }, "my-project", mono = true, fill = Color.Transparent, focus = true,
+                        keyboard = CodeKeyboard)
+                }
+                Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(.5.dp).background(OrionColors.separator))
+                FormRow("Clone") {
+                    OrionField(remote, { remote = it }, "Git URL (optional)", mono = true, fill = Color.Transparent, keyboard = CodeKeyboard)
+                }
+                if (!clone) {
+                    Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(.5.dp).background(OrionColors.separator))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Start a Git repository", Modifier.weight(1f), style = OrionType.body.copy(fontSize = 16.sp), color = OrionColors.label)
+                        OrionSwitch(initializeGit, { initializeGit = it })
+                    }
                 }
             }
         }
-    }
-    create?.let { title ->
-        TextPrompt(title, "Name", "Create", { create = null }) {
-            create = null
-            model.newEntry(it, title == "New folder")
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (name.isNotBlank()) OrionColors.accent else OrionColors.surface2)
+            .clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create), contentAlignment = Alignment.Center) {
+            Text(if (clone) "Clone project" else "Create project", style = OrionType.rowTitle.copy(fontSize = 17.sp),
+                color = if (name.isNotBlank()) OrionColors.label else OrionColors.secondaryLabel)
         }
-    }
-    rename?.let { entry ->
-        TextPrompt("Rename ${entry.name}", "New name", "Rename", { rename = null }) {
-            rename = null
-            model.rename(entry, it)
-        }
-    }
-    delete?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { delete = null },
-            title = { Text("Delete ${entry.name}?") },
-            text = { if (entry.isDirectory) Text("This will delete the folder and its contents.") },
-            confirmButton = {
-                TextButton(onClick = { delete = null; model.delete(entry) }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } },
-        )
-    }
-    if (discard) AlertDialog(
-        onDismissRequest = { discard = false },
-        title = { Text("Discard unsaved edits?") },
-        confirmButton = { TextButton(onClick = { discard = false; model.closeDocument() }) { Text("Discard") } },
-        dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } },
-    )
-}
-
-@Composable
-internal fun TerminalPanel(session: TerminalSession?, restart: () -> Unit, androidShell: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        ToolHeading("Linux terminal") {
-            TextButton(onClick = restart) { Text(if (session == null) "Start shell" else "New shell") }
-            TextButton(onClick = androidShell) { Text("Android shell") }
-        }
-        if (session == null) Text("Choose a shell to start a session.", Modifier.padding(14.dp))
-        else TerminalContent(session, Modifier.weight(1f))
     }
 }
 
 @Composable
-internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modifier) {
+private fun FormRow(label: String, field: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(72.dp), style = OrionType.body.copy(fontSize = 16.sp), color = OrionColors.secondaryLabel)
+        Box(Modifier.weight(1f)) { field() }
+    }
+}
+
+@Composable
+internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modifier, keys: Boolean = true) {
     val position = LocalWindowPosition.current
     var view by remember(session) { mutableStateOf<TerminalView?>(null) }
     var rendererLost by remember(session) { mutableStateOf(false) }
@@ -308,21 +184,31 @@ internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modi
                 },
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    TextButton(
-                        onClick = { view?.pasteClipboard() },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) { Text("Paste") }
+            val keyboard = rememberKeyboardVisible()
+            val nav = LocalWindowNav.current
+            val host = LocalView.current
+            val modifiers = remember(session) { OrionKeyModifiers() }
+            // A sticky Ctrl or Alt from the key bar also applies to the next letter typed on the keyboard.
+            DisposableEffect(view, modifiers) {
+                view?.inputFilter = { text ->
+                    if ((modifiers.ctrl || modifiers.alt) && text.length == 1) modifiers.consume(text).toTerminal() else text
+                }
+                onDispose { view?.inputFilter = null }
+            }
+            if (!keys) Unit
+            else if (keyboard) {
+                KeyBar(OrionKeyTool.Terminal, nav?.title ?: "Terminal", onSwitchWindow = { nav?.overview?.invoke() },
+                    onHide = { hideKeyboard(host) }, onKey = { session.send(it.toTerminal()) }, modifiers = modifiers,
+                    windowIcon = { Icon(OrionIcons.Terminal, null, Modifier.size(16.dp), tint = OrionColors.label) })
+            } else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    KeyCap("Paste") { view?.pasteClipboard() }
                     for ((label, value) in listOf(
-                        "Esc" to "\u001b", "Tab" to "\t", "Ctrl+C" to "\u0003",
+                        "Esc" to "\u001b", "Tab" to "\t", "Ctrl C" to "\u0003",
                         "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C",
-                        "Ctrl+D" to "\u0004", "Ctrl+L" to "\u000c",
-                    )) {
-                        TextButton(onClick = { session.send(value) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text(label, fontFamily = FontFamily.Monospace, maxLines = 1)
-                        }
-                    }
+                        "Ctrl D" to "\u0004", "Ctrl L" to "\u000c", "|" to "|", "~" to "~",
+                    )) KeyCap(label) { session.send(value) }
                 }
             }
         }
@@ -330,153 +216,49 @@ internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modi
 }
 
 @Composable
-internal fun GitPanel(state: ProjectState, model: WorkspaceViewModel) {
-    var commit by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        ToolHeading("Source control") {
-            IconButton(onClick = model::refreshGit, enabled = !state.gitBusy) { WorkspaceIcon(R.drawable.ic_refresh, "Refresh Git") }
-        }
-        if (state.gitBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-            TextButton(onClick = { model.stage(false) }, enabled = !state.gitBusy && state.selectedPath != null) { Text("Stage file") }
-            TextButton(onClick = { model.stage(true) }, enabled = !state.gitBusy) { Text("Stage all") }
-            TextButton(onClick = { commit = true }, enabled = !state.gitBusy) { Text("Commit") }
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(windowScrollState("git")).padding(14.dp)) {
-            Text("Status", style = MaterialTheme.typography.titleSmall)
-            LogText(state.gitStatus.ifBlank { if (state.gitBusy) "Reading Git status…" else "Refresh to read Git status." })
-            Spacer(Modifier.height(16.dp))
-            Text("Diff", style = MaterialTheme.typography.titleSmall)
-            LogText(state.gitDiff.ifBlank { "No changes to tracked files." })
-        }
-    }
-    if (commit) TextPrompt("Commit staged changes", "Commit message", "Commit", { commit = false }) {
-        commit = false
-        model.commit(it)
+private fun KeyCap(label: String, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 36.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(OrionColors.surface2)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = OrionType.code.copy(fontSize = 14.sp, color = OrionColors.label), maxLines = 1)
     }
 }
 
 @Composable
-internal fun BuildPanel(state: ProjectState, model: WorkspaceViewModel) {
-    var stopping by remember { mutableStateOf(false) }
-    var editingCommands by rememberSaveable { mutableStateOf(false) }
-    val export = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/vnd.android.package-archive"),
-    ) { if (it != null) model.exportApk(it) }
-    val task = state.projectTask
-    val idle = !state.building && task?.active != true
-    Column(Modifier.fillMaxSize()) {
-        ToolHeading("Build and run") {
-            TextButton(onClick = { editingCommands = true }) { Text("Commands") }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { model.runProjectCommand(ProjectAction.Build) }, enabled = idle && state.commands.build.isNotBlank()) {
-                Text("Build")
-            }
-            Button(onClick = { model.runProjectCommand(ProjectAction.Run) }, enabled = idle && state.commands.run.isNotBlank()) {
-                Text("Run")
-            }
-            if (task?.active == true && task.terminal != null) {
-                TextButton(onClick = { stopping = true }, enabled = !task.stopping) { Text("Stop") }
-            }
-        }
-        if (state.canBuildApk || state.apk != null || state.building) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                TextButton(onClick = model::build, enabled = idle) { Text("Build APK") }
-                if (state.apk != null) {
-                    TextButton(onClick = model::install) { Text("Install APK") }
-                    TextButton(onClick = model::launchApk) { Text("Launch app") }
-                    TextButton(onClick = { export.launch(state.apk.name) }) { Text("Save APK") }
-                }
-            }
-        }
-        if (task != null) {
-            val status = when {
-                task.exitCode != null && task.stopping -> "Stopped (exit ${task.exitCode})"
-                task.exitCode != null -> "Exit ${task.exitCode}"
-                task.stopping -> "Stopping"
-                task.terminal == null -> "Starting"
-                else -> "Running"
-            }
-            Text("${task.action.label} · $status", Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-            if (task.terminal != null) TerminalContent(task.terminal, Modifier.weight(1f))
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else {
-            if (state.building) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val scroll = windowScrollState("build")
-            var logSize by remember { mutableIntStateOf(state.buildLog.length) }
-            LaunchedEffect(state.buildLog.length) {
-                if (logSize < state.buildLog.length && !scroll.isScrollInProgress) scroll.scrollTo(scroll.maxValue)
-                logSize = state.buildLog.length
-            }
-            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(14.dp)) {
-                if (state.buildLog.isNotBlank()) LogText(state.buildLog)
-                else if (state.commands.build.isBlank() && state.commands.run.isBlank()) {
-                    Text("Use Commands to set how this project builds and runs.")
-                }
-            }
-        }
-    }
-    if (stopping) ConfirmStop("Stop this command?", { stopping = false }) { model.stopProjectCommand() }
-    if (editingCommands) ProjectCommandsDialog(state.commands, { editingCommands = false }) {
-        model.saveCommands(it)
-        editingCommands = false
-    }
-}
-
-@Composable
-private fun ProjectCommandsDialog(commands: ProjectCommands, close: () -> Unit, save: (ProjectCommands) -> Unit) {
+internal fun ProjectCommandsDialog(commands: ProjectCommands, close: () -> Unit, save: (ProjectCommands) -> Unit) {
     var build by rememberSaveable(commands.build) { mutableStateOf(commands.build) }
     var run by rememberSaveable(commands.run) { mutableStateOf(commands.run) }
-    val keyboard = KeyboardOptions(autoCorrectEnabled = false)
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("Project commands") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Commands run with Bash from the project root.")
-                OutlinedTextField(
-                    build, { build = it }, label = { Text("Build command") }, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = keyboard, maxLines = 4,
-                )
-                OutlinedTextField(
-                    run, { run = it }, label = { Text("Run command") }, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = keyboard, maxLines = 4,
-                )
-            }
-        },
-        confirmButton = { Button(onClick = { save(ProjectCommands(build, run)) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
-    )
+    OrionAlert("Project commands", close, listOf(
+        AlertAction("Cancel", close),
+        AlertAction("Save", { save(ProjectCommands(build, run)) }, primary = true),
+    ), message = "Bash runs these from the project folder.") {
+        Text("Build", Modifier.fillMaxWidth(), style = OrionType.secondary.copy(fontSize = 13.sp))
+        OrionField(build, { build = it }, "make", mono = true, keyboard = CodeKeyboard, focus = true)
+        Spacer(Modifier.height(4.dp))
+        Text("Run", Modifier.fillMaxWidth(), style = OrionType.secondary.copy(fontSize = 13.sp))
+        OrionField(run, { run = it }, "./app", mono = true, keyboard = CodeKeyboard)
+    }
 }
 
+/** Install tool: Ubuntu packages for every project, with the apt output below. */
 @Composable
 internal fun PackagesPanel(session: TerminalSession?, run: (String, String) -> Unit, close: () -> Unit) {
-    var names by remember { mutableStateOf("") }
-    Surface(Modifier.fillMaxSize().padding(10.dp), shape = MaterialTheme.shapes.large) {
-        Column(Modifier.fillMaxSize()) {
-            ToolHeading("Linux packages") {
-                IconButton(onClick = close) { WorkspaceIcon(R.drawable.ic_close, "Close packages") }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                TextButton(onClick = { run("Installed", "") }) { Text("Installed") }
-                TextButton(onClick = { run("Refresh", "") }) { Text("Refresh") }
-                TextButton(onClick = { run("Upgrade", "") }) { Text("Upgrade") }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    names, { names = it }, label = { Text("APT packages") },
-                    placeholder = { Text("git make gcc") },
-                    singleLine = true, modifier = Modifier.weight(1f),
-                )
-                Button(onClick = { run("Install", names) }, enabled = names.isNotBlank()) { Text("Install") }
-            }
-            if (session != null) TerminalContent(session, Modifier.weight(1f))
-            else Text("Manage Ubuntu packages for all projects.", Modifier.padding(16.dp))
+    var names by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ToolTitle("Install tool", "Ubuntu packages shared by all projects")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ToolChip("Installed", { run("Installed", "") })
+            ToolChip("Refresh", { run("Refresh", "") })
+            ToolChip("Upgrade all", { run("Upgrade", "") })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OrionField(names, { names = it }, "Package names, e.g. gcc make", Modifier.weight(1f), mono = true,
+                keyboard = CodeKeyboard, fill = OrionColors.surface1)
+            PillButton("Install", { run("Install", names) }, style = PillStyle.Primary, enabled = names.isNotBlank())
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
+            if (session != null) TerminalContent(session, Modifier.fillMaxSize())
+            else Text("Search, install and update the Ubuntu packages your projects use. Output appears here.",
+                Modifier.padding(18.dp), style = OrionType.secondary.copy(fontSize = 15.sp))
         }
     }
 }
@@ -492,62 +274,60 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
         if (image != null) model.bootVm(VmGuest.Ubuntu, image)
     }
     var showDesktop by rememberSaveable(state.vmGuest) { mutableStateOf(preferDesktop || state.vmGuest == VmGuest.Ubuntu) }
-    Surface(Modifier.fillMaxSize().padding(10.dp), shape = MaterialTheme.shapes.large) {
-        Column(Modifier.fillMaxSize()) {
-            ToolHeading(if (state.vmPreparing || state.vmRunning) state.vmGuest.label else "Linux VM") {
-                IconButton(onClick = close) { WorkspaceIcon(R.drawable.ic_close, "Close Linux VM") }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                if (state.vmRunning) {
-                    TextButton(onClick = { stopping = true }) { Text("Shut down") }
-                    if (!showDesktop || state.vmDisplay == null) {
-                        TextButton(onClick = model::openVmProject, enabled = state.selected != null) { Text("Open project") }
-                    }
-                    if (state.vmDisplay != null) {
-                        TextButton(onClick = { showDesktop = !showDesktop }) {
-                            Text(if (showDesktop) "Console" else "Desktop")
-                        }
-                    }
-                } else {
-                    TextButton(onClick = { model.bootVm(VmGuest.Debian) }, enabled = !state.vmPreparing) { Text("Boot Debian") }
-                    TextButton(onClick = { selectDebian.launch(arrayOf("*/*")) }, enabled = !state.vmPreparing) {
-                        Text("Use Debian disk file")
-                    }
-                }
-            }
-            if (!state.vmRunning) {
-                TextButton(
-                    enabled = !state.vmPreparing,
-                    onClick = {
-                        if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu)
-                        else selectUbuntu.launch(arrayOf("application/zip", "application/x-zip-compressed"))
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                ) { Text(if (state.ubuntuDesktopInstalled) "Boot Ubuntu desktop" else "Import Ubuntu desktop ZIP") }
-            }
-            if (state.vmPreparing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (state.vmMessage.isNotEmpty()) {
-                Text(state.vmMessage, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    val busy = state.vmPreparing
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ToolTitle(if (busy || state.vmRunning) state.vmGuest.label else if (preferDesktop) "Linux desktop" else "Linux VM",
             when {
-                showDesktop && state.vmDisplay != null -> DesktopViewer(state.vmDisplay, Modifier.weight(1f))
-                state.vmSession != null -> TerminalContent(state.vmSession, Modifier.weight(1f))
-                !state.vmPreparing -> Text(
-                    "Debian opens a console for systemd and containers. Ubuntu desktop opens a graphical ARM64 Linux session.",
-                    Modifier.padding(14.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                state.vmRunning -> "Running on this phone"
+                busy -> "Starting…"
+                else -> "A full ARM64 Linux system in a virtual machine"
+            })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.vmRunning) {
+                if (state.vmDisplay != null) PillButton(if (showDesktop) "Console" else "Desktop", { showDesktop = !showDesktop })
+                if (!showDesktop || state.vmDisplay == null) PillButton("Open project", model::openVmProject, enabled = state.selected != null)
+                PillButton("Shut down", { stopping = true }, style = PillStyle.Destructive)
+            }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().clip(OrionShapes.pill), color = OrionColors.accent, trackColor = OrionColors.surface2)
+        if (state.vmMessage.isNotEmpty()) Text(state.vmMessage, Modifier.padding(horizontal = 6.dp), style = OrionType.secondary.copy(fontSize = 14.sp))
+        when {
+            showDesktop && state.vmDisplay != null -> Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
+                DesktopViewer(state.vmDisplay, Modifier.fillMaxSize())
+            }
+            state.vmSession != null -> Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
+                TerminalContent(state.vmSession, Modifier.fillMaxSize())
+            }
+            !state.vmRunning -> ListCard {
+                VmChoice("Ubuntu desktop", if (state.ubuntuDesktopInstalled) "Graphical ARM64 Linux session" else "Import the Ubuntu desktop ZIP first",
+                    if (state.ubuntuDesktopInstalled) "Start" else "Import", !busy, divider = true) {
+                    if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu)
+                    else selectUbuntu.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+                }
+                VmChoice("Debian console", "systemd and containers in a terminal", "Start", !busy, divider = true) { model.bootVm(VmGuest.Debian) }
+                VmChoice("Debian from a disk file", "Use your own disk image", "Choose", !busy) { selectDebian.launch(arrayOf("*/*")) }
             }
         }
     }
 }
 
 @Composable
+private fun VmChoice(title: String, detail: String, action: String, enabled: Boolean, divider: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
+            Text(detail, style = OrionType.secondary.copy(fontSize = 13.5.sp))
+        }
+        PillButton(action, onClick, style = PillStyle.Tinted, enabled = enabled)
+    }
+    if (divider) Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(.5.dp).background(OrionColors.separator))
+}
+
+@Composable
 private fun ConfirmStop(title: String, dismiss: () -> Unit, stop: () -> Unit) {
-    AlertDialog(onDismissRequest = dismiss, title = { Text(title) },
-        text = { Text("Work currently running in this process will end.") },
-        confirmButton = { TextButton(onClick = { dismiss(); stop() }) { Text("Stop", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+    OrionAlert(title, dismiss, listOf(AlertAction("Cancel", dismiss), AlertAction("Stop", stop, destructive = true)),
+        message = "Work running in this process will end.")
 }
 
 @Composable
@@ -572,16 +352,26 @@ private fun LogText(text: String) {
     }
 }
 
+/**
+ * Commands, package names, file names and URLs must be entered exactly. A URI keyboard with no
+ * suggestions stops keyboards such as SwiftKey from capitalising, correcting or adding spaces.
+ */
+internal val CodeKeyboard = KeyboardOptions(
+    capitalization = KeyboardCapitalization.None,
+    autoCorrectEnabled = false,
+    keyboardType = KeyboardType.Uri,
+)
+
 @Composable
-private fun TextPrompt(title: String, label: String, action: String, close: () -> Unit, confirm: (String) -> Unit) {
+internal fun TextPrompt(title: String, label: String, action: String, close: () -> Unit, code: Boolean = false, confirm: (String) -> Unit) {
     var value by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { OutlinedTextField(value, { value = it }, label = { Text(label) }, singleLine = true) },
-        confirmButton = { Button(onClick = { confirm(value) }, enabled = value.isNotBlank()) { Text(action) } },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
-    )
+    OrionAlert(title, close, listOf(
+        AlertAction("Cancel", close),
+        AlertAction(action, { confirm(value) }, primary = true, enabled = value.isNotBlank()),
+    )) {
+        OrionField(value, { value = it }, label, mono = code, focus = true,
+            keyboard = if (code) CodeKeyboard else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+    }
 }
 
 @Composable

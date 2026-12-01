@@ -1,0 +1,7 @@
+allprojects {
+    plugins.withId("com.android.application") {
+        android {
+            defaultConfig { applicationIdSuffix ".honorqa" }
+        }
+    }
+}

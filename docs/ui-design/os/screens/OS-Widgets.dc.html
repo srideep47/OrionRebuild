@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Home screen, page 2: widgets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),radial-gradient(80% 45% at 8% 96%,#0b3a4c 0%,rgba(11,58,76,0) 60%),#04050b}
+.glass{background:rgba(44,44,52,.55);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%)}
+.w{border-radius:24px;padding:14px;color:#fff;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.lbl{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:rgba(235,235,245,.7);display:flex;align-items:center;gap:6px}
+.ln{display:flex;align-items:center;gap:8px;font-size:13px;min-height:22px}
+.ic{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff}
+.app{display:flex;flex-direction:column;align-items:center;color:#fff}
+.tick{width:18px;height:18px;border-radius:9px;border:1.8px solid rgba(235,235,245,.6);flex:none;background:transparent;padding:0;cursor:pointer}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; display: flex; flex-direction: column; padding: 22px 18px 10px; gap: 14px; overflow: hidden">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <a href="OS-WidgetGallery.dc.html" class="glass" aria-label="Add a widget" style="width: 34px; height: 34px; border-radius: 17px; display: flex; align-items: center; justify-content: center; color: #fff"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2v12M2 8h12"></path></svg></a>
+    <span class="sec" style="flex: 1; font-size: 13px; font-weight: 600">Tracking · updated just now</span>
+    <a href="OS-WidgetGallery.dc.html" class="glass" style="height: 34px; border-radius: 17px; display: flex; align-items: center; padding: 0 14px; color: #fff; font-size: 13.5px; font-weight: 600">Edit</a>
+  </div>
+
+  <a href="OS-Switcher.dc.html" class="glass w" aria-label="Agents widget" style="height: 150px">
+    <div class="lbl"><span style="flex: 1">Agents</span><span>3 active</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,.2)" stroke-width="3"></circle><path d="M12 3a9 9 0 0 1 8.5 6" stroke="#0A84FF" stroke-width="3" stroke-linecap="round"></path></svg><b style="font-weight: 600">Antigravity</b><span class="sec" style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">tests for streak.ts · 3 of 4</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg><b style="font-weight: 600">Codex</b><span class="sec" style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">asked where the cache should live</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><b style="font-weight: 600">Claude Code</b><span class="sec" style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">finished sign-in for tally-app</span></div>
+  </a>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+    <div class="glass w" aria-label="System widget" style="height: 160px">
+      <div class="lbl">System</div>
+      <div style="display: flex; gap: 12px; align-items: center; flex: 1">
+        <svg width="62" height="62" viewBox="0 0 36 36" role="img" aria-label="CPU 34 percent"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"></circle><circle cx="18" cy="18" r="15" fill="none" stroke="#30D158" stroke-width="4" stroke-linecap="round" stroke-dasharray="32 94" transform="rotate(-90 18 18)"></circle><text x="18" y="21" text-anchor="middle" fill="#fff" font-size="9" font-weight="700" font-family="Inter">34%</text></svg>
+        <div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px"><span class="sec">CPU</span><span><b>1.8</b> / 12 GB</span><span class="sec">Memory</span></div>
+      </div>
+      <div class="sec" style="font-size: 11.5px">38 °C · charging</div>
+    </div>
+    <div class="glass w" aria-label="Dev servers widget" style="height: 160px">
+      <div class="lbl"><span style="flex: 1">Servers</span><span style="color: #30D158">3 up</span></div>
+      <div class="ln mono" style="font-size: 12px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #30D158"></span>:5173<span class="sec" style="font-family: Inter; font-size: 11.5px">tally</span></div>
+      <div class="ln mono" style="font-size: 12px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #30D158"></span>:8000<span class="sec" style="font-family: Inter; font-size: 11.5px">scribe api</span></div>
+      <div class="ln mono" style="font-size: 12px"><span style="width: 7px; height: 7px; border-radius: 4px; background: #30D158"></span>:3000<span class="sec" style="font-family: Inter; font-size: 11.5px">docs</span></div>
+    </div>
+  </div>
+
+  <div class="glass w" aria-label="Builds and pull requests widget" style="height: 140px">
+    <div class="lbl"><span style="flex: 1">Builds &amp; pull requests</span><span>GitHub</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><span style="flex: 1"><b style="font-weight: 600">tally-app</b> #42 · checks passed</span><span class="sec" style="font-size: 12px">Merge</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF453A"></circle><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path></svg><span style="flex: 1"><b style="font-weight: 600">scribe-ai</b> main · 2 tests failed</span><span class="sec" style="font-size: 12px">6 min</span></div>
+    <div class="ln"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,.2)" stroke-width="3"></circle><path d="M12 3a9 9 0 0 1 8.5 6" stroke="#0A84FF" stroke-width="3" stroke-linecap="round"></path></svg><span style="flex: 1"><b style="font-weight: 600">orion-notes</b> deb build · 64%</span><span class="sec" style="font-size: 12px">now</span></div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+    <div class="glass w" aria-label="Agent usage widget" style="height: 160px">
+      <div class="lbl">Agent limits</div>
+      <div style="display: flex; flex-direction: column; gap: 9px; font-size: 12px">
+        <div><div style="display: flex"><span style="flex: 1">Claude</span><span class="sec">38%</span></div><div style="height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 4px"><div style="width: 38%; height: 100%; border-radius: 3px; background: #0A84FF"></div></div></div>
+        <div><div style="display: flex"><span style="flex: 1">Codex</span><span class="sec">12%</span></div><div style="height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 4px"><div style="width: 12%; height: 100%; border-radius: 3px; background: #0A84FF"></div></div></div>
+        <div><div style="display: flex"><span style="flex: 1">Antigravity</span><span class="sec">71%</span></div><div style="height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin-top: 4px"><div style="width: 71%; height: 100%; border-radius: 3px; background: #FF9F0A"></div></div></div>
+      </div>
+      <div class="sec" style="font-size: 11px">Claude resets in 3 h</div>
+    </div>
+    <div class="glass w" aria-label="To-do widget" style="height: 160px">
+      <div class="lbl"><span style="flex: 1">To-do</span><span>{{left}} left</span></div>
+      <sc-for list="{{todos}}" as="t" hint-placeholder-count="3">
+        <div class="ln" style="font-size: 12.5px"><button class="tick" aria-label="{{t.label}}" aria-pressed="{{t.done}}" style="{{t.tickStyle}}" onClick="{{t.flip}}"></button><span style="{{t.textStyle}}">{{t.text}}</span></div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex: 1"></div>
+  <a href="OS-Home.dc.html" style="align-self: center; display: flex; gap: 7px; padding: 4px" aria-label="Page 2 of 3. Back to page 1">
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.35)"></span>
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: #fff"></span>
+    <span style="width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.35)"></span>
+  </a>
+  <nav aria-label="Dock" class="glass" style="height: 92px; border-radius: 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 0 10px; flex: none">
+    <a href="OS-Files.dc.html" class="app" aria-label="Files"><span class="ic" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg></span></a>
+    <a href="OS-Split.dc.html" class="app" aria-label="Terminal"><span class="ic" style="background: #1C1C1E; color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg></span></a>
+    <a href="OS-Split.dc.html" class="app" aria-label="Code"><span class="ic" style="background: linear-gradient(180deg,#7D7BFF,#5E5CE6); color: #fff"><svg width="32" height="32" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M160 389a20.91 20.91 0 01-13.82-5.2l-128-112a21 21 0 010-31.6l128-112a21 21 0 0127.66 31.61L63.89 256l109.94 96.19A21 21 0 01160 389zM352 389a21 21 0 01-13.84-36.81L448.11 256l-109.94-96.19a21 21 0 0127.66-31.61l128 112a21 21 0 010 31.6l-128 112A20.89 20.89 0 01352 389zM208 437a21 21 0 01-20.12-27l96-320a21 21 0 1140.23 12l-96 320A21 21 0 01208 437z"></path></svg></span></a>
+    <a href="OS-Switcher.dc.html" class="app" aria-label="Browser"><span class="ic" style="background: #fff; color: #fff"><svg width="36" height="36" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><circle cx="256" cy="256" r="24"></circle><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm105.07 113.33l-46.88 117.2a64 64 0 01-35.66 35.66l-117.2 46.88a8 8 0 01-10.4-10.4l46.88-117.2a64 64 0 0135.66-35.66l117.2-46.88a8 8 0 0110.4 10.4z"></path></svg></span></a>
+  </nav>
+  <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { done: { a: true } }; }
+  renderVals() {
+    const items = [{ id: 'a', text: 'Review tally PR #42' }, { id: 'b', text: 'Answer Codex' }, { id: 'c', text: 'Ship notes .deb' }];
+    const done = this.state.done;
+    const todos = items.map((i) => ({
+      text: i.text, done: !!done[i.id], label: (done[i.id] ? 'Done: ' : 'To do: ') + i.text,
+      tickStyle: done[i.id] ? 'background: #0A84FF; border-color: #0A84FF' : '',
+      textStyle: done[i.id] ? 'text-decoration: line-through; color: rgba(235,235,245,.5)' : '',
+      flip: () => this.setState({ done: { ...done, [i.id]: !done[i.id] } }),
+    }));
+    return { todos, left: items.filter((i) => !done[i.id]).length };
+  }
+}
+</script>
+</body>
+</html>

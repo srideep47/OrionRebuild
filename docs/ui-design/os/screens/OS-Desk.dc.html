@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Desk mode</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.65)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(70% 70% at 15% 10%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(60% 60% at 95% 75%,#3a1a5c 0%,rgba(58,26,92,0) 62%),radial-gradient(50% 50% at 10% 100%,#0b3a4c 0%,rgba(11,58,76,0) 60%),#04050b}
+.glass{background:rgba(36,36,42,.62);backdrop-filter:blur(30px) saturate(160%);-webkit-backdrop-filter:blur(30px) saturate(160%)}
+.win{position:absolute;border-radius:14px;overflow:hidden;background:#1C1C1E;box-shadow:0 24px 60px rgba(0,0,0,.55);outline:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;border:0;padding:0;text-align:left;color:#fff;font:inherit;cursor:default}
+.tb{height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#2C2C2E;font-size:13px;font-weight:600;flex:none}
+.lights{display:flex;gap:7px}.lights span{width:12px;height:12px;border-radius:6px}
+.ic{width:52px;height:52px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px;position:relative}
+.run::after{content:"";position:absolute;bottom:-8px;left:50%;width:5px;height:5px;margin-left:-2px;border-radius:3px;background:rgba(255,255,255,.85)}
+.wd{border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(235,235,245,.65)}
+</style>
+</helmet>
+<div class="o wall" style="width: 1440px; height: 900px; position: relative; overflow: hidden">
+  <div class="glass" style="position: absolute; top: 0; left: 0; right: 0; height: 32px; display: flex; align-items: center; gap: 18px; padding: 0 16px; font-size: 13.5px; z-index: 50">
+    <span style="display: flex; align-items: center; gap: 6px; font-weight: 700"><span style="width: 14px; height: 14px; border-radius: 7px; background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)"></span>Orion</span>
+    <span style="font-weight: 600">{{activeName}}</span><span class="sec">File</span><span class="sec">Edit</span><span class="sec">View</span><span class="sec">Window</span>
+    <span style="flex: 1"></span>
+    <span class="sec" style="display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 512 512" fill="rgba(235,235,245,.75)" aria-hidden="true"><path d="M432 272a48.09 48.09 0 00-45.25 32h-39.22l-28.35-85.06a16 16 0 00-30.56.66l-44.51 155.76-52.33-314a16 16 0 00-31.3-1.25L99.51 304H48a16 16 0 000 32h64a16 16 0 0015.52-12.12l45.34-181.37 51.36 308.12A16 16 0 00239.1 464h.91a16 16 0 0015.37-11.6l49.8-174.28 15.64 46.94A16 16 0 00336 336h50.75A48 48 0 10432 272z"></path></svg> 3 running</span>
+    <a href="OS-Notifications.dc.html" aria-label="Notifications, 1 needs you" style="display: flex; align-items: center; gap: 4px; color: #FF9F0A"><svg width="15" height="15" viewBox="0 0 512 512" fill="#FF9F0A" aria-hidden="true"><path d="M440.08 341.31c-1.66-2-3.29-4-4.89-5.93-22-26.61-35.31-42.67-35.31-118 0-39-9.33-71-27.72-95-13.56-17.73-31.89-31.18-56.05-41.12a3 3 0 01-.82-.67C306.6 51.49 282.82 32 256 32s-50.59 19.49-59.28 48.56a3.13 3.13 0 01-.81.65c-56.38 23.21-83.78 67.74-83.78 136.14 0 75.36-13.29 91.42-35.31 118-1.6 1.93-3.23 3.89-4.89 5.93a35.16 35.16 0 00-4.65 37.62c6.17 13 19.32 21.07 34.33 21.07H410.5c14.94 0 28-8.06 34.19-21a35.17 35.17 0 00-4.61-37.66zM256 480a80.06 80.06 0 0070.44-42.13 4 4 0 00-3.54-5.87H189.12a4 4 0 00-3.55 5.87A80.06 80.06 0 00256 480z"></path></svg> 1</a>
+    <a href="OS-Control.dc.html" aria-label="Control Center" style="color: #fff; display: flex"><svg width="15" height="15" viewBox="0 0 512 512" fill="#fff" aria-hidden="true"><path d="M256 176a80 80 0 1080 80 80.24 80.24 0 00-80-80zm172.72 80a165.53 165.53 0 01-1.64 22.34l48.69 38.12a11.59 11.59 0 012.63 14.78l-46.06 79.52a11.64 11.64 0 01-14.14 4.93l-57.25-23a176.56 176.56 0 01-38.82 22.67l-8.56 60.78a11.93 11.93 0 01-11.51 9.86h-92.12a12 12 0 01-11.51-9.53l-8.56-60.78A169.3 169.3 0 01151.05 393L93.8 416a11.64 11.64 0 01-14.14-4.92L33.6 331.57a11.59 11.59 0 012.63-14.78l48.69-38.12A174.58 174.58 0 0183.28 256a165.53 165.53 0 011.64-22.34l-48.69-38.12a11.59 11.59 0 01-2.63-14.78l46.06-79.52a11.64 11.64 0 0114.14-4.93l57.25 23a176.56 176.56 0 0138.82-22.67l8.56-60.78A11.93 11.93 0 01209.94 26h92.12a12 12 0 0111.51 9.53l8.56 60.78A169.3 169.3 0 01361 119l57.2-23a11.64 11.64 0 0114.14 4.92l46.06 79.52a11.59 11.59 0 01-2.63 14.78l-48.69 38.12a174.58 174.58 0 011.64 22.66z"></path></svg></a>
+    <span>Tue 1 Dec 10:42</span>
+  </div>
+
+  <div style="position: absolute; left: 20px; top: 52px; width: 250px; display: flex; flex-direction: column; gap: 14px">
+    <div class="glass wd">
+      <div class="lbl">Agents</div>
+      <div style="font-size: 12.5px; display: flex; flex-direction: column; gap: 6px"><span><span style="color: #64B5FF">●</span> Antigravity · tests 3/4</span><span><span style="color: #FF9F0A">●</span> Codex needs you</span><span><span style="color: #30D158">●</span> Claude Code done</span></div>
+    </div>
+    <div class="glass wd">
+      <div class="lbl">Builds &amp; PRs</div>
+      <div style="font-size: 12.5px; display: flex; flex-direction: column; gap: 6px"><span><span style="color: #30D158">✓</span> tally #42 passed</span><span><span style="color: #FF453A">✕</span> scribe-ai main: 2 tests</span><span><span style="color: #64B5FF">●</span> notes deb 64%</span></div>
+    </div>
+    <div class="glass wd">
+      <div class="lbl">System</div>
+      <div style="display: flex; gap: 14px; font-size: 12.5px"><span><b style="font-size: 20px">34%</b><br><span class="sec">CPU</span></span><span><b style="font-size: 20px">1.8</b> GB<br><span class="sec">Memory</span></span><span><b style="font-size: 20px">3</b><br><span class="sec">servers</span></span></div>
+    </div>
+  </div>
+
+  <button class="win" aria-label="Antigravity window" onClick="{{focusChat}}" style="{{chatStyle}}">
+    <div class="tb"><span class="lights"><span style="background: #FF5F57"></span><span style="background: #FEBC2E"></span><span style="background: #28C840"></span></span><span style="flex: 1; text-align: center">Antigravity · tally-app</span><span class="sec" style="font-weight: 500">Hydrogen · Low</span></div>
+    <div style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+      <div style="align-self: flex-end; background: #0A84FF; border-radius: 16px; padding: 9px 13px; max-width: 80%">Write tests for the streak calculation, then make them pass.</div>
+      <div style="background: #2C2C2E; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px"><span class="lbl">Plan · 3 of 4</span><span style="text-decoration: line-through; color: rgba(235,235,245,.55)">Read streak.ts</span><span style="text-decoration: line-through; color: rgba(235,235,245,.55)">Write 9 failing tests</span><span style="text-decoration: line-through; color: rgba(235,235,245,.55)">Fix time-zone handling</span><span>Run the full suite</span></div>
+      <div class="mono" style="background: #2C2C2E; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; display: flex; gap: 8px"><span class="sec">Edit</span><span style="flex: 1">lib/streak.ts</span><span style="color: #30D158">+24</span><span style="color: #FF6961">-3</span></div>
+      <div style="line-height: 1.5">All 9 tests pass. The streak now resets at local midnight. Commit on <span class="mono" style="font-size: 12.5px">main</span>?</div>
+      <div style="flex: 1"></div>
+      <div style="height: 42px; border-radius: 21px; background: #2C2C2E; display: flex; align-items: center; padding: 0 16px" class="sec">Message Antigravity…</div>
+    </div>
+  </button>
+
+  <button class="win" aria-label="Code window" onClick="{{focusCode}}" style="{{codeStyle}}">
+    <div class="tb"><span class="lights"><span style="background: #FF5F57"></span><span style="background: #FEBC2E"></span><span style="background: #28C840"></span></span><span style="flex: 1; text-align: center">streak.ts · tally-app</span></div>
+    <div class="mono" style="flex: 1; padding: 12px 14px; font-size: 12.5px; line-height: 1.7; display: grid; grid-template-columns: 28px 1fr; column-gap: 10px">
+      <span class="sec">12</span><span><span style="color: #FF7AB2">export function</span> <span style="color: #67B7A4">streakDays</span>(log: Day[]) {</span>
+      <span class="sec">13</span><span>  <span style="color: #FF7AB2">const</span> today = <span style="color: #67B7A4">localDate</span>(<span style="color: #FF7AB2">new</span> <span style="color: #5DD8FF">Date</span>())</span>
+      <span class="sec">14</span><span style="background: rgba(48,209,88,.14)">  <span style="color: #FF7AB2">let</span> day = <span style="color: #67B7A4">startOfLocalDay</span>(today)</span>
+      <span class="sec">15</span><span>  <span style="color: #FF7AB2">let</span> count = <span style="color: #D0BF69">0</span></span>
+      <span class="sec">16</span><span>  <span style="color: #FF7AB2">while</span> (log.<span style="color: #67B7A4">has</span>(day)) {</span>
+      <span class="sec">17</span><span>    count++; day = <span style="color: #67B7A4">previousDay</span>(day)</span>
+      <span class="sec">18</span><span>  }</span>
+      <span class="sec">19</span><span>  <span style="color: #FF7AB2">return</span> count</span>
+      <span class="sec">20</span><span>}</span>
+    </div>
+  </button>
+
+  <button class="win" aria-label="Terminal window" onClick="{{focusTerm}}" style="{{termStyle}}">
+    <div class="tb"><span class="lights"><span style="background: #FF5F57"></span><span style="background: #FEBC2E"></span><span style="background: #28C840"></span></span><span style="flex: 1; text-align: center">Terminal · tally-app</span></div>
+    <div class="mono" style="flex: 1; padding: 12px 14px; font-size: 12.5px; line-height: 1.7; color: #E5E5EA">
+      <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ npm test</div>
+      <div>PASS  streak.test.ts (9)</div>
+      <div style="color: #30D158">Tests: 9 passed, 9 total</div>
+      <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ <span style="background: #0A84FF">&#160;</span></div>
+    </div>
+  </button>
+
+  <nav aria-label="Dock" class="glass" style="position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); height: 76px; border-radius: 24px; display: flex; align-items: center; gap: 12px; padding: 0 14px; z-index: 40">
+    <a href="OS-Home.dc.html" class="ic" aria-label="Home" style="background: rgba(118,118,128,.35)"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M104 160a56 56 0 1156-56 56.06 56.06 0 01-56 56zM256 160a56 56 0 1156-56 56.06 56.06 0 01-56 56zM408 160a56 56 0 1156-56 56.06 56.06 0 01-56 56zM104 312a56 56 0 1156-56 56.06 56.06 0 01-56 56zM256 312a56 56 0 1156-56 56.06 56.06 0 01-56 56zM408 312a56 56 0 1156-56 56.06 56.06 0 01-56 56zM104 464a56 56 0 1156-56 56.06 56.06 0 01-56 56zM256 464a56 56 0 1156-56 56.06 56.06 0 01-56 56zM408 464a56 56 0 1156-56 56.06 56.06 0 01-56 56z"></path></svg></a>
+    <a href="OS-Assistant.dc.html" class="ic" aria-label="Assistant" style="background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M208 512a24.84 24.84 0 01-23.34-16l-39.84-103.6a16.06 16.06 0 00-9.19-9.19L32 343.34a25 25 0 010-46.68l103.6-39.84a16.06 16.06 0 009.19-9.19L184.66 144a25 25 0 0146.68 0l39.84 103.6a16.06 16.06 0 009.19 9.19l103 39.63a25.49 25.49 0 0116.63 24.1 24.82 24.82 0 01-16 22.82l-103.6 39.84a16.06 16.06 0 00-9.19 9.19L231.34 496A24.84 24.84 0 01208 512zm66.85-254.84zM88 176a14.67 14.67 0 01-13.69-9.4l-16.86-43.84a7.28 7.28 0 00-4.21-4.21L9.4 101.69a14.67 14.67 0 010-27.38l43.84-16.86a7.31 7.31 0 004.21-4.21L74.16 9.79A15 15 0 0186.23.11a14.67 14.67 0 0115.46 9.29l16.86 43.84a7.31 7.31 0 004.21 4.21l43.84 16.86a14.67 14.67 0 010 27.38l-43.84 16.86a7.28 7.28 0 00-4.21 4.21l-16.86 43.84A14.67 14.67 0 0188 176zM400 256a16 16 0 01-14.93-10.26l-22.84-59.37a8 8 0 00-4.6-4.6l-59.37-22.84a16 16 0 010-29.86l59.37-22.84a8 8 0 004.6-4.6l22.67-58.95a16.45 16.45 0 0113.17-10.57 16 16 0 0116.86 10.15l22.84 59.37a8 8 0 004.6 4.6l59.37 22.84a16 16 0 010 29.86l-59.37 22.84a8 8 0 00-4.6 4.6l-22.84 59.37A16 16 0 01400 256z"></path></svg></a>
+    <span style="width: 1px; height: 40px; background: rgba(255,255,255,.18)"></span>
+    <button class="ic run" aria-label="Antigravity, open" onClick="{{focusChat}}" style="background: #1C1C1E; border: 0; font-family: inherit; cursor: pointer">AG</button>
+    <span class="ic" style="background: #1C1C1E">CC</span>
+    <span class="ic" style="background: #1C1C1E">CX</span>
+    <a href="OS-Files.dc.html" class="ic" aria-label="Files" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF)"><svg width="26" height="26" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg></a>
+    <button class="ic run" aria-label="Terminal, open" onClick="{{focusTerm}}" style="background: #1C1C1E; border: 0; cursor: pointer"><svg width="26" height="26" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg></button>
+    <button class="ic run" aria-label="Code, open" onClick="{{focusCode}}" style="background: linear-gradient(180deg,#7D7BFF,#5E5CE6); border: 0; cursor: pointer"><svg width="26" height="26" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M160 389a20.91 20.91 0 01-13.82-5.2l-128-112a21 21 0 010-31.6l128-112a21 21 0 0127.66 31.61L63.89 256l109.94 96.19A21 21 0 01160 389zM352 389a21 21 0 01-13.84-36.81L448.11 256l-109.94-96.19a21 21 0 0127.66-31.61l128 112a21 21 0 010 31.6l-128 112A20.89 20.89 0 01352 389zM208 437a21 21 0 01-20.12-27l96-320a21 21 0 1140.23 12l-96 320A21 21 0 01208 437z"></path></svg></button>
+    <span class="ic" style="background: #fff"><svg width="30" height="30" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><circle cx="256" cy="256" r="24"></circle><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm105.07 113.33l-46.88 117.2a64 64 0 01-35.66 35.66l-117.2 46.88a8 8 0 01-10.4-10.4l46.88-117.2a64 64 0 0135.66-35.66l117.2-46.88a8 8 0 0110.4 10.4z"></path></svg></span>
+    <a href="OS-Store.dc.html" class="ic" aria-label="App Store" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF)"><svg width="26" height="26" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M454.65 169.4A31.82 31.82 0 00432 160h-64v-16a112 112 0 00-224 0v16H80a32 32 0 00-32 32v216c0 39 33 72 72 72h272a72.22 72.22 0 0050.48-20.55 69.48 69.48 0 0021.52-50.2V192a31.75 31.75 0 00-9.35-22.6zM176 144a80 80 0 01160 0v16H176zm192 96a112 112 0 01-224 0v-16a16 16 0 0132 0v16a80 80 0 00160 0v-16a16 16 0 0132 0z"></path></svg></a>
+    <a href="OS-Settings.dc.html" class="ic" aria-label="Settings" style="background: linear-gradient(180deg,#8E8E93,#5A5A5F)"><svg width="28" height="28" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M256 176a80 80 0 1080 80 80.24 80.24 0 00-80-80zm172.72 80a165.53 165.53 0 01-1.64 22.34l48.69 38.12a11.59 11.59 0 012.63 14.78l-46.06 79.52a11.64 11.64 0 01-14.14 4.93l-57.25-23a176.56 176.56 0 01-38.82 22.67l-8.56 60.78a11.93 11.93 0 01-11.51 9.86h-92.12a12 12 0 01-11.51-9.53l-8.56-60.78A169.3 169.3 0 01151.05 393L93.8 416a11.64 11.64 0 01-14.14-4.92L33.6 331.57a11.59 11.59 0 012.63-14.78l48.69-38.12A174.58 174.58 0 0183.28 256a165.53 165.53 0 011.64-22.34l-48.69-38.12a11.59 11.59 0 01-2.63-14.78l46.06-79.52a11.64 11.64 0 0114.14-4.93l57.25 23a176.56 176.56 0 0138.82-22.67l8.56-60.78A11.93 11.93 0 01209.94 26h92.12a12 12 0 0111.51 9.53l8.56 60.78A169.3 169.3 0 01361 119l57.2-23a11.64 11.64 0 0114.14 4.92l46.06 79.52a11.59 11.59 0 01-2.63 14.78l-48.69 38.12a174.58 174.58 0 011.64 22.66z"></path></svg></a>
+  </nav>
+  <div class="sec" style="position: absolute; right: 20px; bottom: 34px; font-size: 12px; text-align: right; line-height: 1.5">Phone: touchpad and keyboard<br>Drag title bars · snap to edges · Meta+Arrows</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { order: ['term', 'code', 'chat'] }; }
+  renderVals() {
+    const order = this.state.order;
+    const z = (k) => 10 + order.indexOf(k);
+    const front = (k) => () => this.setState({ order: order.filter((x) => x !== k).concat(k) });
+    const ring = (k) => order[order.length - 1] === k ? '; outline: 1.5px solid rgba(10,132,255,.8)' : '';
+    const names = { chat: 'Antigravity', code: 'Code', term: 'Terminal' };
+    return {
+      activeName: names[order[order.length - 1]],
+      chatStyle: 'left: 300px; top: 56px; width: 520px; height: 700px; z-index: ' + z('chat') + ring('chat'),
+      codeStyle: 'left: 840px; top: 56px; width: 580px; height: 400px; z-index: ' + z('code') + ring('code'),
+      termStyle: 'left: 760px; top: 476px; width: 560px; height: 280px; z-index: ' + z('term') + ring('term'),
+      focusChat: front('chat'), focusCode: front('code'), focusTerm: front('term'),
+    };
+  }
+}
+</script>
+</body>
+</html>

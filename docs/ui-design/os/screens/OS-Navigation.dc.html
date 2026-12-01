@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Navigation map</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.zone{position:absolute;border:1.5px dashed rgba(100,181,255,.9);background:rgba(10,132,255,.16);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;text-align:center;padding:6px;font-size:12.5px;font-weight:600}
+.zone:hover{background:rgba(10,132,255,.28);color:#fff}
+.zone small{font-size:11px;font-weight:500;color:rgba(235,235,245,.8)}
+.card{background:#1C1C1E;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.k{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:24px;border-radius:6px;background:#3A3A3C;font:600 12px Inter,system-ui,sans-serif;padding:0 7px}
+.rw{display:flex;align-items:center;gap:10px;font-size:13.5px;min-height:28px}
+.rw b{font-weight:600;flex:1}
+</style>
+</helmet>
+<div class="o" style="width: 900px; height: 915px; background: #000; display: flex; gap: 32px; padding: 0 28px 0 0">
+  <div class="wall" style="width: 412px; height: 915px; position: relative; flex: none; border-radius: 36px; overflow: hidden">
+    <a href="OS-Notifications.dc.html" class="zone" style="left: 8px; top: 8px; width: 170px; height: 78px">Pull down from top-left<small>Notification Center</small></a>
+    <a href="OS-Control.dc.html" class="zone" style="right: 8px; top: 8px; width: 170px; height: 78px">Pull down from top-right<small>Control Center</small></a>
+    <a href="OS-Search.dc.html" class="zone" style="left: 40px; right: 40px; top: 130px; height: 120px">Pull down anywhere on Home<small>Search apps, files, projects and actions</small></a>
+    <a href="OS-Widgets.dc.html" class="zone" style="left: 40px; right: 40px; top: 290px; height: 150px">Swipe left or right on Home<small>Home pages: apps on one, widgets on the next</small></a>
+    <a href="OS-WidgetGallery.dc.html" class="zone" style="left: 40px; right: 40px; top: 480px; height: 110px">Hold an icon or a widget<small>Rearrange Home, add or remove widgets</small></a>
+    <div class="zone" style="left: 0; top: 130px; width: 30px; height: 520px; border-radius: 0 12px 12px 0; padding: 0"><span style="writing-mode: vertical-rl; transform: rotate(180deg)">Edge swipe: Back</span></div>
+    <div class="zone" style="right: 0; top: 130px; width: 30px; height: 520px; border-radius: 12px 0 0 12px; padding: 0"><span style="writing-mode: vertical-rl">Edge swipe: Back</span></div>
+    <a href="OS-Home.dc.html" class="zone" style="left: 20px; right: 20px; bottom: 96px; height: 64px">Swipe up from the bar<small>Home, from any app</small></a>
+    <a href="OS-Switcher.dc.html" class="zone" style="left: 20px; width: 180px; bottom: 20px; height: 66px">Swipe up and hold<small>Open apps</small></a>
+    <a href="OS-Assistant.dc.html" class="zone" style="right: 20px; width: 176px; bottom: 20px; height: 66px">Press and hold the bar<small>Assistant</small></a>
+    <div style="position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></div>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding-top: 6px; min-width: 0">
+    <div style="font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Getting around Orion</div>
+    <div class="sec" style="font-size: 14.5px; line-height: 1.5; margin-top: -8px">The same gestures work in every app. Each dashed zone on the left opens the screen it describes.</div>
+
+    <div class="card">
+      <div style="font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgba(235,235,245,.7)">The bottom bar</div>
+      <div class="rw"><b>Swipe up</b><span class="sec">Home</span></div>
+      <div class="rw"><b>Swipe up and hold</b><span class="sec">Open apps, grouped by project</span></div>
+      <div class="rw"><b>Swipe along the bar</b><span class="sec">Previous or next app</span></div>
+      <div class="rw"><b>Press and hold</b><span class="sec">Assistant, over any app</span></div>
+    </div>
+
+    <div class="card">
+      <div style="font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgba(235,235,245,.7)">Inside an app</div>
+      <div style="display: flex; align-items: center; height: 44px; border-radius: 12px; background: #2C2C2E; padding: 0 10px; gap: 6px; font-size: 15px">
+        <span style="color: #0A84FF; display: flex; align-items: center; gap: 2px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>scribe-ai</span>
+        <span style="flex: 1; text-align: center; font-weight: 600">design</span>
+        <span style="color: #0A84FF">Select</span>
+      </div>
+      <div class="rw" style="font-size: 13px"><span class="sec">Back always names where it goes. Titles start large and shrink as you scroll. Sheets slide up and close when dragged down. Sections inside an app use one segmented control, never nested tabs.</span></div>
+    </div>
+
+    <div class="card">
+      <div style="font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgba(235,235,245,.7)">Keyboard and mouse</div>
+      <div class="rw"><span class="k">Meta</span><b>Home</b><span class="k">Meta</span><span class="k">Space</span><span class="sec" style="font-size: 12.5px">Search</span></div>
+      <div class="rw"><span class="k">Alt</span><span class="k">Tab</span><b>Switch apps</b><span class="k">Meta</span><span class="k">O</span><span class="sec" style="font-size: 12.5px">Assistant</span></div>
+      <div class="rw"><span class="k">Meta</span><span class="k">←</span><span class="k">→</span><b>Snap to half</b><span class="sec" style="font-size: 12.5px">Right-click: menus</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

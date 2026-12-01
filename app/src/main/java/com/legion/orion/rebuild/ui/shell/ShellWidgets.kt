@@ -50,10 +50,26 @@ internal fun WindowType.icon(): ImageVector = when (this) {
     WindowType.Settings -> OrionIcons.Settings
     WindowType.Browser -> OrionIcons.Browser
     WindowType.Preview -> OrionIcons.Play
-    WindowType.Terminal -> OrionIcons.Editor
+    WindowType.Terminal -> OrionIcons.Terminal
 }
 
 internal val ShellState.openWindows get() = windows.filter { it.open }
+
+/**
+ * The name people see for a window. It names the window by what it shows (a folder, a file, a site)
+ * so two windows of the same tool read differently. The stored title stays unique for persistence.
+ */
+internal val ShellWindow.displayTitle: String get() {
+    val detail = when (type) {
+        // A Files window with a file open is the editor for that file.
+        WindowType.Files -> ui["document"]?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }?.let { return it }
+            ?: ui["directory"]?.trim('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+        WindowType.Editor -> ui["document"]?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+        WindowType.Browser, WindowType.Preview -> ui["url"]?.substringAfter("://")?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+        else -> null
+    } ?: return title
+    return if (type == WindowType.Editor) detail else "${type.label} · $detail"
+}
 internal fun ShellState.jobFor(w: ShellWindow): ShellJob? {
     val linked = jobs.filter { it.windowId == w.id || it.id in w.jobIds }
     return linked.find { it.id == w.ui["jobId"] }
@@ -68,8 +84,35 @@ internal val ShellJob.priority: Int get() = when (state) {
     OrionJobState.Running -> 3
     OrionJobState.Finished -> 4
 }
-internal val ShellState.attention get() = jobs.filter { it.state == OrionJobState.NeedsYou || it.state == OrionJobState.Failed ||
-    (it.state == OrionJobState.Finished && !it.seen) }.sortedByDescending { it.updatedAt }
+/** A job the user still has to act on: it is waiting for input, or it failed and has not been looked at yet. */
+internal val ShellJob.unresolved: Boolean get() =
+    state == OrionJobState.NeedsYou || (state == OrionJobState.Failed && !seen)
+
+/** The single attention list shared by the shelf capsule, Home, Activity and Overview. */
+internal val ShellState.attention get() = jobs.filter { it.unresolved }
+    .sortedWith(compareBy<ShellJob> { it.priority }.thenByDescending { it.updatedAt })
+internal val ShellState.needsYouCount get() = jobs.count { it.state == OrionJobState.NeedsYou }
+internal val ShellState.failedCount get() = jobs.count { it.state == OrionJobState.Failed && !it.seen }
+internal val ShellState.unseenFinished get() = jobs.filter { it.state == OrionJobState.Finished && !it.seen }
+    .sortedByDescending { it.updatedAt }
+
+/** "4 min", "2 h", "3 d" since the job last changed. */
+internal fun ShellJob.age(now: Long = System.currentTimeMillis()): String {
+    val minutes = ((now - updatedAt) / 60_000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "now"
+        minutes < 60 -> "$minutes min"
+        minutes < 48 * 60 -> "${minutes / 60} h"
+        else -> "${minutes / (24 * 60)} d"
+    }
+}
+
+/** Only jobs Orion can start again with the same command offer Restart or Re-run. */
+internal val ShellJob.restartable: Boolean get() = when (kind) {
+    JobKind.Build -> details.containsKey("action")
+    JobKind.Terminal, JobKind.Agent, JobKind.Server -> true
+    else -> false
+}
 
 @Composable
 internal fun ShellText(text: String, modifier: Modifier = Modifier, size: Int = 13,

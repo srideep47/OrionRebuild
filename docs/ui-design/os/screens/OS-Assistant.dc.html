@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Assistant</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.wall{background:radial-gradient(120% 60% at 15% 8%,#1f2a63 0%,rgba(31,42,99,0) 60%),radial-gradient(90% 55% at 95% 62%,#3a1a5c 0%,rgba(58,26,92,0) 62%),#04050b}
+.dim{background:rgba(0,0,0,.45);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.card{background:rgba(44,44,50,.78);border-radius:20px;padding:12px 14px}
+.step{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14.5px}
+.btn{height:40px;border-radius:20px;border:0;padding:0 16px;font:600 15px Inter,system-ui,sans-serif;color:#fff;cursor:pointer}
+.chip{height:34px;border-radius:17px;border:0;padding:0 13px;font:500 13.5px Inter,system-ui,sans-serif;color:#fff;background:rgba(118,118,128,.3);cursor:pointer;flex:none}
+.orb{border-radius:50%;background:radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)}
+</style>
+</helmet>
+<div class="o wall" style="width: 412px; height: 915px; position: relative; overflow: hidden">
+  <div class="dim" style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 24px 14px 12px; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span class="orb" style="width: 30px; height: 30px; flex: none"></span>
+      <div style="flex: 1"><div style="font-size: 17px; font-weight: 700">Orion</div><div class="sec" style="font-size: 12.5px">Can use apps, files, projects and settings</div></div>
+      <a href="OS-Home.dc.html" aria-label="Close Assistant" style="width: 36px; height: 36px; border-radius: 18px; background: rgba(118,118,128,.3); display: flex; align-items: center; justify-content: center; color: #fff"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12"></path></svg></a>
+    </div>
+
+    <div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-top: 6px">
+      <div style="align-self: flex-end; max-width: 86%; background: #0A84FF; border-radius: 20px; padding: 10px 14px; font-size: 15.5px; line-height: 1.4">Put yesterday’s screenshots in scribe-ai’s design folder, then open the project with a terminal beside it.</div>
+
+      <div class="card" style="display: flex; flex-direction: column; gap: 2px">
+        <div class="step"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><span style="flex: 1">Found 6 screenshots from 30 Nov</span><span class="sec mono" style="font-size: 12px">Pictures</span></div>
+        <div style="display: flex; gap: 6px; padding: 2px 0 8px 28px">
+          <span style="width: 44px; height: 60px; border-radius: 6px; background: linear-gradient(180deg,#2C2C2E,#1C1C1E); border: 1px solid rgba(255,255,255,.12)"></span>
+          <span style="width: 44px; height: 60px; border-radius: 6px; background: linear-gradient(180deg,#F2F2F7,#D1D1D6)"></span>
+          <span style="width: 44px; height: 60px; border-radius: 6px; background: linear-gradient(180deg,#2C2C2E,#1C1C1E); border: 1px solid rgba(255,255,255,.12)"></span>
+          <span style="width: 44px; height: 60px; border-radius: 6px; background: rgba(118,118,128,.3); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">+3</span>
+        </div>
+        <div class="step"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><span style="flex: 1">Moved them to <span class="mono" style="font-size: 13px">scribe-ai/design</span></span><button class="chip" style="height: 30px">Undo</button></div>
+        <div class="step"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><span style="flex: 1">Opened scribe-ai: Files above, Terminal below</span><a href="OS-Split.dc.html" style="font-size: 14px; font-weight: 600">Show</a></div>
+      </div>
+
+      <div style="font-size: 15.5px; line-height: 1.45">Done. While I was there I noticed 14 old build folders using 2.3 GB. Want me to clear them?</div>
+
+      <sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+        <div class="card" style="border: 1.5px solid rgba(255,159,10,.7); display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#FF9F0A"></circle><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"></path><circle cx="8" cy="11.6" r="1" fill="#000"></circle></svg>Needs your OK</div>
+          <div style="font-size: 15px">Move 14 folders to Trash</div>
+          <div class="sec mono" style="font-size: 12px">scribe-ai/build-* · tally-app/.gradle-old · 2.3 GB · kept in Trash for 30 days</div>
+          <div style="display: flex; gap: 8px">
+            <button class="btn" style="background: #0A84FF; flex: 1" onClick="{{approve}}">Move to Trash</button>
+            <button class="btn" style="background: rgba(118,118,128,.3); flex: 1" onClick="{{decline}}">Not now</button>
+          </div>
+        </div>
+      </sc-if>
+      <sc-if value="{{answered}}" hint-placeholder-val="{{ false }}">
+        <div class="card step" style="padding: 10px 14px"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#30D158"></circle><path d="M4.8 8.2l2.1 2.1 4.3-4.6" stroke="#000" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg><span style="flex: 1">{{answerText}}</span></div>
+      </sc-if>
+    </div>
+
+    <div style="display: flex; gap: 6px; overflow-x: auto; flex: none">
+      <button class="chip">Make me an app</button>
+      <button class="chip">Start a new project</button>
+      <button class="chip">Find a file</button>
+      <button class="chip">Tidy my home screen</button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 8px; flex: none">
+      <label style="flex: 1; height: 52px; border-radius: 26px; background: rgba(44,44,50,.85); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px">
+        <input aria-label="Ask Orion" placeholder="Ask Orion…" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 16px Inter, system-ui, sans-serif">
+        <button aria-label="Speak" style="width: 38px; height: 38px; border-radius: 19px; border: 0; background: transparent; color: #fff; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M192 448h128M384 208v32c0 70.4-57.6 128-128 128h0c-70.4 0-128-57.6-128-128v-32M256 368v80"></path><path d="M256 320a78.83 78.83 0 01-56.55-24.1A80.89 80.89 0 01176 239V128a79.69 79.69 0 0180-80c44.86 0 80 35.14 80 80v111c0 44.66-35.89 81-80 81z"></path></svg></button>
+      </label>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: center; gap: 6px; flex: none">
+      <a href="OS-Settings.dc.html" class="sec" style="font-size: 12.5px; display: flex; align-items: center; gap: 6px; color: rgba(235,235,245,.7)">Antigravity · Hydrogen · Low<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></a>
+    </div>
+    <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { answer: null }; }
+  renderVals() {
+    const a = this.state.answer;
+    return {
+      pending: a === null,
+      answered: a !== null,
+      answerText: a === 'yes' ? 'Moved 14 folders to Trash · 2.3 GB freed' : 'Left them alone',
+      approve: () => this.setState({ answer: 'yes' }),
+      decline: () => this.setState({ answer: 'no' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

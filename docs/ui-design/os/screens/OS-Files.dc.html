@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.chip{height:34px;border-radius:17px;border:0;padding:0 12px;font:600 13.5px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;gap:6px;flex:none;cursor:pointer}
+.icb{width:36px;height:36px;border-radius:18px;border:0;background:#1C1C1E;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;text-align:center;color:#fff;position:relative;border:0;background:transparent;padding:0;font-family:inherit;cursor:pointer}
+.thumb{width:84px;height:84px;border-radius:16px;display:flex;align-items:center;justify-content:center;position:relative}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px;border:0;background:transparent;color:#fff;font:inherit;text-align:left;width:100%;cursor:pointer}
+.chk{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:11px;border:2px solid #fff;background:rgba(0,0,0,.35)}
+.act{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:500;color:#fff;border:0;background:transparent;font-family:inherit;cursor:pointer}
+.name{max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 16px 16px 0; display: flex; align-items: center; gap: 8px">
+    <button class="icb" aria-label="Back"><svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M328 112L184 256l144 144"></path></svg></button>
+    <div style="flex: 1; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">design</div>
+    <button class="icb" aria-label="{{viewLabel}}" onClick="{{toggleView}}">{{viewGlyph}}</button>
+    <button class="icb" aria-label="{{selectLabel}}" onClick="{{toggleSelect}}" style="width: auto; padding: 0 14px; font: 600 14px Inter, system-ui, sans-serif">{{selectText}}</button>
+  </div>
+  <nav aria-label="Path" class="mono" style="display: flex; align-items: center; gap: 6px; padding: 8px 18px 0; font-size: 13px">
+    <a href="OS-Files.dc.html">Home</a><span class="sec">/</span><a href="OS-Files.dc.html">Projects</a><span class="sec">/</span><a href="OS-Files.dc.html">scribe-ai</a><span class="sec">/</span><span>design</span>
+  </nav>
+  <div style="display: flex; gap: 6px; overflow-x: auto; padding: 12px 16px 4px">
+    <button class="chip" style="background: #fff; color: #000">Home</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">Projects</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">Recent</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">★ Starred</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">Downloads</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">Phone storage</button>
+    <button class="chip" style="background: #1C1C1E; color: #fff">Trash</button>
+  </div>
+  <div style="display: flex; align-items: center; padding: 6px 18px; font-size: 13px">
+    <span class="sec" style="flex: 1">9 items · 14.2 MB</span>
+    <span style="color: #0A84FF; font-weight: 600">Date modified ↓</span>
+  </div>
+
+  <div style="flex: 1; overflow-y: auto; padding: 4px 14px">
+    <sc-if value="{{grid}}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; column-gap: 8px">
+        <sc-for list="{{items}}" as="f" hint-placeholder-count="9">
+          <button class="tile" onClick="{{f.tap}}" aria-pressed="{{f.selected}}">
+            <span class="thumb" style="{{f.thumb}}">{{f.glyph}}<sc-if value="{{f.showChk}}" hint-placeholder-val="{{ false }}"><span class="chk" style="{{f.chk}}"></span></sc-if></span>
+            <span class="name">{{f.name}}</span>
+            <span class="sec" style="font-size: 11px">{{f.meta}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{list}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column">
+        <sc-for list="{{items}}" as="f" hint-placeholder-count="9">
+          <button class="row" onClick="{{f.tap}}" aria-pressed="{{f.selected}}" style="border-bottom: .5px solid rgba(84,84,88,.6)">
+            <span class="thumb" style="{{f.thumbSmall}}">{{f.glyph}}<sc-if value="{{f.showChk}}" hint-placeholder-val="{{ false }}"><span class="chk" style="{{f.chk}}"></span></sc-if></span>
+            <span style="flex: 1; min-width: 0"><span style="display: block; font-size: 15px">{{f.name}}</span><span class="sec" style="font-size: 12.5px">{{f.meta}} · {{f.size}}</span></span>
+            <span class="mono" style="{{f.gitStyle}}">{{f.git}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{selecting}}" hint-placeholder-val="{{ false }}">
+    <div style="margin: 0 12px 8px; border-radius: 24px; background: rgba(44,44,46,.96); display: flex; justify-content: space-around; padding: 10px 6px; flex: none">
+      <button class="act"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M408 480H184a72 72 0 01-72-72V184a72 72 0 0172-72h224a72 72 0 0172 72v224a72 72 0 01-72 72z"></path><path d="M160 80h235.88A72.12 72.12 0 00328 32H104a72 72 0 00-72 72v224a72.12 72.12 0 0048 67.88V160a80 80 0 0180-80z"></path></svg>Copy</button>
+      <button class="act"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M268 112l144 144-144 144M392 256H100"></path></svg>Move</button>
+      <button class="act"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M64 164v244a56 56 0 0056 56h272a56 56 0 0056-56V164a4 4 0 00-4-4H68a4 4 0 00-4 4zm267 151.63l-63.69 63.68a16 16 0 01-22.62 0L181 315.63c-6.09-6.09-6.65-16-.85-22.38a16 16 0 0123.16-.56L240 329.37V224.45c0-8.61 6.62-16 15.23-16.43A16 16 0 01272 224v105.37l36.69-36.68a16 16 0 0123.16.56c5.8 6.37 5.24 16.29-.85 22.38z"></path><rect x="32" y="48" width="448" height="80" rx="32" ry="32"></rect></svg>Compress</button>
+      <button class="act"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M336 192h40a40 40 0 0140 40v192a40 40 0 01-40 40H136a40 40 0 01-40-40V232a40 40 0 0140-40h40M336 128l-80-80-80 80M256 321V48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Share</button>
+      <button class="act" style="color: #FF6961"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M296 64h-80a7.91 7.91 0 00-8 8v24h96V72a7.91 7.91 0 00-8-8z" fill="none"></path><path d="M432 96h-96V72a40 40 0 00-40-40h-80a40 40 0 00-40 40v24H80a16 16 0 000 32h17l19 304.92c1.42 26.85 22 47.08 48 47.08h184c26.13 0 46.3-19.78 48-47l19-305h17a16 16 0 000-32zM192.57 416H192a16 16 0 01-16-15.43l-8-224a16 16 0 1132-1.14l8 224A16 16 0 01192.57 416zM272 400a16 16 0 01-32 0V176a16 16 0 0132 0zm32-304h-96V72a7.91 7.91 0 018-8h80a7.91 7.91 0 018 8zm32 304.57A16 16 0 01320 416h-.58A16 16 0 01304 399.43l8-224a16 16 0 1132 1.14z"></path></svg>Trash</button>
+    </div>
+  </sc-if>
+  <label style="margin: 0 12px 8px; height: 46px; border-radius: 14px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 12px; flex: none">
+    <svg width="17" height="17" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M456.69 421.39L362.6 327.3a173.81 173.81 0 0034.84-104.58C397.44 126.38 319.06 48 222.72 48S48 126.38 48 222.72s78.38 174.72 174.72 174.72A173.81 173.81 0 00327.3 362.6l94.09 94.09a25 25 0 0035.3-35.3zM97.92 222.72a124.8 124.8 0 11124.8 124.8 124.95 124.95 0 01-124.8-124.8z"></path></svg>
+    <input aria-label="Search names and contents" placeholder="Search names and contents" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: 15px Inter, system-ui, sans-serif">
+  </label>
+  <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; margin-bottom: 8px; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { grid: true, selecting: false, picked: ['shot-1', 'shot-2'] }; }
+  renderVals() {
+    const s = this.state;
+    const files = [
+      { id: 'flows', name: 'flows', meta: '3 items', size: '—', kind: 'folder', git: '' },
+      { id: 'icons', name: 'icons', meta: '24 items', size: '—', kind: 'folder', git: 'M' },
+      { id: 'shot-1', name: 'Screenshot 1.png', meta: 'Yesterday', size: '1.2 MB', kind: 'light', git: 'A' },
+      { id: 'shot-2', name: 'Screenshot 2.png', meta: 'Yesterday', size: '1.1 MB', kind: 'dark', git: 'A' },
+      { id: 'shot-3', name: 'Screenshot 3.png', meta: 'Yesterday', size: '980 KB', kind: 'light', git: 'A' },
+      { id: 'brief', name: 'brief.md', meta: '2 days ago', size: '4 KB', kind: 'md', git: '' },
+      { id: 'spec', name: 'spec.pdf', meta: 'Last week', size: '2.4 MB', kind: 'pdf', git: '' },
+      { id: 'tokens', name: 'tokens.json', meta: 'Last week', size: '9 KB', kind: 'json', git: 'M' },
+      { id: 'logo', name: 'logo.svg', meta: 'Last month', size: '3 KB', kind: 'svg', git: '' },
+    ];
+    const looks = {
+      folder: ['background: #0A84FF', '▰'], light: ['background: #F2F2F7', ''], dark: ['background: #2C2C2E; border: 1px solid rgba(255,255,255,.14)', ''],
+      md: ['background: #1C1C1E; color: #fff; font: 700 14px JetBrains Mono, monospace', 'MD'], pdf: ['background: #FF453A; color: #fff; font-weight: 700', 'PDF'],
+      json: ['background: #1C1C1E; color: #30D158; font: 700 14px JetBrains Mono, monospace', '{ }'], svg: ['background: #1C1C1E; color: #FF9F0A; font: 700 14px JetBrains Mono, monospace', 'SVG'],
+    };
+    const items = files.map((f) => {
+      const [look, glyph] = looks[f.kind];
+      const on = s.picked.includes(f.id);
+      return {
+        ...f, glyph, selected: on, showChk: s.selecting,
+        thumb: look + (on && s.selecting ? '; outline: 3px solid #0A84FF; outline-offset: 2px' : ''),
+        thumbSmall: look + '; width: 44px; height: 44px; border-radius: 10px; font-size: 11px',
+        chk: on ? 'background: #0A84FF; border-color: #0A84FF' : '',
+        gitStyle: 'font-size: 13px; font-weight: 700; color: ' + (f.git === 'A' ? '#30D158' : '#FF9F0A'),
+        tap: () => { if (s.selecting) this.setState({ picked: on ? s.picked.filter((x) => x !== f.id) : s.picked.concat(f.id) }); },
+      };
+    });
+    return {
+      items, grid: s.grid, list: !s.grid, selecting: s.selecting,
+      viewGlyph: s.grid ? '☰' : '▦', viewLabel: s.grid ? 'Show as list' : 'Show as grid',
+      selectText: s.selecting ? 'Done' : 'Select', selectLabel: s.selecting ? 'Finish selecting' : 'Select files',
+      toggleView: () => this.setState({ grid: !s.grid }),
+      toggleSelect: () => this.setState({ selecting: !s.selecting }),
+    };
+  }
+}
+</script>
+</body>
+</html>

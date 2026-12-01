@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -73,16 +75,16 @@ internal fun DesktopViewer(socket: File, modifier: Modifier = Modifier) = key(so
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            TextButton(onClick = { display?.showKeyboard() }, enabled = status == null) { Text("Keyboard") }
-            TextButton(
-                onClick = {
-                    rightClick = !rightClick
-                    display?.rightClickNext = rightClick
-                },
-                enabled = status == null,
-            ) { Text(if (rightClick) "Tap to right-click" else "Right click") }
-            TextButton(onClick = { display?.scroll(8) }, enabled = status == null) { Text("Scroll up") }
-            TextButton(onClick = { display?.scroll(16) }, enabled = status == null) { Text("Scroll down") }
+            // Floating-style controls from the Linux desktop design.
+            Spacer(Modifier.width(6.dp))
+            com.legion.orion.rebuild.ui.theme.PillButton("Keyboard", { display?.showKeyboard() }, enabled = status == null)
+            com.legion.orion.rebuild.ui.theme.PillButton(if (rightClick) "Tap to right-click" else "Right click", {
+                rightClick = !rightClick
+                display?.rightClickNext = rightClick
+            }, enabled = status == null,
+                style = if (rightClick) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
+            com.legion.orion.rebuild.ui.theme.PillButton("Scroll up", { display?.scroll(8) }, enabled = status == null)
+            com.legion.orion.rebuild.ui.theme.PillButton("Scroll down", { display?.scroll(16) }, enabled = status == null)
         }
     }
 }

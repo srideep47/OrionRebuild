@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion — Split screen and floating window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.7)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.pane{background:#1C1C1E;border-radius:26px;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;font-size:13.5px;font-weight:600;flex:none}
+.ic{width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex:none}
+.more{width:32px;height:32px;border-radius:16px;border:0;background:rgba(118,118,128,.24);color:#fff;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 10px 8px 8px; gap: 0">
+  <section class="pane" aria-label="Antigravity, top half" style="flex: 1">
+    <div class="bar"><span class="ic" style="background: #2C2C2E">AG</span><span style="flex: 1">Antigravity · tally-app</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,.2)" stroke-width="3"></circle><path d="M12 3a9 9 0 0 1 8.5 6" stroke="#0A84FF" stroke-width="3" stroke-linecap="round"></path></svg><button class="more" aria-label="Window options"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></div>
+    <div style="flex: 1; padding: 4px 12px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; overflow: hidden">
+      <div style="background: #2C2C2E; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px">
+        <span class="sec" style="font-size: 11px; font-weight: 700; letter-spacing: .04em">PLAN · 3 OF 4</span>
+        <span style="color: rgba(235,235,245,.6); text-decoration: line-through">Write 9 failing tests</span>
+        <span style="color: rgba(235,235,245,.6); text-decoration: line-through">Fix time-zone handling</span>
+        <span>Run the full suite</span>
+      </div>
+      <div class="mono" style="background: #2C2C2E; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; display: flex; gap: 8px"><span class="sec">Run</span><span style="flex: 1">npm test</span><span style="color: #30D158">passed</span></div>
+      <div style="line-height: 1.45">All 9 tests pass. The streak now resets at local midnight. Want me to commit this on <span class="mono" style="font-size: 12.5px">main</span>?</div>
+    </div>
+  </section>
+
+  <div role="separator" aria-label="Resize split" style="height: 20px; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 44px; height: 5px; border-radius: 3px; background: #636366"></span></div>
+
+  <section class="pane" aria-label="Terminal, bottom half" style="flex: 1">
+    <div class="bar"><span class="ic mono" style="background: #2C2C2E; color: #30D158">&gt;_</span><span style="flex: 1">Terminal · tally-app</span><button class="more" aria-label="Window options"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></button></div>
+    <div class="mono" style="flex: 1; padding: 4px 14px; font-size: 12.5px; line-height: 1.65; color: #E5E5EA">
+      <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ npm run dev</div>
+      <div>VITE v6.0  ready in 612 ms</div>
+      <div>➜  Local:   <span style="color: #64B5FF; text-decoration: underline">http://localhost:5173/</span></div>
+      <div style="color: #8E8E93">hmr update /src/streak.ts</div>
+      <div><span style="color: #8E8E93">~/tally</span> <span style="color: #BF5AF2">main</span> $ <span style="background: #0A84FF">&#160;</span></div>
+    </div>
+  </section>
+  <a href="OS-Home.dc.html" aria-label="Swipe up: Home" style="align-self: center; display: flex; padding: 10px 40px; margin: -10px 0; flex: none; margin-top: 8px; flex: none"><span style="width: 134px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.8)"></span></a>
+
+  <button aria-label="Floating window: Preview of tally-app. Tap to resize" onClick="{{toggle}}" style="{{floatStyle}}">
+    <span style="display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: rgba(44,44,46,.96); font: 600 12px Inter, system-ui, sans-serif; color: #fff"><span class="ic" style="background: #BF5AF2; width: 18px; height: 18px; border-radius: 5px; font-size: 8px">Pv</span><span style="flex: 1; text-align: left">localhost:5173</span></span>
+    <span style="flex: 1; background: #F2F2F7; color: #000; display: flex; flex-direction: column; gap: 8px; padding: 12px; text-align: left; font: 12px Inter, system-ui, sans-serif">
+      <span style="font-size: 18px; font-weight: 700">Tally</span>
+      <span style="background: #fff; border-radius: 10px; padding: 9px">Streak · 12 days</span>
+      <span style="background: #fff; border-radius: 10px; padding: 9px">Read 20 pages ✓</span>
+      <span style="background: #fff; border-radius: 10px; padding: 9px">Walk 8k steps</span>
+    </span>
+  </button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { big: false }; }
+  renderVals() {
+    const big = this.state.big;
+    const base = 'position: absolute; border: 0; padding: 0; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 44px rgba(0,0,0,.6); cursor: pointer; outline: 1px solid rgba(255,255,255,.12); ';
+    const size = big ? 'right: 14px; top: 150px; width: 250px; height: 440px;' : 'right: 14px; top: 300px; width: 160px; height: 280px;';
+    return { floatStyle: base + size, toggle: () => this.setState({ big: !big }) };
+  }
+}
+</script>
+</body>
+</html>

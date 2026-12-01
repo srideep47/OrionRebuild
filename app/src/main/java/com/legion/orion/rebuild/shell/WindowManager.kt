@@ -13,7 +13,7 @@ class WindowManager internal constructor(private val store: ShellStore) {
         store.change { s ->
             swipeOrder = emptyList()
             if (background) s.copy(windows = s.windows + window)
-            else s.copy(windows = listOf(window) + s.windows, activeId = window.id,
+            else s.copy(windows = listOf(window) + s.windows, activeId = window.id, returnPoint = null,
                 navigationVersion = s.navigationVersion + 1)
         }
         window
@@ -24,9 +24,10 @@ class WindowManager internal constructor(private val store: ShellStore) {
         s.focusWindow(id, jump)
     }
 
+    /** Going Home ends a jump, so the return chip does not follow the user into unrelated windows. */
     fun home() = store.change { s ->
         swipeOrder = emptyList()
-        s.copy(activeId = null, navigationVersion = s.navigationVersion + 1)
+        s.copy(activeId = null, returnPoint = null, navigationVersion = s.navigationVersion + 1)
     }
 
     fun cycle(direction: Int) = store.change { s ->
@@ -48,8 +49,9 @@ class WindowManager internal constructor(private val store: ShellStore) {
             val ids = layout.windowIds.filterNot { it == id }
             if (ids.size < 2) null else layout.copy(windowIds = ids)
         }
+        // Closing is not navigation: Overview and other open surfaces stay where they are.
         s.copy(windows = remaining, activeId = nextId, split = split,
-            returnPoint = s.returnPoint?.takeUnless { it.windowId == id }, navigationVersion = s.navigationVersion + 1)
+            returnPoint = s.returnPoint?.takeUnless { it.windowId == id })
     }
 
     fun pin(id: String) = store.change { s ->

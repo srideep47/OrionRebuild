@@ -34,6 +34,12 @@ data class ProjectState(
     val selectedPath: String? = null,
     val gitStatus: String = "",
     val gitDiff: String = "",
+    /** `git diff --numstat` for unstaged then staged changes. */
+    val gitNumstat: String = "",
+    /** Recent commits as `hash<TAB>age<TAB>author<TAB>subject` lines. */
+    val gitLog: String = "",
+    /** Local branches as `*|space<TAB>name<TAB>upstream tracking` lines. */
+    val gitBranches: String = "",
     val gitBusy: Boolean = false,
     val commands: ProjectCommands = ProjectCommands(),
     val projectTask: ProjectTask? = null,
@@ -68,10 +74,18 @@ data class WorkspaceUiState(
     val current: ProjectState get() = sessions[focusedWindowId ?: selected?.id] ?: ProjectState()
 }
 
-enum class Agent(val label: String, val binary: String, val documentation: String) {
+/**
+ * [acpCommand] starts the agent's Agent Client Protocol server; agents with one open in Orion's native chat
+ * view, the others in their own terminal interface.
+ */
+enum class Agent(val label: String, val binary: String, val documentation: String, val launchArgs: List<String> = emptyList(),
+                 val acpCommand: List<String>? = null) {
     Claude("Claude Code", "claude", "https://code.claude.com/docs/en/setup"),
-    Codex("Codex", "codex", "https://developers.openai.com/codex/cli/"),
+    // PRoot cannot report process start times, so Codex's pid-managed background server fails to start.
+    Codex("Codex", "codex", "https://developers.openai.com/codex/cli/", listOf("--no-daemon")),
     Grok("Grok Build", "grok", "https://docs.x.ai/build/overview"),
-    Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/"),
-    Antigravity("Antigravity CLI", "agy", "https://antigravity.google/docs/getting-started?tab=cli"),
+    Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/",
+        acpCommand = listOf("gemini", "--experimental-acp")),
+    Antigravity("Antigravity CLI", "agy", "https://antigravity.google/docs/getting-started?tab=cli",
+        acpCommand = listOf("agy", "acp")),
 }

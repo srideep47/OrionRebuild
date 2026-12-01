@@ -377,15 +377,76 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     fun agent(agent: Agent) = current { startAgent(window(it, WindowType.Agent), agent) }
 
+    private val chats = mutableMapOf<String, AcpChat>()
+
+    /** The native chat running in a window, if any. */
+    internal fun chat(windowId: String): AcpChat? = chats[windowId]
+
+    /**
+     * Starts the agent's ACP server for this window and shows Orion's chat view. Each turn is a job, so a
+     * running reply, a permission request and a finished answer appear on Home, in Activity and as
+     * notifications like any other work.
+     */
+    internal fun startChat(window: ShellWindow, agent: Agent) {
+        if (chats[window.id]?.state?.value?.ended == false) return
+        chats.remove(window.id)?.close()
+        val project = _state.value.projects.find { it.id == window.projectId }
+            ?: run { notice("Choose a project first."); return }
+        shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to "chat"))
+        var jobId: String? = null
+        val events = object : AcpChat.Events {
+            override fun turnStarted(summary: String) {
+                val current = jobId
+                if (current != null && shell.state.value.jobs.any { it.id == current && it.active }) shell.jobs.updateSummary(current, summary)
+                else jobId = runCatching {
+                    shell.jobs.start(window.id, JobKind.Agent, agent.label, summary, mapOf("provider" to agent.name)) {
+                        chats[window.id]?.cancel()
+                    }
+                }.getOrNull()
+            }
+            override fun turnEnded(summary: String, failed: Boolean) {
+                jobId?.let { shell.jobs.finish(it, if (failed) 1 else 0, summary) }
+                jobId = null
+            }
+            override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) {
+                jobId?.let { id -> shell.jobs.awaitInput(id, JobInput.Approval, title) { value -> if (value == "allow") allow() else deny(); true } }
+            }
+            override fun permissionSettled() {
+                // Answered in the chat itself: move the job back to running.
+                jobId?.let { shell.jobs.respond(it, "allow") }
+            }
+        }
+        val chat = AcpChat(agent, scope, linux.workspacePath(project.root), { command ->
+            linux.prepare {}
+            linux.process(project.root, command)
+        }, events)
+        chats[window.id] = chat
+        chat.start()
+    }
+
+    /** Switches an agent window between Orion's chat view and the tool's own terminal interface. */
+    internal fun switchAgentView(window: ShellWindow, agent: Agent, chat: Boolean) {
+        shell.windows.saveUi(window.id, mapOf("view" to if (chat) "chat" else "terminal"))
+        if (chat) startChat(window, agent)
+        else if (_state.value.sessions[window.id]?.agent == null) {
+            startAgent(window.copy(ui = window.ui + ("view" to "terminal")), agent)
+        }
+    }
+
     fun startAgent(window: ShellWindow, agent: Agent) {
+        if (agent.acpCommand != null && window.ui["view"] != "terminal") {
+            startChat(window, agent)
+            return
+        }
         val script = """
-            if command -v "$1" >/dev/null 2>&1; then
-                exec "$1"
+            cmd="$1"; shift
+            if command -v "${'$'}cmd" >/dev/null 2>&1; then
+                exec "${'$'}cmd" "$@"
             fi
-            printf '%s is not installed. Follow its setup page, then launch it again.\n' "$1"
+            printf '%s is not installed. Open Agent tools, choose Setup, then launch it again.\n' "${'$'}cmd"
             exit 127
         """.trimIndent()
-        openAgent(window, agent.label, listOf("/bin/bash", "-c", script, "orion", agent.binary),
+        openAgent(window, agent.label, listOf("/bin/bash", "-c", script, "orion", agent.binary) + agent.launchArgs,
             mapOf("provider" to agent.name))
     }
 
@@ -449,6 +510,32 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         else gitAction(project) { git(project.project, "add", "--", file).requireSuccess() }
     }
 
+    /** Stage or unstage one file, as the checkboxes in the Git window do. */
+    fun stagePath(path: String, stage: Boolean) = current { project ->
+        gitAction(project) {
+            if (stage) git(project.project, "add", "-A", "--", path).requireSuccess()
+            else {
+                val restored = git(project.project, "restore", "--staged", "--", path)
+                // A repository with no commits yet has nothing to restore from, so drop the path from the index.
+                if (restored.exitCode != 0) git(project.project, "rm", "--cached", "-q", "--", path).requireSuccess()
+            }
+        }
+    }
+
+    fun pull() = current { project ->
+        gitAction(project) { remoteGit(project.project, "pull", "--ff-only").requireSuccess(); notice("Pulled") }
+    }
+
+    fun push() = current { project ->
+        gitAction(project) { remoteGit(project.project, "push").requireSuccess(); notice("Pushed") }
+    }
+
+    /** Network Git commands must fail rather than wait for a password prompt nobody can see. */
+    private suspend fun remoteGit(project: Project, vararg args: String): ShellResult {
+        linux.prepare {}
+        return linux.run(project.root, listOf("/usr/bin/env", "GIT_TERMINAL_PROMPT=0", "/usr/bin/git") + args)
+    }
+
     fun commit(message: String) = current { project ->
         if (message.isBlank()) notice("Enter a commit message.")
         else gitAction(project) { git(project.project, "commit", "-m", message).requireSuccess() }
@@ -459,18 +546,23 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         update(project) { it.copy(gitBusy = true) }
         runAction {
             try {
-                val (status, diff) = withContext(Dispatchers.IO) {
+                val sections = withContext(Dispatchers.IO) {
                     action()
-                    git(project.project, "status", "--short", "--branch", "--untracked-files=all").requireSuccess() to
-                        (git(project.project, "diff", "--no-ext-diff").requireSuccess() +
-                            git(project.project, "diff", "--cached", "--no-ext-diff").requireSuccess())
+                    // One PRoot process for every read: each process start costs noticeable time on a phone.
+                    val output = linux.run(project.project.root, listOf("/bin/bash", "-c", GIT_SNAPSHOT)).requireSuccess()
+                    output.split(GIT_MARK).drop(1).associate { it.substringBefore('\n') to it.substringAfter('\n') }
                 }
-                update(project) { it.copy(gitStatus = status, gitDiff = diff) }
+                update(project) {
+                    it.copy(gitStatus = sections["status"].orEmpty(), gitDiff = sections["diff"].orEmpty(),
+                        gitNumstat = sections["numstat"].orEmpty(), gitLog = sections["log"].orEmpty(),
+                        gitBranches = sections["branches"].orEmpty())
+                }
             } finally {
                 update(project) { it.copy(gitBusy = false) }
             }
         }
     }
+
 
     private suspend fun git(project: Project, vararg args: String): ShellResult {
         linux.prepare {}
@@ -628,6 +720,71 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
+    private val _signIn = MutableStateFlow<SignInState?>(null)
+    /** The agent sign-in in progress, shown by the sign-in sheet. */
+    internal val signIn = _signIn.asStateFlow()
+    private var signInSession: SignInSession? = null
+
+    /** True or false from the tool's own saved credentials; null when the tool keeps them somewhere Orion can't see. */
+    internal fun isSignedIn(agent: Agent): Boolean? = signedIn(agent, linux::guestFile)
+
+    /**
+     * Runs the tool's own sign-in on a hidden terminal and surfaces its link and code. Tools without a
+     * separate sign-in command open in a normal agent window, where their links reach the Android browser.
+     */
+    internal fun startSignIn(agent: Agent) {
+        val plan = agent.signInPlan()
+        if (plan.kind == SignInKind.Interactive) { agent(agent); return }
+        val project = _state.value.selected ?: run { notice("Open a project first."); return }
+        cancelSignIn()
+        _signIn.value = SignInState(agent)
+        scope.launch {
+            val reader = SignInReader { url, code ->
+                _signIn.update { s -> if (s?.agent != agent) s else s.copy(url = url, code = code,
+                    phase = if (url != null && s.phase == SignInPhase.Starting) SignInPhase.Waiting else s.phase) }
+            }
+            val script = "if ! command -v ${agent.binary} >/dev/null 2>&1; then " +
+                "echo '${agent.label} is not installed yet.'; exit 127; fi; exec ${plan.command}"
+            var terminal: TerminalSession? = null
+            try {
+                linux.prepare {}
+                terminal = withContext(Dispatchers.IO) {
+                    linux.terminal(project.root, listOf("/bin/bash", "-c", script), reader::append)
+                }.also { it.resize(40, 100) }
+                signInSession = SignInSession(agent, terminal)
+                val code = terminal.awaitExit()
+                val ok = code == 0 || reader.tail().contains("Login successful", ignoreCase = true)
+                _signIn.update { s ->
+                    if (s?.agent != agent) s else s.copy(
+                        phase = if (ok) SignInPhase.SignedIn else SignInPhase.Failed,
+                        message = when {
+                            ok -> ""
+                            code == 127 -> "${agent.label} is not installed yet. Install it first."
+                            else -> reader.tail().ifBlank { "Sign-in ended with status $code." }
+                        })
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _signIn.update { it?.copy(phase = SignInPhase.Failed, message = error.message ?: "Sign-in could not start.") }
+            } finally {
+                if (signInSession?.terminal === terminal) signInSession = null
+                terminal?.takeIf { it.isRunning }?.close()
+            }
+        }
+    }
+
+    /** Types the code from the provider's page into the waiting CLI (Claude Code). */
+    internal fun submitSignInCode(code: String) {
+        signInSession?.terminal?.send(code.trim() + "\r")
+    }
+
+    internal fun cancelSignIn() {
+        signInSession?.terminal?.takeIf { it.isRunning }?.close()
+        signInSession = null
+        _signIn.value = null
+    }
+
     fun openDocs(url: String) {
         try {
             app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -723,6 +880,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
         val started = shell.state.value.windows.find { it.id == origin.id }?.jobIds != origin.jobIds
         if (started && saved.state == OrionJobState.Interrupted) shell.jobs.acknowledge(saved.id)
+        if (started && saved.state == OrionJobState.Failed) shell.jobs.markSeen(saved.id)
         return started
     }
 
@@ -742,6 +900,18 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         state.selected?.let { action(Target(it, state.focusedWindowId ?: it.id)) }
     }
 
+    /**
+     * The line people need to see when a job fails: the last error line of its output, or the last line
+     * it printed. Falls back to the exit status.
+     */
+    private fun failureSummary(id: String, code: Int): String {
+        val lines = transcripts.read(id).lineSequence().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("[Process exited") }.toList().takeLast(20)
+        val line = lines.lastOrNull { Regex("error|not found|failed|denied|cannot", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+            ?: lines.lastOrNull()
+        return line?.take(200) ?: "Exited with status $code"
+    }
+
     /** Register the stop handle before starting any work. Publish completion after cleanup finishes. */
     private fun tracked(
         windowId: String, kind: JobKind, title: String, details: Map<String, String>, summary: String,
@@ -752,7 +922,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             val writer = transcripts.writer(id)
             try {
                 val code = work(writer)
-                shell.jobs.finish(id, code, if (code == 0) "Completed" else "Exited with status $code")
+                shell.jobs.finish(id, code, if (code == 0) "Completed" else failureSummary(id, code))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -810,3 +980,16 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
 }
+
+/** Marks each section of [GIT_SNAPSHOT]'s output. The record separator never appears in Git output. */
+private const val GIT_MARK = "\u001eORION:"
+private val GIT_SNAPSHOT = """
+    g() { /usr/bin/git -c color.ui=false -c core.quotepath=false "$@"; }
+    m() { printf '\036ORION:%s\n' "$1"; }
+    m status; g status --short --branch --untracked-files=all || exit $?
+    m diff; g diff --no-ext-diff; g diff --cached --no-ext-diff
+    m numstat; g diff --numstat; g diff --cached --numstat
+    m log; g log -n 40 --format='%h%x09%ar%x09%an%x09%s' 2>/dev/null
+    m branches; g branch --format='%(HEAD)%09%(refname:short)%09%(upstream:track)' 2>/dev/null
+    exit 0
+""".trimIndent()
