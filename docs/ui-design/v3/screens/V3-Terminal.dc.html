@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Project Terminal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.hdr{display:flex;align-items:center;height:52px;padding:0 8px;gap:4px;flex:none}
+.back{display:flex;align-items:center;font-size:17px;width:84px}
+.ttl{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.2}
+.ttl b{font-size:16px}
+.ttl span{font-size:12px;color:rgba(235,235,245,.62)}
+.more{width:84px;display:flex;justify-content:flex-end;padding-right:8px;color:#0A84FF}
+.tabs{display:flex;height:64px;border-top:.5px solid rgba(84,84,88,.6);background:rgba(22,22,24,.94);flex:none;padding-bottom:6px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;color:rgba(235,235,245,.55)}
+.tabs a.on{color:#0A84FF}
+.dot{position:relative}
+.dot i{position:absolute;top:-2px;right:-5px;width:8px;height:8px;border-radius:4px;background:#FF9F0A}
+.term{font:13.5px/1.6 'JetBrains Mono',ui-monospace,Consolas,monospace;white-space:pre;margin:0;color:#E5E5EA}
+.p{color:#30D158}.b{color:#64D2FF}.d{color:rgba(235,235,245,.45)}.r{color:#FF453A}
+.sess{height:32px;border-radius:16px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;flex:none}
+.keys{display:flex;gap:6px;padding:8px 10px;background:#1C1C1E;flex:none}
+.keys span{flex:1;height:38px;border-radius:8px;background:#3A3A3C;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.keys .on{background:#0A84FF}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div class="hdr">
+    <a href="V3-Home.dc.html" class="back"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M328 112L184 256l144 144"></path></svg>Home</a>
+    <div class="ttl"><b>tally-app</b><span>Claude is writing tests</span></div>
+    <span class="more"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><circle cx="256" cy="256" r="26"></circle><circle cx="346" cy="256" r="26"></circle><circle cx="166" cy="256" r="26"></circle><path d="M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg></span>
+  </div>
+
+  <div style="display: flex; gap: 8px; padding: 2px 16px 10px; flex: none">
+    <span class="sess" style="background: #2C2C2E; color: #fff">Terminal 1</span>
+    <span class="sess" style="background: #1C1C1E; color: rgba(235,235,245,.62)">npm test<span style="width: 6px; height: 6px; border-radius: 3px; background: #30D158"></span></span>
+    <span class="sess" style="background: #1C1C1E; color: #0A84FF; padding: 0 10px" aria-label="New terminal"><svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 112v288M400 256H112"></path></svg></span>
+  </div>
+
+  <div style="flex: 1; padding: 4px 14px; overflow: hidden">
+<pre class="term"><span class="p">~/tally-app</span> <span class="b">main</span> $ git status -s
+ <span class="r">M</span> src/lib/streak.ts
+<span class="r">??</span> src/lib/streak.test.ts
+<span class="p">~/tally-app</span> <span class="b">main</span> $ npm test streak
+
+<span class="d">&gt; tally-app@0.4.0 test</span>
+<span class="d">&gt; vitest run streak</span>
+
+ <span class="p">✓</span> counts consecutive days      <span class="d">2ms</span>
+ <span class="p">✓</span> resets after a missed day     <span class="d">1ms</span>
+ <span class="p">✓</span> handles an empty list         <span class="d">0ms</span>
+
+ Tests  <span class="p">3 passed</span> (3)
+ Time   412ms
+
+<span class="p">~/tally-app</span> <span class="b">main</span> $ <span style="background: #E5E5EA; color: #000"> </span></pre>
+  </div>
+
+  <div class="sec" style="font-size: 12.5px; text-align: center; padding: 6px 16px; flex: none">Ubuntu 24.04 · opens in this project’s folder · keeps running when you leave</div>
+  <div class="keys">
+    <span>esc</span><span>tab</span><span class="on">ctrl</span><span>alt</span><span>↑</span><span>↓</span><span>←</span><span>→</span>
+  </div>
+
+  <nav class="tabs" aria-label="Project">
+    <a href="V3-Chat.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M87.48 380c1.2-4.38-1.43-10.47-3.94-14.86a42.63 42.63 0 00-2.54-3.8 199.81 199.81 0 01-33-110C47.64 139.09 140.72 48 255.82 48 356.2 48 440 117.54 459.57 209.85a199 199 0 014.43 41.64c0 112.41-89.49 204.93-204.59 204.93-18.31 0-43-4.6-56.47-8.37s-26.92-8.77-30.39-10.11a31.14 31.14 0 00-11.13-2.07 30.7 30.7 0 00-12.08 2.43L81.5 462.78a15.92 15.92 0 01-4.66 1.22 9.61 9.61 0 01-9.58-9.74 15.85 15.85 0 01.6-3.29z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32"></path><circle cx="160" cy="256" r="32"></circle><circle cx="256" cy="256" r="32"></circle><circle cx="352" cy="256" r="32"></circle></svg>Chat</a>
+    <a href="V3-Files.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M440 432H72a40 40 0 01-40-40V120a40 40 0 0140-40h75.89a40 40 0 0122.19 6.72l27.84 18.56a40 40 0 0022.19 6.72H440a40 40 0 0140 40v240a40 40 0 01-40 40zM32 192h448" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Files</a>
+    <a href="V3-Terminal.dc.html" class="on"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg>Terminal</a>
+    <a href="V3-Changes.dc.html"><span class="dot"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 160l-64-64 64-64M207 352l64 64-64 64"></path><circle cx="112" cy="96" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><circle cx="400" cy="416" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><path d="M256 96h84a60 60 0 0160 60v212M255 416h-84a60 60 0 01-60-60V144" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><i></i></span>Changes</a>
+    <a href="V3-Run.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M112 111v290c0 17.44 17 28.52 31 20.16l247.9-148.37c12.12-7.25 12.12-26.33 0-33.58L143 90.84c-14-8.36-31 2.72-31 20.16z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg>Run</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

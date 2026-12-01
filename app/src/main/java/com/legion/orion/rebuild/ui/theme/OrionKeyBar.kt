@@ -136,6 +136,9 @@ fun KeyBar(
                         }
                     }
                 }
+                if (tool == OrionKeyTool.Terminal) {
+                    KeyButton("Enter", "Enter", { onKey(modifiers.consume("Enter")) }, visualHeight = height)
+                }
                 HideKey(onHide, height)
             }
             if (tool == OrionKeyTool.Terminal) {

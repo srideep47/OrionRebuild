@@ -1,0 +1,14 @@
+Orion includes the terminal-emulator and terminal-view libraries from Termux
+v0.118.3, commit 5b657c6adf4304e5198951ce815fe0205dcac29c.
+https://github.com/termux/termux-app/tree/5b657c6adf4304e5198951ce815fe0205dcac29c
+
+These two libraries are available under the Apache License, Version 2.0.
+Their authors include the Android Open Source Project, Jack Palevich and the
+Termux contributors. See Apache-2.0.txt and Upstream-LICENSE.md.
+https://github.com/termux/termux-app/discussions/4642
+
+WcWidth.java incorporates wcwidth data by Jeff Quast and work by Markus Kuhn.
+See wcwidth.txt for the associated notices.
+
+Orion adapts the terminal session to its own PTY, adds browser hand-off and
+hyperlink handling, and integrates the Android terminal view with Orion windows.

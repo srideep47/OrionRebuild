@@ -3,10 +3,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+dependencies {
+    api(project(":terminal:termux"))
+}
+
 android {
     namespace = "com.legion.orion.terminal"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
+    // The terminal renders on Canvas. The historical WebView assets remain in the checkout.
+    sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
     defaultConfig {
         minSdk = 28
         ndk { abiFilters += "arm64-v8a" }

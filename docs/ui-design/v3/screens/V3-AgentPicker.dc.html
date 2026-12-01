@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Pick an agent</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.lbl{font-size:13px;font-weight:600;color:rgba(235,235,245,.62);text-transform:uppercase;letter-spacing:.04em;padding:0 4px}
+.grp{border-radius:14px;background:#2C2C2E;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:60px;color:#fff}
+.row+.row{border-top:.5px solid rgba(84,84,88,.6)}
+.lg{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#000;flex:none}
+.nm{font-size:16px;font-weight:600}
+.sub{font-size:13px;color:rgba(235,235,245,.62)}
+.seg{display:flex;background:#3A3A3C;border-radius:9px;padding:2px}
+.seg span{flex:1;text-align:center;height:30px;line-height:30px;border-radius:7px;font-size:13.5px;font-weight:600}
+.seg .on{background:#636366}
+.setup{height:30px;border-radius:15px;background:#0A84FF;padding:0 14px;font-size:13.5px;font-weight:600;color:#fff;display:inline-flex;align-items:center}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; position: relative; overflow: hidden">
+  <div style="position: absolute; inset: 0; opacity: .4">
+    <div style="height: 52px; display: flex; align-items: center; justify-content: center; font-weight: 600">tally-app</div>
+    <div style="margin: 60px 16px 0 auto; width: 260px; height: 60px; border-radius: 20px; background: #0A84FF"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(0,0,0,.5)"></div>
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; top: 150px; background: #1C1C1E; border-radius: 22px 22px 0 0; display: flex; flex-direction: column; padding: 8px 16px 18px; gap: 14px">
+    <div style="width: 36px; height: 5px; border-radius: 3px; background: #48484A; align-self: center"></div>
+    <div style="display: flex; align-items: center">
+      <span style="width: 60px"></span>
+      <div style="flex: 1; text-align: center; font-size: 17px; font-weight: 600">Agent for this chat</div>
+      <a href="V3-Chat.dc.html" style="width: 60px; text-align: right; font-size: 16px; font-weight: 600">Done</a>
+    </div>
+
+    <div class="lbl">Ready</div>
+    <div class="grp">
+      <a href="V3-Chat.dc.html" class="row">
+        <span class="lg" style="background: #D97757">C</span>
+        <div style="flex: 1"><div class="nm">Claude</div><div class="sub">Signed in · Sonnet</div></div>
+        <svg width="22" height="22" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M416 128L192 384l-96-96"></path></svg>
+      </a>
+      <a href="V3-Chat.dc.html" class="row">
+        <span class="lg" style="background: #4285F4; color: #fff">A</span>
+        <div style="flex: 1"><div class="nm">Antigravity</div><div class="sub">Signed in · Hydrogen</div></div>
+      </a>
+      <a href="V3-Chat.dc.html" class="row">
+        <span class="lg" style="background: #fff">X</span>
+        <div style="flex: 1"><div class="nm">Codex</div><div class="sub">Signed in · GPT-5.5</div></div>
+      </a>
+    </div>
+
+    <div class="lbl">Not set up</div>
+    <div class="grp">
+      <div class="row">
+        <span class="lg" style="background: #8E8E93">G</span>
+        <div style="flex: 1"><div class="nm">Grok</div><div class="sub">Sign in with your xAI account</div></div>
+        <span class="setup">Set up</span>
+      </div>
+      <div class="row">
+        <span class="lg" style="background: linear-gradient(135deg,#4285F4,#9B72CB,#D96570); color: #fff">G</span>
+        <div style="flex: 1"><div class="nm">Gemini</div><div class="sub">Install and sign in · 1 min</div></div>
+        <span class="setup">Set up</span>
+      </div>
+    </div>
+
+    <div class="lbl">How hard should Claude think?</div>
+    <div class="seg"><span>Quick</span><span class="on">Normal</span><span>Deep</span></div>
+    <div class="sub" style="padding: 0 4px">Quick saves usage. Deep is slower and better for big changes. Model names are in Settings › Agents.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

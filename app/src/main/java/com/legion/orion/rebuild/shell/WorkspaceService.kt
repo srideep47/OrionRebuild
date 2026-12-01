@@ -2,10 +2,13 @@ package com.legion.orion.rebuild.shell
 
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import androidx.core.app.ServiceCompat
 import com.legion.orion.rebuild.ui.theme.OrionJobState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +39,7 @@ class WorkspaceService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
         // Complete Android's startForegroundService handshake even if a very short job has already exited.
-        startForeground(WorkNotifications.ONGOING_ID, store.alerts.ongoing(store.snapshot().jobs.filter { it.active }))
+        showForegroundJobs(store.snapshot().jobs.filter { it.active })
         observer?.cancel()
         observer = scope.launch {
             store.state.map { state ->
@@ -46,13 +49,19 @@ class WorkspaceService : Service() {
                     setCpuAwake(false)
                     if (stopSelfResult(lastStart)) stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
-                    startForeground(WorkNotifications.ONGOING_ID, store.alerts.ongoing(jobs))
+                    showForegroundJobs(jobs)
                     setCpuAwake(enabled && jobs.any { it.state == OrionJobState.Running })
                 }
             }
         }
         // Android process death invalidates PTYs/handles. Recovery needs explicit user intent.
         return START_NOT_STICKY
+    }
+
+    private fun showForegroundJobs(jobs: List<ShellJob>) {
+        val notification = store.alerts.ongoing(jobs)
+        val serviceType = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        ServiceCompat.startForeground(this, WorkNotifications.ONGOING_ID, notification, serviceType)
     }
 
     private val renew = object : Runnable {

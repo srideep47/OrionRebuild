@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — The model</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.65)}
+.lvl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(235,235,245,.55)}
+.box{border-radius:20px;background:#1C1C1E;padding:16px 18px;display:flex;flex-direction:column;gap:6px;color:#fff;outline:1px solid rgba(255,255,255,.08)}
+.box:hover{outline-color:#0A84FF;color:#fff}
+.t{font-size:18px;font-weight:700}
+.d{font-size:13.5px;line-height:1.45;color:rgba(235,235,245,.7)}
+.arrow{display:flex;align-items:center;justify-content:center;color:rgba(235,235,245,.5);font-size:13px;font-weight:600;gap:8px}
+.tab{flex:1;border-radius:16px;background:#2C2C2E;padding:12px 10px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;color:#fff}
+.tab:hover{background:#3A3A3C;color:#fff}
+.tab b{font-size:14px}
+.tab span{font-size:11.5px;color:rgba(235,235,245,.65);line-height:1.35}
+.pill{display:inline-flex;align-items:center;gap:6px;height:30px;border-radius:15px;background:#2C2C2E;padding:0 12px;font-size:12.5px;font-weight:600;color:#fff}
+</style>
+</helmet>
+<div class="o" style="width: 900px; height: 915px; background: #000; padding: 36px 40px; display: flex; flex-direction: column; gap: 18px">
+  <div>
+    <div style="font-size: 32px; font-weight: 700; letter-spacing: -0.02em">Home → Project → Tool</div>
+    <div class="sec" style="font-size: 16px; margin-top: 6px">Three levels. Everything a person does in Orion fits on this page.</div>
+  </div>
+
+  <div class="lvl">Level 1</div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+    <a href="V3-Home.dc.html" class="box" style="grid-column: span 2">
+      <span class="t">Home</span>
+      <span class="d">Your projects as cards, each saying what is happening in plain words. Below them, a few apps: Files, App Store, Settings. One “Ask Orion” bar on top.</span>
+    </a>
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <a href="V3-Activity.dc.html" class="box" style="padding: 12px 14px"><span style="font-weight: 700">Bell</span><span class="d" style="font-size: 12.5px">Needs you and running, from anywhere</span></a>
+      <a href="V3-Assistant.dc.html" class="box" style="padding: 12px 14px"><span style="font-weight: 700">Ask Orion</span><span class="d" style="font-size: 12.5px">The one global AI</span></a>
+    </div>
+  </div>
+
+  <div class="arrow"><span>Tap a project card</span><span style="font-size: 18px">↓</span><a href="V3-NewProject.dc.html" class="pill" style="margin-left: 12px">or + New project</a></div>
+
+  <div class="lvl">Level 2</div>
+  <a href="V3-Chat.dc.html" class="box">
+    <span class="t">A project</span>
+    <span class="d">Header: ‹ Home · project name · what’s happening. The same five tabs at the bottom of every project. Android Back returns to Home.</span>
+  </a>
+
+  <div class="arrow"><span>Pick a tab</span><span style="font-size: 18px">↓</span></div>
+
+  <div class="lvl">Level 3</div>
+  <div style="display: flex; gap: 10px">
+    <a href="V3-Chat.dc.html" class="tab"><b>Chat</b><span>Talk to Claude, Codex, Antigravity… Pick the agent at the top.</span></a>
+    <a href="V3-Files.dc.html" class="tab"><b>Files</b><span>Browse, open, edit. Back arrow returns to the folder.</span></a>
+    <a href="V3-Terminal.dc.html" class="tab"><b>Terminal</b><span>Ubuntu in this project’s folder.</span></a>
+    <a href="V3-Changes.dc.html" class="tab"><b>Changes</b><span>What changed and who changed it. Save with a message.</span></a>
+    <a href="V3-Run.dc.html" class="tab"><b>Run</b><span>One button to build and preview.</span></a>
+  </div>
+
+  <div style="flex: 1"></div>
+  <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+    <span class="sec" style="font-size: 13px; font-weight: 600">Optional, never required:</span>
+    <a href="V3-Split.dc.html" class="pill">Hold a tab: open it beside another</a>
+    <a href="V3-Desk.dc.html" class="pill">Monitor: same project, more room</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

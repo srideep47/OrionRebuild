@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.h2{font-size:20px;font-weight:700;letter-spacing:-0.01em}
+.card{border-radius:20px;background:#1C1C1E;padding:14px;display:flex;flex-direction:column;gap:10px;color:#fff}
+.card:hover{color:#fff;background:#232326}
+.tile{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#000;flex:none}
+.st{display:flex;align-items:center;gap:7px;font-size:14px}
+.bar{height:4px;border-radius:2px;background:#3A3A3C;overflow:hidden}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#fff}
+.app:hover{color:#fff}
+.ic{width:56px;height:56px;border-radius:15px;display:flex;align-items:center;justify-content:center;color:#fff}
+.btn{height:32px;border-radius:16px;padding:0 14px;font:600 13.5px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;flex:none;border:0}
+.round{width:40px;height:40px;border-radius:20px;background:#1C1C1E;display:flex;align-items:center;justify-content:center;color:#fff;position:relative}
+.badge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;border-radius:9px;background:#FF9F0A;color:#000;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #000}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; padding: 18px 16px 12px; gap: 16px; overflow: hidden">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <div style="flex: 1">
+      <div class="sec" style="font-size: 13px; font-weight: 600">Tuesday 1 December</div>
+      <div style="font-size: 32px; font-weight: 700; letter-spacing: -0.02em">Orion</div>
+    </div>
+    <a href="V3-Activity.dc.html" class="round" aria-label="Activity: 1 needs you, 2 running"><svg width="20" height="20" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M427.68 351.43C402 320 383.87 304 383.87 217.35 383.87 138 343.35 109.73 310 96c-4.43-1.82-8.6-6-9.95-10.55C294.2 65.54 277.8 48 256 48s-38.21 17.55-44 37.47c-1.35 4.6-5.52 8.71-9.95 10.53-33.39 13.75-73.87 41.92-73.87 121.35C128.13 304 110 320 84.32 351.43 73.68 364.45 83 384 101.61 384h308.88c18.51 0 27.77-19.61 17.19-32.57zM320 384v16a64 64 0 01-128 0v-16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="badge">1</span></a>
+    <a href="OS-Settings.dc.html" class="round" aria-label="Settings" style="background: linear-gradient(180deg,#7D7BFF,#5E5CE6); font-weight: 700">S</a>
+  </div>
+
+  <a href="V3-Assistant.dc.html" style="height: 48px; border-radius: 24px; background: #1C1C1E; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 10px; color: rgba(235,235,245,.62)">
+    <span style="width: 30px; height: 30px; border-radius: 15px; background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2); flex: none"></span>
+    <span style="flex: 1; font-size: 16px">Ask Orion…</span>
+    <span style="width: 34px; height: 34px; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 512 512" fill="rgba(235,235,245,.62)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M192 448h128M384 208v32c0 70.4-57.6 128-128 128h0c-70.4 0-128-57.6-128-128v-32M256 368v80"></path><path d="M256 320a78.83 78.83 0 01-56.55-24.1A80.89 80.89 0 01176 239V128a79.69 79.69 0 0180-80c44.86 0 80 35.14 80 80v111c0 44.66-35.89 81-80 81z"></path></svg></span>
+  </a>
+
+  <div style="display: flex; align-items: baseline"><span class="h2" style="flex: 1">Projects</span><a href="V3-NewProject.dc.html" style="font-size: 15px; font-weight: 600">+ New</a></div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <a href="V3-Chat.dc.html" class="card">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span class="tile" style="background: #64D2FF">T</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 600">tally-app</div><div class="sec" style="font-size: 13px">Habit tracker · Expo</div></div>
+        <span class="sec" style="font-size: 12.5px">now</span>
+      </div>
+      <div class="st"><span style="width: 8px; height: 8px; border-radius: 4px; background: #0A84FF"></span>Claude is writing tests<span class="sec" style="margin-left: auto; font-size: 13px">3 of 4</span></div>
+      <div class="bar"><div style="width: 75%; height: 100%; background: #0A84FF"></div></div>
+    </a>
+
+    <div class="card" style="outline: 1.5px solid rgba(255,159,10,.55)">
+      <a href="V3-Chat.dc.html" style="display: flex; align-items: center; gap: 12px; color: #fff">
+        <span class="tile" style="background: #BF5AF2">S</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 600">scribe-ai</div><div class="sec" style="font-size: 13px">Summariser · Python</div></div>
+        <span class="sec" style="font-size: 12.5px">6 min</span>
+      </a>
+      <div class="st"><span style="width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A"></span>Codex asked: “Where should the cache live?”</div>
+      <div style="display: flex; gap: 8px"><a href="V3-Chat.dc.html" class="btn" style="background: #0A84FF; color: #fff">Answer</a></div>
+    </div>
+
+    <a href="V3-Run.dc.html" class="card">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span class="tile" style="background: #FFD60A">N</span>
+        <div style="flex: 1; min-width: 0"><div style="font-size: 17px; font-weight: 600">orion-notes</div><div class="sec" style="font-size: 13px">Notes app · GTK</div></div>
+        <span class="sec" style="font-size: 12.5px">2 h</span>
+      </div>
+      <div class="st"><span style="width: 8px; height: 8px; border-radius: 4px; background: #30D158"></span>Build passed · ready to run</div>
+    </a>
+  </div>
+
+  <div class="h2">Apps</div>
+  <nav aria-label="Apps" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+    <a href="OS-Files.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF)"><svg width="28" height="28" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg></span>Files</a>
+    <a href="OS-Store.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#36A3FF,#0A6CFF)"><svg width="28" height="28" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M454.65 169.4A31.82 31.82 0 00432 160h-64v-16a112 112 0 00-224 0v16H80a32 32 0 00-32 32v216c0 39 33 72 72 72h272a72.22 72.22 0 0050.48-20.55 69.48 69.48 0 0021.52-50.2V192a31.75 31.75 0 00-9.35-22.6zM176 144a80 80 0 01160 0v16H176zm192 96a112 112 0 01-224 0v-16a16 16 0 0132 0v16a80 80 0 00160 0v-16a16 16 0 0132 0z"></path></svg></span>App Store</a>
+    <a href="OS-Desk.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#FF8A50,#E95420)"><svg width="26" height="26" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M16 352a48.05 48.05 0 0048 48h133.88l-4 32H144a16 16 0 000 32h224a16 16 0 000-32h-49.88l-4-32H448a48.05 48.05 0 0048-48v-48H16zm240-16a16 16 0 11-16 16 16 16 0 0116-16zM496 96a48.05 48.05 0 00-48-48H64a48.05 48.05 0 00-48 48v192h480z"></path></svg></span>Linux apps</a>
+    <a href="OS-Settings.dc.html" class="app"><span class="ic" style="background: linear-gradient(180deg,#8E8E93,#5A5A5F)"><svg width="30" height="30" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M256 176a80 80 0 1080 80 80.24 80.24 0 00-80-80zm172.72 80a165.53 165.53 0 01-1.64 22.34l48.69 38.12a11.59 11.59 0 012.63 14.78l-46.06 79.52a11.64 11.64 0 01-14.14 4.93l-57.25-23a176.56 176.56 0 01-38.82 22.67l-8.56 60.78a11.93 11.93 0 01-11.51 9.86h-92.12a12 12 0 01-11.51-9.53l-8.56-60.78A169.3 169.3 0 01151.05 393L93.8 416a11.64 11.64 0 01-14.14-4.92L33.6 331.57a11.59 11.59 0 012.63-14.78l48.69-38.12A174.58 174.58 0 0183.28 256a165.53 165.53 0 011.64-22.34l-48.69-38.12a11.59 11.59 0 01-2.63-14.78l46.06-79.52a11.64 11.64 0 0114.14-4.93l57.25 23a176.56 176.56 0 0138.82-22.67l8.56-60.78A11.93 11.93 0 01209.94 26h92.12a12 12 0 0111.51 9.53l8.56 60.78A169.3 169.3 0 01361 119l57.2-23a11.64 11.64 0 0114.14 4.92l46.06 79.52a11.59 11.59 0 01-2.63 14.78l-48.69 38.12a174.58 174.58 0 011.64 22.66z"></path></svg></span>Settings</a>
+  </nav>
+
+  <div style="flex: 1"></div>
+  <div class="sec" style="text-align: center; font-size: 12.5px">Android’s Back and Home work everywhere in Orion.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -397,6 +397,47 @@ object OrionIcons {
         }
     }
 
+    val Chat: ImageVector by lazy {
+        glyph("Chat") {
+            stroke("M12 4c4.7 0 8.5 3.2 8.5 7.2s-3.8 7.2-8.5 7.2c-1.1 0-2.1-.2-3.1-.5L4.5 19.8l1.2-3.7C4.3 14.8 3.5 13.1 3.5 11.2 3.5 7.2 7.3 4 12 4z",
+                1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Changes: ImageVector by lazy {
+        glyph("Changes") {
+            stroke(circle(6f, 6f, 2.2f), 1.7f)
+            stroke(circle(18f, 18f, 2.2f), 1.7f)
+            stroke("M6 8.2V13a4 4 0 0 0 4 4h5.6M18 15.8V11a4 4 0 0 0-4-4H8.4", 1.7f, cap = StrokeCap.Round)
+        }
+    }
+
+    val Wifi: ImageVector by lazy {
+        glyph("Wifi") {
+            stroke("M2.5 9a14 14 0 0 1 19 0M5.5 12.3a9.5 9.5 0 0 1 13 0M8.6 15.5a5 5 0 0 1 6.8 0", 2f, cap = StrokeCap.Round)
+            fill(circle(12f, 19f, 1.6f))
+        }
+    }
+
+    val Bluetooth: ImageVector by lazy {
+        glyph("Bluetooth") {
+            stroke("M7 7l10 10-5 4V3l5 4L7 17", 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Flashlight: ImageVector by lazy {
+        glyph("Flashlight") {
+            stroke("M8 3h8v4l-2 3v11h-4V10L8 7z", 1.8f, join = StrokeJoin.Round)
+            stroke("M12 13v2", 1.8f, cap = StrokeCap.Round)
+        }
+    }
+
+    val Moon: ImageVector by lazy {
+        glyph("Moon") {
+            fill("M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z")
+        }
+    }
+
     val catalog: Map<String, ImageVector> by lazy {
         listOf(
             Dictate, StopSession, Overview, Add, Return, Back, Reload,

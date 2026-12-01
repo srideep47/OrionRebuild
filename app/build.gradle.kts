@@ -32,6 +32,8 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testRuntimeOnly("org.json:json:20090211")
     implementation(project(":terminal"))
     implementation(project(":buildtools"))
     implementation(platform("androidx.compose:compose-bom:2025.01.01"))

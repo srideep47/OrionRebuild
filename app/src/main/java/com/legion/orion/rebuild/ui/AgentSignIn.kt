@@ -1,7 +1,7 @@
 package com.legion.orion.rebuild.ui
 
-import com.legion.orion.terminal.TerminalSession
 import java.io.File
+import java.net.URI
 
 /**
  * How each coding agent signs in on a phone. Device-code flows need no browser inside Linux and no
@@ -15,19 +15,24 @@ internal enum class SignInKind { DeviceCode, PasteCode, Interactive }
 internal data class SignInPlan(val kind: SignInKind, val command: String, val credentials: List<String>)
 
 internal fun Agent.signInPlan(): SignInPlan = when (this) {
-    Agent.Codex -> SignInPlan(SignInKind.DeviceCode, "codex login --device-auth", listOf("root/.codex/auth.json"))
-    Agent.Grok -> SignInPlan(SignInKind.DeviceCode, "grok login --device-auth", listOf("root/.grok/auth.json"))
-    Agent.Claude -> SignInPlan(SignInKind.PasteCode, "claude auth login --claudeai",
+    Agent.Codex -> SignInPlan(SignInKind.DeviceCode, "exec codex login --device-auth", listOf("root/.codex/auth.json"))
+    Agent.Grok -> SignInPlan(SignInKind.DeviceCode, "exec grok login --device-auth", listOf("root/.grok/auth.json"))
+    Agent.Claude -> SignInPlan(SignInKind.PasteCode, "exec claude auth login --claudeai",
         listOf("root/.claude/.credentials.json", "root/.claude/credentials.json"))
-    // These sign in on first launch inside their own interface. Links they open reach the Android browser.
-    Agent.Gemini -> SignInPlan(SignInKind.Interactive, "gemini", listOf("root/.gemini/oauth_creds.json"))
-    Agent.Antigravity -> SignInPlan(SignInKind.Interactive, "agy", emptyList())
+    Agent.Gemini -> SignInPlan(SignInKind.Interactive, "exec gemini", listOf("root/.gemini/oauth_creds.json"))
+    Agent.Antigravity -> SignInPlan(SignInKind.Interactive, """
+        if agy acp --help 2>&1 | grep -Eq '^[[:space:]]*--login([[:space:]=,]|$)'; then
+            exec agy acp --login
+        fi
+        exec agy
+    """.trimIndent(), emptyList())
 }
 
 internal enum class SignInPhase { Starting, Waiting, SignedIn, Failed }
 
 internal data class SignInState(
     val agent: Agent,
+    val attempt: Long,
     val phase: SignInPhase = SignInPhase.Starting,
     val url: String? = null,
     val code: String? = null,
@@ -35,20 +40,29 @@ internal data class SignInState(
 )
 
 /** Reads a sign-in CLI's output as it arrives and pulls out the link and the device code. */
-internal class SignInReader(private val onChange: (url: String?, code: String?) -> Unit) {
+internal class SignInReader(private val agent: Agent, private val onChange: (url: String?, code: String?) -> Unit) {
     private val text = StringBuilder()
     private var url: String? = null
     private var code: String? = null
 
     @Synchronized fun append(bytes: ByteArray) {
         text.append(String(bytes, Charsets.UTF_8))
-        // Hyperlinks (OSC 8), Orion's own browser hand-off (OSC 7777) and colours are not part of the text.
+        if (text.length > 32_768) text.delete(0, text.length - 32_768)
+        // The PTY can split a URL, code or escape sequence anywhere. Publish only delimited tokens.
         val plain = text.toString()
-            .replace(Regex("\u001b\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)"), " ")
-            .replace(Regex("\u001b\\[[0-?]*[ -/]*[@-~]"), "")
-            .replace('\r', '\n')
-        val nextUrl = url ?: URL.find(plain)?.value?.trimEnd('.', ',', ')', ']', '"', '\'')
-        val nextCode = code ?: CODE.find(plain)?.groupValues?.get(1)
+            .replace(OSC) {
+                val fields = it.groupValues[1].split(';', limit = 3)
+                if (fields.size == 3 && (fields[0] == "8" || fields.take(2) == listOf("7777", "open"))) {
+                    " ${fields[2]} "
+                } else " "
+            }
+            .substringBefore("\u001b]")
+            .replace(CSI, " ")
+        val nextUrl = url ?: URL.findAll(plain).map { it.value.trimEnd('.', ',', ')', ']') }.firstOrNull(::isSignInUrl)
+        val withoutUrls = plain.replace(URL, " ")
+        val nextCode = code ?: if (agent.signInPlan().kind == SignInKind.DeviceCode) {
+            CODE.find(withoutUrls)?.value ?: LABELED_CODE.find(withoutUrls)?.groupValues?.get(1)
+        } else null
         if (nextUrl != url || nextCode != code) {
             url = nextUrl
             code = nextCode
@@ -56,15 +70,25 @@ internal class SignInReader(private val onChange: (url: String?, code: String?) 
         }
     }
 
-    @Synchronized fun tail(): String = text.toString()
-        .replace(Regex("\u001b\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)"), " ")
-        .replace(Regex("\u001b\\[[0-?]*[ -/]*[@-~]"), "")
-        .lines().map(String::trim).filter(String::isNotEmpty).takeLast(3).joinToString(" ").take(240)
+    private fun isSignInUrl(value: String): Boolean {
+        val uri = runCatching { URI(value) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        if (uri.userInfo != null || host.startsWith("docs.") || host.startsWith("developers.")) return false
+        val domains = when (agent) {
+            Agent.Codex -> listOf("openai.com", "chatgpt.com")
+            Agent.Grok -> listOf("x.ai", "grok.com", "x.com")
+            Agent.Claude -> listOf("claude.com", "claude.ai", "anthropic.com")
+            else -> return false
+        }
+        return domains.any { host == it || host.endsWith(".$it") } && !uri.path.isNullOrBlank() && uri.path != "/"
+    }
 
     private companion object {
-        val URL = Regex("https://[^\\s\"'<>]+")
-        /** Match the shape, not the wording around it: codes print as ABCD-EFGH or ABCD-1234. */
-        val CODE = Regex("\\b([A-Z0-9]{4,}-[A-Z0-9]{4,})\\b")
+        val OSC = Regex("\u001b\\]([^\u0007\u001b]*)(?:\u0007|\u001b\\\\)")
+        val CSI = Regex("\u001b\\[[0-?]*[ -/]*[@-~]")
+        val URL = Regex("""https://[^\s\p{Cntrl}"'<>]+(?=[\s"'<>])""")
+        val CODE = Regex("""(?<![\w/-])[A-Z0-9]{4,12}-[A-Z0-9]{4,12}(?=[\s.,)])""")
+        val LABELED_CODE = Regex("""(?i:\bcode)\s*[:=]\s*([A-Z0-9]{6,12})(?=[\s.,)])""")
     }
 }
 
@@ -73,6 +97,3 @@ internal fun signedIn(agent: Agent, guest: (String) -> File): Boolean? {
     if (files.isEmpty()) return null
     return files.any { path -> guest(path).let { it.isFile && it.length() > 2 } }
 }
-
-/** A running sign-in, kept so a pasted code can reach the CLI and the flow can be cancelled. */
-internal class SignInSession(val agent: Agent, val terminal: TerminalSession)

@@ -2,21 +2,28 @@ package com.legion.orion.rebuild.runtime
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.os.Build
-import android.system.Os
+import android.util.Log
 import com.legion.orion.terminal.TerminalSession
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
+import java.io.IOException
 import java.util.zip.GZIPInputStream
 
 class LinuxRuntime(private val context: Context) {
     private val runtime = File(context.filesDir, "linux-v1")
     private val guest = File(runtime, "ubuntu")
     private val mutex = Mutex()
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
     suspend fun prepare(onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -53,7 +60,9 @@ class LinuxRuntime(private val context: Context) {
                 }
             }
             File(guest, "root/.hushlogin").createNewFile()
-            refreshDns()
+            connectivity.getLinkProperties(connectivity.activeNetwork)?.let { updateDns(it) }
+            // Agents read this to learn the phone, the Linux limits and how Orion builds and previews.
+            runCatching { AgentGuide(context, guest).write() }.onFailure { Log.w("OrionLinux", "Could not write the agent guide", it) }
         }
     }
 
@@ -125,8 +134,21 @@ class LinuxRuntime(private val context: Context) {
             .apply { environment().putAll(hostEnvironment()) }
             .start()
 
-    /** Where a project appears inside Linux. */
-    fun workspacePath(project: File) = "/workspaces/${project.name}"
+    /** Where a project appears inside Linux. Folders on the Orion drive keep their real path under /root. */
+    fun workspacePath(project: File) = drivePath(project) ?: "/workspaces/${project.name}"
+
+    /** The Orion drive on Android: Ubuntu's home folder, /root inside Linux. */
+    val drive: File get() = File(guest, "root")
+
+    private fun drivePath(project: File): String? {
+        val home = drive.canonicalPath
+        val path = project.canonicalPath
+        return when {
+            path == home -> "/root"
+            path.startsWith("$home/") -> "/root/" + path.removePrefix("$home/")
+            else -> null
+        }
+    }
 
     fun run(project: File, command: List<String>): ShellResult {
         val process = ProcessBuilder(arguments(project, command))
@@ -155,16 +177,19 @@ class LinuxRuntime(private val context: Context) {
     }
 
     private fun arguments(project: File, command: List<String>): List<String> {
-        val workspace = "/workspaces/${project.name}"
+        val onDrive = drivePath(project)
+        val workspace = onDrive ?: "/workspaces/${project.name}"
         File(guest, workspace.removePrefix("/")).mkdirs()
+        // Folders on the Orion drive are already inside Linux; only older projects need bind mounts.
+        val binds = if (onDrive != null) emptyList() else listOf(
+            "-b", "${project.absolutePath}:$workspace", "-b", "${project.absolutePath}:/workspace")
         return listOf(
             File(runtime, "proot").absolutePath,
             "--kill-on-exit", "--link2symlink", "-0", "-r", guest.absolutePath,
             "-b", "/dev",
             "-b", "/proc",
             "-b", "/sys",
-            "-b", "${project.absolutePath}:$workspace",
-            "-b", "${project.absolutePath}:/workspace",
+        ) + binds + listOf(
             "-w", workspace,
             "/usr/bin/env", "-i",
             "HOME=/root", "USER=root", "TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8",
@@ -180,19 +205,37 @@ class LinuxRuntime(private val context: Context) {
         "PROOT_TMP_DIR" to File(runtime, "tmp").absolutePath,
     )
 
-    private fun refreshDns() {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val servers = connectivity.getLinkProperties(connectivity.activeNetwork)
-            ?.dnsServers.orEmpty().mapNotNull { it.hostAddress?.substringBefore('%') }
-            .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
-        val etc = File(guest, "etc")
-        val next = File.createTempFile("resolv-", ".conf", etc)
-        try {
-            next.writeText(servers.joinToString("\n", postfix = "\n") { "nameserver $it" })
-            Os.rename(next.path, File(etc, "resolv.conf").path)
-        } finally {
-            next.delete()
+    /** A terminal can outlive the Wi-Fi, VPN or mobile network it was launched on. */
+    suspend fun watchDns() = withContext(Dispatchers.IO) {
+        callbackFlow {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+                    trySend(network to properties)
+                }
+            }
+            try {
+                connectivity.registerDefaultNetworkCallback(callback)
+            } catch (error: RuntimeException) {
+                Log.w("OrionLinux", "Network change notifications unavailable", error)
+                close()
+                return@callbackFlow
+            }
+            awaitClose { connectivity.unregisterNetworkCallback(callback) }
+        }.conflate().collect { (network, properties) ->
+            mutex.withLock {
+                if (network == connectivity.activeNetwork && File(runtime, ".ready").isFile) {
+                    try {
+                        updateDns(properties)
+                    } catch (error: IOException) {
+                        Log.w("OrionLinux", "Could not update the guest resolver", error)
+                    }
+                }
+            }
         }
+    }
+
+    private fun updateDns(properties: LinkProperties) {
+        updateGuestResolver(File(guest, "etc/resolv.conf"), properties.dnsServers.mapNotNull { it.hostAddress })
     }
 }
 

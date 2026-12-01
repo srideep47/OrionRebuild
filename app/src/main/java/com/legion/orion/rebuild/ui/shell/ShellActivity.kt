@@ -53,7 +53,8 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
             if (attention.isEmpty()) item {
                 ListCard(color = OrionColors.surface2) { OrionRow("Nothing needs you right now") }
             }
-            items(attention, key = { it.id }) { job ->
+            // Replacing a request must cancel taps and drafts that belonged to the previous one.
+            items(attention, key = { it.requestId ?: it.id }) { job ->
                 val shape = RoundedCornerShape(16.dp)
                 Column(Modifier.fillMaxWidth().background(OrionColors.surface2, shape)
                     .then(if (job.state == OrionJobState.Failed) Modifier.border(1.5.dp, OrionColors.failed.copy(alpha = .55f), shape) else Modifier)
@@ -76,7 +77,7 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
                             PillButton("Allow once", { respond(job, "allow") }, style = PillStyle.Primary)
                             PillButton("Deny", { respond(job, "deny") })
                         } else if (job.state == OrionJobState.NeedsYou && job.input == JobInput.Reply) {
-                            PillButton("Reply…", { replying = job.id; answer = "" }, style = PillStyle.Primary)
+                            PillButton("Reply…", { replying = job.requestId; answer = "" }, style = PillStyle.Primary)
                         }
                         PillButton(if (job.state == OrionJobState.Failed) "Open log" else "Open", { show(job) })
                         if (job.state == OrionJobState.Failed && job.restartable) {
@@ -84,7 +85,7 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
                                 enabled = running.none { it.windowId == job.windowId })
                         }
                     }
-                    if (replying == job.id) {
+                    if (replying != null && replying == job.requestId) {
                         OrionField(answer, { answer = it }, "Reply", focus = true, fill = OrionColors.surface1,
                             keyboard = androidx.compose.foundation.text.KeyboardOptions(
                                 capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences))

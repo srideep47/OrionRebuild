@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OrionRebuild"
 include(":app", ":terminal", ":buildtools")
+include(":terminal:termux")

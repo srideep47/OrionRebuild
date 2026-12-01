@@ -1,6 +1,7 @@
 package com.legion.orion.runtime.buildtools
 
 import android.content.Context
+import android.os.Build
 import java.io.File
 
 /**
@@ -25,6 +26,24 @@ class BuildToolchain(private val context: Context) {
 
     /** The JDK `java` launcher inside the extracted JDK image. */
     val javaBin: File get() = File(javaHome, "bin/java")
+
+    /** Environment for the bundled ARM64 JDK and any worker JVMs it launches. */
+    fun configureEnvironment(environment: MutableMap<String, String>) {
+        val lib = File(javaHome, "lib")
+        environment["HOME"] = root.absolutePath
+        environment["TMPDIR"] = File(root, "tmp").apply { mkdirs() }.absolutePath
+        environment["JAVA_HOME"] = javaHome.absolutePath
+        environment["LD_LIBRARY_PATH"] = "${File(lib, "server").absolutePath}${File.pathSeparator}${lib.absolutePath}"
+
+        // The x86 Android translator reports an unusable ARM cache block size to HotSpot 17.
+        // JAVA_TOOL_OPTIONS applies the workaround to the initial JVM and Gradle worker JVMs.
+        val abi = Build.SUPPORTED_ABIS.firstOrNull()
+        if (abi == "x86_64" || abi == "x86") {
+            val existing = environment["JAVA_TOOL_OPTIONS"].orEmpty()
+            val option = "-XX:-UseBlockZeroing"
+            environment["JAVA_TOOL_OPTIONS"] = if (existing.isBlank()) option else "$existing $option"
+        }
+    }
 
     fun buildToolsDir(version: String = DEFAULT_BUILD_TOOLS): File = File(androidSdk, "build-tools/$version")
     fun aapt2(version: String = DEFAULT_BUILD_TOOLS): File = File(buildToolsDir(version), "aapt2")

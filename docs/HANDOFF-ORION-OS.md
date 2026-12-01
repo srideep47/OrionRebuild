@@ -5,6 +5,235 @@ code today, what was measured on real phones, the decisions the owner made, and 
 Read it all before changing anything. The prompt for continuing the work is in
 [`docs/CHATGPT-PROMPT.md`](CHATGPT-PROMPT.md).
 
+### Magic7 Pro engineering check, 1 December
+
+The implementation work in this checkout starts from `44e1037`. Physical checks below use the
+side-by-side `com.legion.orion.rebuild.honorqa` install on the Magic7 Pro.
+
+- Antigravity ACP 1.5.20 acknowledged model `gemini-4-hydrogen` and `thought_level=low`.
+  Orion now selects the advertised configuration and waits for acknowledgement. A live second
+  turn recalled the first answer. Approvals from both Home and Chat created the expected QA
+  files in the selected project. A queued prompt received a reply, and Stop returned Chat to Ready.
+  The initial test exposed a queued reply merging into the previous bubble and a stale Stop summary.
+- The archived WebView build used 196,194 KiB app PSS plus 47,181 KiB for its bound renderer with
+  one terminal visible. This is a warm process total. Incremental terminal costs need matched
+  Home and terminal measurements on each build.
+- The native display uses the pinned Termux v0.118.3 emulator and Android view with Orion's existing
+  PTY and transcript recorder. The APK includes the module and `wcwidth` notices. The UI reads the
+  phone's child-process and battery status and offers Android's settings screens on request.
+- On the Magic7 Pro, the Codex device-code sheet produced a full code and opened the official
+  verification page. After browser authorization, Codex CLI 0.172.0 reported ChatGPT login inside
+  the QA Ubuntu guest. Its refreshed catalog listed `gpt-6.1-terra` and `gpt-5.6-terra`.
+  A read-only Codex run explicitly using `gpt-6.1-terra` corrected an off-by-one Python slice
+  supplied in the prompt and returned the expected sum of 30. The run finished in 14.8 seconds
+  with exit status 0. It did not exercise local file or shell tools. See `codex-terra-magic7.txt`.
+- The native QA build passed assembly and lint (0 errors, 8 warnings). Fifteen focused JVM
+  tests cover device-code parsing, ACP configuration and conversation turns, and terminal links.
+- During a network switch, the saved interactive Terra conversation stalled. Android had two
+  current DNS servers and Ubuntu still listed one old server. Opening a separate Ubuntu terminal
+  refreshed the resolver and the original turn completed. Terra ran `wc` on the existing QA file
+  and returned 7 bytes. A follow-up recalled 7 with zero tool calls. Its separate first-word-length
+  answer was off by one. See `codex-existing-chat-magic7.txt`.
+- Orion now observes default-network link changes and updates the guest resolver atomically.
+  An empty handover or duplicate DNS list leaves the existing file intact. The combined
+  native-terminal and DNS build passed 17 JVM tests and was installed over the Magic7 QA
+  package with the owner's approval. See `orion-native-network-device.apk` and
+  `native-terminal-qa.md` in the evidence folder below.
+- The new native terminal reopened the owner's persisted GPT-6.1 Terra conversation in its
+  original project. A post-update follow-up in that same conversation recalled 7 with zero tool
+  calls. The first Ubuntu prompt appeared by 0.585 seconds in the native capture and by 1.509
+  seconds in the old WebView capture. The native build had no bound WebView renderer.
+  Foreground Home-to-terminal median PSS changed by +12.88 MiB on the old build and
+  −1.41 MiB on the native build. The native delta is within measurement noise; the two
+  builds had different sets of running jobs following the update.
+- After the owner switched networks again, Android briefly had no default network, then
+  reported validated Wi-Fi. Ubuntu's resolver matched Android, and a fresh DNS lookup and
+  TLS connection succeeded. The already-open Terra process answered a new prompt with 19.
+  Nobody reopened a terminal or restarted Codex. The pre-switch DNS addresses were not
+  captured for this handover, so it demonstrates recovery without a manual refresh.
+- On the Magic7 Pro the native terminal delivered sticky Ctrl+C and Alt+B once, then delivered
+  the next key normally. All six extra keys produced the expected bytes. The input connection
+  reported the no-suggestions flag. Tapping an OSC 8 label and emitting OSC 7777 each opened the
+  intended URL in Brave. Returning through Home restored the saved viewport at row 55, with
+  matching terminal pixels and all transcript markers intact.
+- The integrated Home, project-filtered switcher and two-pane QA build passed 19 JVM tests and
+  lint reported 0 errors and 8 warnings. The Magic7 Pro accepted the side-by-side APK update.
+  The archived file is `orion-home-split-qa.apk`, SHA-256
+  `65ee787ce213bde7e869ae4f2839574f2bc360f08950dc59d6c37b8449b3782e`.
+- On the Magic7 Pro, dragging a switcher card header onto another opened both windows. An edit
+  saved in the upper pane was readable from the lower pane's Linux shell. After a divider drag,
+  Home and Switcher restored the original window IDs and divider fraction (0.63637). Taking the
+  editor full screen left the other shell running. The swipe and hold gestures opened Search,
+  notifications, Controls and Assistant. `phase2-shell-phone.md` links the 13 captures.
+- A visual comparison uncovered malformed Home icons on Android. The drawable resources now
+  separate the SVG arc flags explicitly. Orion also requests a transient Android navigation bar
+  to avoid a second visible gesture handle. In the API 36 emulator, rotating a live pair from
+  portrait to landscape moved the divider from horizontal to vertical. Both panes survived a
+  horizontal divider drag. The Search field accepted input and the keyboard dismissed normally.
+  On the revised Magic7 build, the Home screenshot showed a single bottom handle and complete
+  Files, Code, Git, Activity and Settings icons. `phase2-home-reference-before-after.png` compares
+  both phone captures with the supplied design. The phone's font scale during the check was 0.85.
+- The Android counter sample was imported as source, edited in Orion, then compiled and signed on
+  the Magic7 Pro in 51.798 s. The 12,685-byte debug APK has SHA-256
+  `7c8a279ac2f9894bb7b344f17554e52b9080d758d30d847d28a96def00772781`. Installed through ADB
+  in the API 36 emulator, it displayed the edited title, counted from zero to three and restored
+  three after a cold restart. `android-app-proof/` contains the APK, source, build log and captures.
+- With the owner's approval, the Magic7 Pro now allows the QA app to request APK installation.
+  Android reported `REQUEST_INSTALL_PACKAGES: allow`. For the counter install, Android presented
+  a separate confirmation, followed by Honor App Lock asking the owner to authenticate for Google
+  Play Store. The per-source setting is intentionally left enabled.
+- After owner authentication, Android recorded `com.legion.orion.rebuild.honorqa` as the counter's
+  installer. The installed bytes matched the phone-built APK. Orion's Launch action opened the
+  edited title, two taps advanced 8 → 9 → 10, and another Launch after stopping only the sample
+  restored 10. Android's exit history attributes the Orion workspace process restart during this
+  test to `REQUEST_INSTALL_PACKAGES changed` when the source setting was granted. That restart
+  interrupted the running Terra process. See `android-app-proof/orion-exit-history-selected.txt`.
+- The PC's API 36 x86_64 emulator initially failed inside the bundled ARM64 Java VM at compiler
+  startup. On x86 hosts Orion now disables HotSpot's block-zeroing optimization for the bundled
+  JVM. The normal **Build APK** action subsequently compiled, signed and verified a starter in
+  170.341 s. The emulator's generated APK also passed an independent signature and launcher
+  check. The Orion APK containing this change is `orion-android-x86-jdk-qa.apk`, SHA-256
+  `9a86693fe82fea966f4cbd5b6afef27d3de51a378e6e3ceed426528384d44444`.
+  The offline checkout build passed 19 JVM tests and lint reported 0 errors and 9 warnings.
+  On the Magic7 Pro this final build reopened the existing counter APK with Launch available,
+  retained the QA install-source permission, and resumed the owner's saved GPT-6.1 Terra chat
+  in its original project in Terminal 7.
+- On the final build the Grok CLI generated a device code. Orion displayed it in its sign-in
+  sheet, copied it to the phone clipboard, and opened the xAI account page in Brave for the
+  owner. The owner approved the CLI. On the Magic7, Grok 1.0.97 listed the model catalog and
+  `grok-4.7-build-fast` returned 41 for 29 + 12 in eight seconds, with a successful exit.
+  See `grok-signin-sheet-crop.png`, `grok-approved-magic7.txt` and `phase2-final-magic7.txt`.
+- Evidence on the QA PC is stored under `%LOCALAPPDATA%\OrionQA\2026-12-01`. The file
+  `acp-wire-shapes.txt` contains protocol field names and acknowledged configuration values.
+
+### Honor Play provider checks, 1 December
+
+The physical Honor Play (COR-AL00, Android 9 / API 28) received an in-place update of the
+side-by-side QA app. The existing **Honor Core QA** project opened. Its ARM64 guest ran Python
+3.12.3, Git 2.43.0 and a SQLite calculation. A tap on the terminal's Enter button created the
+requested test file. The project terminal also created a separate 76-byte fixture.
+
+After the owner signed in through Brave, source-built Codex 0.172.0 (`gpt-6.1-terra`) and
+Grok Build 1.0.45 (Grok 4.7 High) each ran a project command from Orion Chat and returned the
+independently measured 76. Neither prompt supplied the expected size. Codex requested
+one-time approval when the guest sandbox could not start. The Grok permission card recorded
+“Yes, and don't ask again for bash commands”. The original cards on this narrow screen could
+clip the other choices. Evidence is in `%LOCALAPPDATA%\OrionQA\2026-12-01\honor-play-current`.
+
+After Google sign-in, Antigravity CLI 1.5.21 acknowledged `gemini-4-hydrogen` and
+`thought_level=low`. Orion displayed **Gemini 4 Hydrogen · Low**. From that chat the operator
+approved `sha256sum play-qa-acbcee.txt`. The reply matched all 64 characters of an independent
+SHA-256 of the file. In the same chat the operator denied a proposed file creation. The chat
+returned to Ready and the file was absent in the guest. See `hydrogen-ui-play.json`,
+`hydrogen-live-approval.png` and `hydrogen-denied-result.png`.
+
+Four physical taps on the Play also checked the Grok approval layout with disposable local
+requests. The same card and ACP response code ran in a separate test app. Each option delivered
+its original ID (`allow-once`, `reject-once`, `always-allow`, `reject-always`). The long labels
+wrapped and each target measured 608 × 96 pixels. The test sent no decisions to the user's Grok
+account. See `honor-play-approval-card/phone-1796143854084959200/wire-receipts.json` in the
+dated evidence folder.
+
+In two fresh QA directories, the signed-in Grok 1.0.45 backend also requested permission to read
+a marker file. Allowing once returned the independently generated marker to the model. Rejecting
+once cancelled the turn and withheld the other marker from both tool output and model reply.
+The files' checksums and existing project and account settings were preserved. These live ACP
+read requests offered three choices. The separate four-button screen test used Grok's Bash labels.
+
+The final Honor Play QA APK is `orion-play-swiftkey-final-qa.apk`, SHA-256
+`146c162954dfd5a4430fe085b540e068b7235f693915fcb30151ae2cc6126688`. SwiftKey previously
+capitalized the first letter in a fresh terminal and sometimes kept the last word in its composing
+buffer when the operator tapped Orion's Enter button. The terminal now requests exact input,
+supplies its starting cursor position and commits pending composition before sending the key.
+On the installed build, actual SwiftKey taps entered lowercase `pwd` in a fresh terminal and
+Orion Enter returned the project directory with the keyboard visible and hidden. An explicit
+Shift+A in `echo A` printed `A`. The raw PTY check also verified one Enter for pending composed
+text and preserved Unicode. The offline suite passed all 27 tests. Lint reported 0 errors and
+9 warnings. See `swiftkey-final-pwd-visible.png`, `swiftkey-final-explicit-A.png`,
+`swiftkey-final-pwd-hidden.png` and `terminal-composition-emulator-validation.txt`.
+
+### Agent interfaces
+
+The project agent tiles open Orion's graphical chat. The Chat/Terminal control opens the vendor's
+local CLI in the same project. **Home → App Store → Official apps** also opens the vendor's own
+service in an Orion browser window or through Android. Its account and workspace belong to the
+provider. The web window exposes **Open in Android** for sites that require the full browser to
+sign in. Each provider remains responsible for publishing updates to its hosted UI.
+
+| Provider | Local project interface | Official graphical service and source |
+| --- | --- | --- |
+| OpenAI | Codex `app-server` over stdio with the installed Codex login | [ChatGPT](https://chatgpt.com/), [Codex on the web](https://chatgpt.com/codex). The [Apache-2.0 source](https://github.com/openai/codex/tree/3d86e43b075adeba2193ec5c22ac92f55afd82e6) in `upstream/codex` includes the Codex terminal UI and app-server protocol. |
+| xAI | Grok Build `agent stdio` over ACP with the saved Grok login | [Grok](https://grok.com/). The [Apache-2.0 source](https://github.com/xai-org/grok-build/tree/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8) in `upstream/grok-build` includes its terminal UI. This snapshot identifies itself as 1.0.45. The QA guest's vendor binary is 1.0.97. |
+| Anthropic | Orion talks to the official Claude Code CLI's structured stream. Embedded use requires a supported API or cloud credential. The terminal offers the vendor's own sign-in flow. | [Claude Code for the web](https://claude.ai/code). See [Anthropic's integration terms](https://code.claude.com/docs/en/legal-and-compliance). |
+| Google | Antigravity `agy acp` uses the guest's authenticated local CLI | [Antigravity](https://antigravity.google.com/), [Google's ACP integration](https://antigravity.google/docs/ide/extensions/acp). |
+
+The pinned Git submodules carry their original licenses and notices. Initialize them with
+`git submodule update --init upstream/codex upstream/grok-build`. A verified source-built executable
+can be kept separately at `/opt/orion/source-builds/<agent>/bin/<agent>` in Ubuntu, where `<agent>` is
+`codex` or `grok`. The agent's Official apps sheet then offers **Source-built terminal**.
+
+The integrated UI APK `orion-agent-ui-touch-qa.apk` has SHA-256
+`a0bb61b5e71b5a347c042785fe1ec375d935d648f88aa5de6d7444da2df2eed9`. It passed 24 JVM tests and
+lint reported 0 errors and 9 warnings. On the Magic7 Pro, Enter sent one carriage return with the
+keyboard open and closed. Both mouse-tracking modes (1000 and 1003) delivered the tapped cell's
+press and release to the running program. Wheel events, text selection, and opening the keyboard
+in a mouse-aware program also passed. See `terminal-touch-qa/README.md` in the QA evidence folder.
+
+On the Magic7 Pro, the operator opened three new project chats, typed a different arithmetic
+prompt into each Android text field and tapped Send. Codex (`gpt-6.1-terra`, xhigh) returned
+85 for 37 + 48. Grok Build (Grok 4.7, High) returned 81 for 54 + 27. Antigravity (Gemini 4
+Hydrogen, Low) returned 87 for 63 + 24. See `native-provider-chats-magic7.txt` and
+`native-agent-uis-magic7.png`. The emulator also opened all five official web entries, including
+both ChatGPT and Codex on the web. Their observed page titles are in `vendor-pages-emulator.json`.
+
+The official Claude Code ARM64 CLI 2.1.333 initialized on the Magic7 Pro. The guest needs an
+Anthropic API or supported cloud credential for a live integrated reply. The APK
+`orion-agent-ui-final-qa.apk` (`340ba3e4dbbb5685ae6cc8eea9afbc653381b4a548986fc2606e2306407b8ff0`)
+passed 25 JVM tests and lint reported 0 errors and 9 warnings. The phone displayed the sign-in
+guidance once on that build. The owner selected **Haiku only** for Claude Code testing. With the
+owner's subscription subsequently signed in, the unmodified CLI ran `--model haiku` on the
+Magic7 Pro and answered 43 for 16 + 27. The provider reported `claude-haiku-5-5` as the sole
+model used. See `claude-haiku-terminal-magic7.json`. Select Haiku explicitly before a test
+prompt in the vendor web UI as well.
+
+The Magic7 Pro then received `orion-haiku-source-grok-qa.apk`, SHA-256
+`06f05cb7e1aa41485cd8cd1b338b76c13f2c9dde8cac39e2f29bdcb5555e1630`. All 26 JVM tests passed.
+Lint reported 0 errors and 9 warnings. On the phone, opening the Claude Code project tile and
+switching to Terminal started two distinct CLI sessions. Their process arguments contained
+`--model haiku` with no fallback model. The integrated chat also passed `--bare`. The official
+terminal retained its provider sign-in. Production builds retain the user's Claude model choice.
+
+The installed `orion-haiku-grok-isolated-qa.apk` has SHA-256
+`7f335a3f1c695e0b4943ffc3d3cca462627de99b5669e630a1138e44717872d8` and passed the same 26
+tests and lint. The source-built Grok runs with automatic updates disabled and a separate
+leader socket. Its ARM64 binary is 284,041,328 bytes, SHA-256
+`0317c434e238cd7c3dadabfdb3de550b59e11ec988be6440c6119737043ba9df`. The Magic7 reported
+`grok 1.0.45 (2bdd1d6a6369)` and displayed the terminal UI. In the QA project the operator
+opened **Grok Build → Official apps → Source-built terminal → Chat**, submitted a byte-count
+prompt and approved the displayed command with **Yes, proceed**. Grok returned 5 and the chat
+became Ready. The existing Grok install remains available at 1.0.97. See
+`source-grok-chat-magic7.json` and `arm64-source-builds/grok-1.0.45-2bdd1d6-aarch64-linux-gnu/`.
+
+The Magic7 also ran source-built Codex 0.172.0. Its CLI SHA-256 is
+`6bc413028154f60848cb73a26da87a1af99678ca6bb151413fd2c00ad61ce1a6`. File tools use
+the matching `codex-code-mode-host`, SHA-256
+`438387527d2dc395591daac0a908d6af41c8286cbb9fc5d8156c26c41555bdbd`. The project picker
+opened the source terminal and Chat. A fresh GPT-6.1 Terra chat received a QA fixture name.
+Its prompt withheld the contents and byte count. Codex could not establish bubblewrap's
+app-server socket mount isolation in the stock Android guest. Orion showed a one-time
+approval for a filename search and then for the exact `find`/`wc` command. The command
+finished and Terra reported 40, matching the independent count. See
+`source-codex-file-result-magic7.json` and `source-codex-read-approval-magic7.png`.
+The full offline suite passed 27 tests after adding a Codex Stop regression. The APK's runtime
+code is unchanged by the test. The [source build instructions](../tools/agents/README.md)
+cover both upstream checkouts, the helper programs and their notices.
+
+On the same Magic7 QA install, Android recorded a separate `iAwareR[LowMem](fg-service)`
+SIGKILL at 17:40 local time during the PC build. Orion recovered its saved window records and
+marked the running jobs interrupted. After the file-tool checks, Orion's window search
+reopened Terminal 14 and the operator verified the owner's original Terra process and session
+in its original project. The planned unplugged screen-off test remains deferred.
+
 ---
 
 ## 1. The vision (the owner's words, condensed)
@@ -121,11 +350,14 @@ Found on the emulator and the phones, all fixed (uncommitted):
 - Terminal icon (`OrionIcons.Terminal`), "Review diff" only on code windows, Browser hides the keyboard on Go.
 
 ### 4.2 Typing in terminals and code fields
-SwiftKey was capitalising, auto-correcting and inserting spaces into shell commands. `TerminalView` now reports
-`TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | TYPE_TEXT_FLAG_NO_SUGGESTIONS` (the Termux approach). Command, package,
-file-name and URL fields use `CodeKeyboard`; the code editor uses a password-type keyboard (no suggestions;
-text stays visible). Verified exact on the phone. Note: adb's burst injection (dozens of keys in ms) can still
-double letters; human-speed typing is exact. Check with a Bluetooth keyboard.
+
+`TerminalView` uses `TYPE_TEXT_VARIATION_PASSWORD` with a text-class, multiline, no-suggestions
+input connection. The terminal renders its own text and keeps it visible. On the Honor Play,
+SwiftKey preserved the first lowercase command and an intentional capital. The code editor also
+uses a password-type keyboard. Chat, command, package, file-name and URL fields use `CodeKeyboard`.
+The Play chat composer preserved the exact `.txt` name when entering a project-file prompt.
+Android's `adb input` can duplicate characters when injecting keys in bursts. Physical Bluetooth
+keyboard coverage remains separate from the on-screen keyboard tests above.
 
 ### 4.3 Tool windows rebuilt to the design (`ToolWindows.kt`, new)
 Files, Editor (line numbers that stay aligned with wrapping, light syntax highlighting, undo, key bar), Terminal
@@ -155,16 +387,15 @@ Window panes are black; panels draw their own surface1 cards. Old Material panel
   device-code flows. `AgentSignIn.kt` + the sign-in sheet in `ToolWindows.kt`:
   Codex `codex login --device-auth`, Grok `grok login --device-auth` (both flags confirmed on the phone),
   Claude `claude auth login --claudeai` (paste the code back), Gemini/Antigravity interactive. Orion reads the
-  link and code, shows them natively, copies the code, opens the page. **Built and installed; not yet
-  completed by a person** (the phone locked).
+  link and code, shows them natively, copies the code, and opens the page. On the Magic7 Pro the owner
+  completed the Codex flow in Brave. See the engineering check above for the individual provider results.
 - **Native chat over ACP** (`AgentChat.kt`, `ChatWindow.kt`, new; Agent Client Protocol = JSON-RPC over the
   agent's stdin/stdout). `agy acp` (Antigravity) and `gemini --experimental-acp` open in Orion's chat window:
   streamed replies, thoughts, tool calls with diff counts, plans, permission cards (`session/request_permission`
-  → job **NeedsYou**, answerable from Home/notifications), Stop (`session/cancel`), queued messages. Tries
-  `--effort low` first, picks a model containing "hydrogen" via `session/set_model` when offered. Chat/Terminal
-  switch. **It compiles; it has never been run.** The owner is signed in to Antigravity on the Magic7 Pro and
-  wants it tested with model **Hydrogen at Low effort**. First run will need the ACP event shapes checked
-  against what `agy acp` actually sends (log stdout to a file and compare).
+  → job **NeedsYou**, answerable from Home/notifications), Stop (`session/cancel`), queued messages, and a
+  Chat/Terminal switch. The Magic7 Pro run verified the negotiated Hydrogen model, Low effort, a second
+  conversational turn, tool approval from Home and Chat, queued input, and Stop. See the engineering
+  check above for the observed issues and the location of the protocol evidence.
 - Installed on the Magic7 Pro test copy: Codex 0.172.0, Grok 1.0.96, Antigravity 1.5.20.
 
 ### 4.6 Orion OS redesign
@@ -284,5 +515,5 @@ window with a small permissioned SDK (files, windows, notifications, DND, Assist
 - Performance hygiene: baseline profiles, R8, newest Compose BOM, only compose visible windows.
 
 **Known open issues:** Honor Play lacks blur (API 28); Overview shows numbered titles for duplicate windows;
-adb burst typing doubles letters (verify real keyboards); ACP chat untested; sign-in sheets untested by a person;
-project creation leaves "No project" windows if tools are opened before a project exists.
+adb burst typing can double letters (verify real keyboards); project creation leaves "No project" windows
+if tools are opened before a project exists.

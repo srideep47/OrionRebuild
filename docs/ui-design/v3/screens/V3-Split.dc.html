@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Split</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.hdr{display:flex;align-items:center;height:52px;padding:0 8px;gap:4px;flex:none}
+.back{display:flex;align-items:center;font-size:17px;width:84px}
+.ttl{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.2}
+.ttl b{font-size:16px}
+.ttl span{font-size:12px;color:rgba(235,235,245,.62)}
+.more{width:84px;display:flex;justify-content:flex-end;padding-right:8px;color:#0A84FF}
+.tabs{display:flex;height:64px;border-top:.5px solid rgba(84,84,88,.6);background:rgba(22,22,24,.94);flex:none;padding-bottom:6px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;color:rgba(235,235,245,.55)}
+.tabs a.on{color:#0A84FF}
+.pane{border-radius:16px;background:#1C1C1E;overflow:hidden;display:flex;flex-direction:column}
+.ph{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13.5px;font-weight:600;border-bottom:.5px solid rgba(84,84,88,.5);flex:none}
+.term{font:12.5px/1.6 'JetBrains Mono',ui-monospace,Consolas,monospace;white-space:pre;margin:0;color:#E5E5EA;padding:8px 12px}
+.menu{position:absolute;border-radius:14px;background:rgba(44,44,46,.97);box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden;width:230px}
+.mi{display:flex;align-items:center;gap:10px;padding:0 14px;height:46px;font-size:15.5px}
+.mi+.mi{border-top:.5px solid rgba(84,84,88,.6)}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div class="hdr">
+    <a href="V3-Home.dc.html" class="back"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M328 112L184 256l144 144"></path></svg>Home</a>
+    <div class="ttl"><b>tally-app</b><span>Chat + Terminal</span></div>
+    <span class="more"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><circle cx="256" cy="256" r="26"></circle><circle cx="346" cy="256" r="26"></circle><circle cx="166" cy="256" r="26"></circle><path d="M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg></span>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 4px 10px 10px; overflow: hidden">
+    <div class="pane" style="flex: 1.1">
+      <div class="ph"><svg width="16" height="16" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M398 81.84A227.4 227.4 0 00255.82 32C194.9 32 138 55.47 95.46 98.09 54.35 139.33 31.82 193.78 32 251.37a215.66 215.66 0 0035.65 118.76l.19.27c.28.41.57.82.86 1.22s.65.92.73 1.05l.22.4c1.13 2 2 4.44 1.23 6.9l-18.42 66.66a29.13 29.13 0 00-1.2 7.63A25.69 25.69 0 0076.83 480a29.44 29.44 0 0010.45-2.29l67.49-24.36.85-.33a14.75 14.75 0 015.8-1.15 15.12 15.12 0 015.37 1c1.62.63 16.33 6.26 31.85 10.6 12.9 3.6 39.74 9 60.77 9 59.65 0 115.35-23.1 156.83-65.06C457.36 365.77 480 310.42 480 251.49a213.5 213.5 0 00-4.78-45c-10.34-48.62-37.76-92.9-77.22-124.65zM87.48 380zM160 288a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg><span style="flex: 1">Chat · Claude</span></div>
+      <div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 10px">
+        <div style="align-self: flex-end; max-width: 85%; background: #0A84FF; border-radius: 18px 18px 6px 18px; padding: 8px 12px; font-size: 14.5px">Run the tests again and fix what fails</div>
+        <div style="font-size: 14.5px; line-height: 1.45">One failure in the time-zone case. I’m fixing <b>byLocalDate</b> now; watch the terminal below.</div>
+      </div>
+    </div>
+    <div style="height: 22px; display: flex; align-items: center; justify-content: center"><span style="width: 44px; height: 5px; border-radius: 3px; background: #636366"></span></div>
+    <div class="pane" style="flex: 1">
+      <div class="ph"><svg width="16" height="16" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg><span style="flex: 1">Terminal 1</span><span class="sec" style="display: flex" aria-label="Close pane"><svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M289.94 256l95-95A24 24 0 00351 127l-95 95-95-95a24 24 0 00-34 34l95 95-95 95a24 24 0 1034 34l95-95 95 95a24 24 0 0034-34z"></path></svg></span></div>
+<pre class="term"><span style="color: #30D158">~/tally-app</span> $ npm test -- --watch
+ <span style="color: #30D158">✓</span> counts consecutive days
+ <span style="color: #30D158">✓</span> resets after a missed day
+ <span style="color: #30D158">✓</span> handles an empty list
+ <span style="color: #FF453A">✗</span> respects the user’s time zone
+   <span style="color: rgba(235,235,245,.5)">expected 4, received 3</span></pre>
+    </div>
+    <div class="sec" style="font-size: 12.5px; text-align: center">Drag the bar to resize. Tap × to go back to one.</div>
+  </div>
+
+  <nav class="tabs" aria-label="Project">
+    <a href="V3-Chat.dc.html" class="on"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M398 81.84A227.4 227.4 0 00255.82 32C194.9 32 138 55.47 95.46 98.09 54.35 139.33 31.82 193.78 32 251.37a215.66 215.66 0 0035.65 118.76l.19.27c.28.41.57.82.86 1.22s.65.92.73 1.05l.22.4c1.13 2 2 4.44 1.23 6.9l-18.42 66.66a29.13 29.13 0 00-1.2 7.63A25.69 25.69 0 0076.83 480a29.44 29.44 0 0010.45-2.29l67.49-24.36.85-.33a14.75 14.75 0 015.8-1.15 15.12 15.12 0 015.37 1c1.62.63 16.33 6.26 31.85 10.6 12.9 3.6 39.74 9 60.77 9 59.65 0 115.35-23.1 156.83-65.06C457.36 365.77 480 310.42 480 251.49a213.5 213.5 0 00-4.78-45c-10.34-48.62-37.76-92.9-77.22-124.65zM87.48 380zM160 288a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg>Chat</a>
+    <a href="V3-Files.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M440 432H72a40 40 0 01-40-40V120a40 40 0 0140-40h75.89a40 40 0 0122.19 6.72l27.84 18.56a40 40 0 0022.19 6.72H440a40 40 0 0140 40v240a40 40 0 01-40 40zM32 192h448" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Files</a>
+    <a href="V3-Terminal.dc.html" class="on"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg>Terminal</a>
+    <a href="V3-Changes.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 160l-64-64 64-64M207 352l64 64-64 64"></path><circle cx="112" cy="96" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><circle cx="400" cy="416" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><path d="M256 96h84a60 60 0 0160 60v212M255 416h-84a60 60 0 01-60-60V144" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Changes</a>
+    <a href="V3-Run.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M112 111v290c0 17.44 17 28.52 31 20.16l247.9-148.37c12.12-7.25 12.12-26.33 0-33.58L143 90.84c-14-8.36-31 2.72-31 20.16z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg>Run</a>
+  </nav>
+
+  <div class="menu" style="right: 14px; bottom: 76px">
+    <div class="mi"><svg width="20" height="20" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M368 96H144a16 16 0 010-32h224a16 16 0 010 32zM400 144H112a16 16 0 010-32h288a16 16 0 010 32zM419.13 448H92.87A44.92 44.92 0 0148 403.13V204.87A44.92 44.92 0 0192.87 160h326.26A44.92 44.92 0 01464 204.87v198.26A44.92 44.92 0 01419.13 448z"></path></svg>Open beside</div>
+    <div class="mi"><svg width="20" height="20" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M384 224v184a40 40 0 01-40 40H104a40 40 0 01-40-40V168a40 40 0 0140-40h167.48M336 64h112v112M224 288L440 72" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Open in new window</div>
+    <div class="mi"><svg width="20" height="20" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><rect x="32" y="64" width="448" height="320" rx="32" ry="32" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 448l-8-64h-80l-8 64h96z"></path><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M368 448H144"></path><path d="M32 304v48a32.09 32.09 0 0032 32h384a32.09 32.09 0 0032-32v-48zm224 64a16 16 0 1116-16 16 16 0 01-16 16z"></path></svg>Send to monitor</div>
+  </div>
+  <div style="position: absolute; right: 120px; bottom: 214px; width: 0; height: 0"></div>
+  <div style="position: absolute; left: 16px; right: 260px; bottom: 82px; border-radius: 12px; background: rgba(10,132,255,.16); outline: 1px dashed rgba(10,132,255,.6); padding: 8px 10px; font-size: 12px; color: #64D2FF; line-height: 1.35">Hold any tab to see this menu.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

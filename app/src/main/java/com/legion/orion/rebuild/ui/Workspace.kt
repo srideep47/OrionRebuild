@@ -66,7 +66,7 @@ internal fun Setup(state: WorkspaceUiState, retry: () -> Unit) {
 
 private val starterDetail = mapOf(
     Starter.Empty to "Empty folder, ready for any stack",
-    Starter.Android to "Kotlin, Gradle, APK built on the phone",
+    Starter.Android to "Java, APK built on the phone",
     Starter.Native to "C with a native ARM64 build",
 )
 
@@ -150,65 +150,46 @@ private fun FormRow(label: String, field: @Composable () -> Unit) {
 internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modifier, keys: Boolean = true) {
     val position = LocalWindowPosition.current
     var view by remember(session) { mutableStateOf<TerminalView?>(null) }
-    var rendererLost by remember(session) { mutableStateOf(false) }
+    val modifiers = remember(session) { OrionKeyModifiers() }
     Column(modifier.fillMaxWidth()) {
-        if (rendererLost) {
-            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
-                Text("Android closed the terminal display.")
-                TextButton(onClick = { rendererLost = false }) { Text("Reconnect terminal display") }
-            }
-        } else key(session) {
+        key(session) {
             AndroidView(
                 factory = { context ->
-                    android.widget.FrameLayout(context).apply {
-                        val terminal = TerminalView(
-                            context, session, position?.value("terminal") ?: -1,
-                            onRendererGone = { lost ->
-                                if (view === lost) {
-                                    view = null
-                                    rendererLost = true
-                                }
-                            },
-                            onViewportChanged = { line -> position?.save("terminal", line) },
-                        )
+                    TerminalView(context, session, position?.value("terminal") ?: -1) { line ->
+                        position?.save("terminal", line)
+                    }.also { terminal ->
+                        terminal.stickyCtrl = { modifiers.ctrl }
+                        terminal.stickyAlt = { modifiers.alt }
+                        terminal.consumeSticky = { if (modifiers.ctrl || modifiers.alt) modifiers.consume("") }
                         view = terminal
-                        addView(terminal)
                     }
                 },
-                onRelease = { host ->
-                    (host.getChildAt(0) as? TerminalView)?.let { terminal ->
-                        host.removeView(terminal)
-                        terminal.release()
-                        if (view === terminal) view = null
-                    }
+                onRelease = { terminal ->
+                    terminal.release()
+                    if (view === terminal) view = null
                 },
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
             val keyboard = rememberKeyboardVisible()
             val nav = LocalWindowNav.current
             val host = LocalView.current
-            val modifiers = remember(session) { OrionKeyModifiers() }
-            // A sticky Ctrl or Alt from the key bar also applies to the next letter typed on the keyboard.
-            DisposableEffect(view, modifiers) {
-                view?.inputFilter = { text ->
-                    if ((modifiers.ctrl || modifiers.alt) && text.length == 1) modifiers.consume(text).toTerminal() else text
-                }
-                onDispose { view?.inputFilter = null }
-            }
-            if (!keys) Unit
-            else if (keyboard) {
+            if (keys && keyboard) {
                 KeyBar(OrionKeyTool.Terminal, nav?.title ?: "Terminal", onSwitchWindow = { nav?.overview?.invoke() },
-                    onHide = { hideKeyboard(host) }, onKey = { session.send(it.toTerminal()) }, modifiers = modifiers,
+                    onHide = { hideKeyboard(host) }, onKey = { view?.sendKey(it.key, it.ctrl, it.alt) }, modifiers = modifiers,
                     windowIcon = { Icon(OrionIcons.Terminal, null, Modifier.size(16.dp), tint = OrionColors.label) })
-            } else {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    KeyCap("Paste") { view?.pasteClipboard() }
-                    for ((label, value) in listOf(
-                        "Esc" to "\u001b", "Tab" to "\t", "Ctrl C" to "\u0003",
-                        "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C",
-                        "Ctrl D" to "\u0004", "Ctrl L" to "\u000c", "|" to "|", "~" to "~",
-                    )) KeyCap(label) { session.send(value) }
+            } else if (keys) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        KeyCap("Paste") { view?.pasteClipboard() }
+                        for ((label, stroke) in listOf(
+                            "Esc" to OrionKeyStroke("Escape"), "Tab" to OrionKeyStroke("Tab"), "Ctrl C" to OrionKeyStroke("c", ctrl = true),
+                            "↑" to OrionKeyStroke("ArrowUp"), "↓" to OrionKeyStroke("ArrowDown"), "←" to OrionKeyStroke("ArrowLeft"), "→" to OrionKeyStroke("ArrowRight"),
+                            "Ctrl D" to OrionKeyStroke("d", ctrl = true), "Ctrl L" to OrionKeyStroke("l", ctrl = true), "|" to OrionKeyStroke("|"), "~" to OrionKeyStroke("~"),
+                        )) KeyCap(label) { view?.sendKey(stroke.key, stroke.ctrl, stroke.alt) }
+                    }
+                    KeyCap("Enter") { view?.sendKey("Enter", modifiers.ctrl, modifiers.alt) }
+                    KeyCap("Keyboard") { view?.showKeyboard() }
                 }
             }
         }
@@ -217,7 +198,7 @@ internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modi
 
 @Composable
 private fun KeyCap(label: String, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 36.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(OrionColors.surface2)
+    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(9.dp)).background(OrionColors.surface2)
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
         Text(label, style = OrionType.code.copy(fontSize = 14.sp, color = OrionColors.label), maxLines = 1)
     }
@@ -265,13 +246,14 @@ internal fun PackagesPanel(session: TerminalSession?, run: (String, String) -> U
 
 @Composable
 internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferDesktop: Boolean, close: () -> Unit) {
+    val origin = LocalActionWindow.current
     var stopping by remember { mutableStateOf(false) }
     if (stopping) ConfirmStop("Shut down the virtual machine?", { stopping = false }) { model.stopVm() }
     val selectDebian = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image ->
-        if (image != null) model.bootVm(VmGuest.Debian, image)
+        if (image != null) model.bootVm(VmGuest.Debian, image, origin = origin)
     }
     val selectUbuntu = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image ->
-        if (image != null) model.bootVm(VmGuest.Ubuntu, image)
+        if (image != null) model.bootVm(VmGuest.Ubuntu, image, origin = origin)
     }
     var showDesktop by rememberSaveable(state.vmGuest) { mutableStateOf(preferDesktop || state.vmGuest == VmGuest.Ubuntu) }
     val busy = state.vmPreparing
@@ -285,7 +267,7 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.vmRunning) {
                 if (state.vmDisplay != null) PillButton(if (showDesktop) "Console" else "Desktop", { showDesktop = !showDesktop })
-                if (!showDesktop || state.vmDisplay == null) PillButton("Open project", model::openVmProject, enabled = state.selected != null)
+                if (!showDesktop || state.vmDisplay == null) PillButton("Open project", { model.openVmProject(origin = origin) }, enabled = state.selected != null)
                 PillButton("Shut down", { stopping = true }, style = PillStyle.Destructive)
             }
         }
@@ -301,10 +283,10 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
             !state.vmRunning -> ListCard {
                 VmChoice("Ubuntu desktop", if (state.ubuntuDesktopInstalled) "Graphical ARM64 Linux session" else "Import the Ubuntu desktop ZIP first",
                     if (state.ubuntuDesktopInstalled) "Start" else "Import", !busy, divider = true) {
-                    if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu)
+                    if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu, origin = origin)
                     else selectUbuntu.launch(arrayOf("application/zip", "application/x-zip-compressed"))
                 }
-                VmChoice("Debian console", "systemd and containers in a terminal", "Start", !busy, divider = true) { model.bootVm(VmGuest.Debian) }
+                VmChoice("Debian console", "systemd and containers in a terminal", "Start", !busy, divider = true) { model.bootVm(VmGuest.Debian, origin = origin) }
                 VmChoice("Debian from a disk file", "Use your own disk image", "Choose", !busy) { selectDebian.launch(arrayOf("*/*")) }
             }
         }

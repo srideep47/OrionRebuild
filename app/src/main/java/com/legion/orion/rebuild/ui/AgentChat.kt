@@ -3,6 +3,7 @@ package com.legion.orion.rebuild.ui
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +31,7 @@ internal data class ToolItem(override val key: String, val title: String, val ki
 internal data class PlanItem(override val key: String, val entries: List<Pair<String, String>>) : ChatItem
 internal data class PermissionOption(val id: String, val name: String, val kind: String)
 internal data class PermissionItem(override val key: String, val title: String, val options: List<PermissionOption>,
-                                   val chosen: String? = null) : ChatItem
+                                   val chosen: String? = null, val detail: String = "") : ChatItem
 internal data class ChatNotice(override val key: String, val text: String, val error: Boolean) : ChatItem
 
 internal data class AgentChatState(
@@ -41,11 +42,41 @@ internal data class AgentChatState(
     val ended: Boolean = false,
     val model: String? = null,
     val effort: String? = null,
-)
+) {
+    fun startTurn(message: UserMessage): AgentChatState {
+        // The preceding reply can stream below a queued bubble before its turn starts.
+        val transcript = if (message.queued) items.filterNot { it.key == message.key } else items
+        return copy(working = true, items = transcript + message.copy(queued = false))
+    }
+
+    fun turnSummary(messageKey: String, cancelled: Boolean, failure: String?): String {
+        if (cancelled) return "Stopped"
+        if (failure != null) return failure
+        return items.asReversed().takeWhile { it.key != messageKey }.filterIsInstance<AgentText>()
+            .firstOrNull { !it.thought }?.text?.lineSequence()?.firstOrNull { it.isNotBlank() }
+            ?.trim()?.take(160) ?: "Replied"
+    }
+}
 
 /** Model and effort used while testing. The model is matched by name against what the agent offers. */
 internal const val PREFERRED_MODEL = "hydrogen"
 internal const val PREFERRED_EFFORT = "low"
+
+internal interface NativeAgentChat {
+    val state: StateFlow<AgentChatState>
+    fun start(): Job
+    fun send(text: String)
+    fun choose(itemKey: String, optionId: String)
+    fun cancel()
+    fun close()
+}
+
+internal interface ChatEvents {
+    fun turnStarted(summary: String)
+    fun turnEnded(summary: String, failed: Boolean)
+    fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit)
+    fun permissionSettled()
+}
 
 internal class AcpChat(
     val agent: Agent,
@@ -53,17 +84,10 @@ internal class AcpChat(
     private val workspace: String,
     private val launch: suspend (List<String>) -> Process,
     /** Called when a turn starts, needs a decision, or ends, so the shell can show it as a job. */
-    private val events: Events,
-) {
-    interface Events {
-        fun turnStarted(summary: String)
-        fun turnEnded(summary: String, failed: Boolean)
-        fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit)
-        fun permissionSettled()
-    }
-
-    private val _state = MutableStateFlow(AgentChatState(agent, effort = PREFERRED_EFFORT))
-    val state: StateFlow<AgentChatState> = _state.asStateFlow()
+    private val events: ChatEvents,
+) : NativeAgentChat {
+    private val _state = MutableStateFlow(AgentChatState(agent))
+    override val state: StateFlow<AgentChatState> = _state.asStateFlow()
 
     private var process: Process? = null
     private var writer: BufferedWriter? = null
@@ -74,20 +98,17 @@ internal class AcpChat(
     private var keys = 0
     private val stderr = StringBuilder()
 
-    fun start() = scope.launch(Dispatchers.IO) {
+    override fun start() = scope.launch(Dispatchers.IO) {
         try {
-            // The preferred effort goes on the command line; an agent that rejects the flag is started plain.
-            connect(agent.acpCommand!!.withEffort()) || connect(agent.acpCommand)
-                || error(stderrTail().ifBlank { "${agent.label} did not start its ACP server." })
+            withTimeout(90_000) { connect(requireNotNull(agent.acpCommand)) }
         } catch (error: Exception) {
+            process?.destroy()
             notice(error.message ?: "${agent.label} could not start.", error = true)
-            _state.update { it.copy(ended = true) }
+            _state.update { it.copy(connected = false, ended = true, working = false) }
         }
     }
 
-    private fun List<String>.withEffort() = listOf(first(), "--effort", PREFERRED_EFFORT) + drop(1)
-
-    private suspend fun connect(command: List<String>): Boolean {
+    private suspend fun connect(command: List<String>) {
         val child = launch(command)
         process = child
         writer = child.outputStream.bufferedWriter()
@@ -95,55 +116,79 @@ internal class AcpChat(
         Thread({ child.errorStream.bufferedReader().forEachLine { synchronized(stderr) { stderr.appendLine(it); if (stderr.length > 8000) stderr.delete(0, 4000) } } },
             "acp-stderr").apply { isDaemon = true }.start()
         Thread({ readLoop(child) }, "acp-reader").apply { isDaemon = true }.start()
-        val init = try {
-            withTimeout(60_000) {
-                request("initialize", JSONObject()
+        val init = request("initialize", JSONObject()
                     .put("protocolVersion", 1)
                     .put("clientCapabilities", JSONObject()
                         .put("fs", JSONObject().put("readTextFile", false).put("writeTextFile", false))
                         .put("terminal", false))
                     .put("clientInfo", JSONObject().put("name", "Orion").put("version", "0.1.0")))
-            }
-        } catch (error: Exception) {
-            child.destroy()
-            return false
-        }
-        if (init.has("error")) { child.destroy(); return false }
+        init.optJSONObject("error")?.let { error(errorText(it)) }
         val created = request("session/new", JSONObject().put("cwd", workspace).put("mcpServers", JSONArray()))
         created.optJSONObject("error")?.let { error(errorText(it)) }
         val result = created.getJSONObject("result")
         sessionId = result.getString("sessionId")
-        _state.update { it.copy(connected = true, effort = if (command.contains("--effort")) PREFERRED_EFFORT else null) }
-        chooseModel(result.optJSONObject("models"))
+        val options = result.optJSONArray("configOptions")
+        if (options != null && options.objects().any { it.optString("category") == "model" }) {
+            var confirmed: JSONArray = options
+            val preferences = if (agent == Agent.Antigravity) listOf("model" to PREFERRED_MODEL, "thought_level" to PREFERRED_EFFORT) else emptyList()
+            for ((category, preferred) in preferences) {
+                val option = confirmed.objects().firstOrNull { it.optString("category") == category } ?: continue
+                val choice = choices(option).firstOrNull {
+                    it.optString("value").contains(preferred, true) || it.optString("name").equals(preferred, true)
+                } ?: continue
+                val value = choice.getString("value")
+                if (value == option.optString("currentValue")) continue
+                val response = request("session/set_config_option", JSONObject().put("sessionId", sessionId)
+                    .put("configId", option.getString("id")).put("value", value))
+                response.optJSONObject("error")?.let { notice(errorText(it), error = true) }
+                response.optJSONObject("result")?.optJSONArray("configOptions")?.let { confirmed = it }
+            }
+            showConfig(confirmed)
+        } else {
+            chooseModel(result.optJSONObject("models"))
+        }
+        _state.update { it.copy(connected = true) }
         drainQueue()
-        return true
+    }
+
+    private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
+
+    private fun choices(option: JSONObject) = option.optJSONArray("options")?.objects().orEmpty()
+        .flatMap { it.optJSONArray("options")?.objects() ?: listOf(it) }
+
+    private fun showConfig(options: JSONArray) {
+        fun label(category: String): String? {
+            val option = options.objects().firstOrNull { it.optString("category") == category } ?: return null
+            val value = option.optString("currentValue").takeIf(String::isNotBlank) ?: return null
+            return choices(option).find { it.optString("value") == value }?.optString("name", value) ?: value
+        }
+        _state.update { it.copy(model = label("model") ?: it.model, effort = label("thought_level") ?: it.effort) }
     }
 
     /** ACP lists the agent's models on session/new. Pick the preferred one when it is offered. */
     private suspend fun chooseModel(models: JSONObject?) {
         models ?: return
         val available = models.optJSONArray("availableModels") ?: JSONArray()
-        var current = models.optString("currentModelId").ifBlank { null }
-        var name = current
-        for (i in 0 until available.length()) {
-            val model = available.getJSONObject(i)
-            val id = model.optString("modelId")
-            val label = model.optString("name", id)
-            if (id == current) name = label
-            if (id != current && (id.contains(PREFERRED_MODEL, true) || label.contains(PREFERRED_MODEL, true))) {
-                val set = request("session/set_model", JSONObject().put("sessionId", sessionId).put("modelId", id))
-                if (!set.has("error")) { current = id; name = label }
-                break
-            }
+        val current = models.optString("currentModelId").ifBlank { null }
+        val catalog = available.objects()
+        var name = catalog.find { it.optString("modelId") == current }?.optString("name") ?: current
+        val matches = if (agent == Agent.Antigravity) catalog.filter {
+            it.optString("modelId").contains(PREFERRED_MODEL, true) || it.optString("name").contains(PREFERRED_MODEL, true)
+        } else emptyList()
+        val target = matches.firstOrNull { it.optString("modelId").endsWith("-low", true) || it.optString("name").endsWith("(Low)", true) }
+            ?: matches.firstOrNull { it.optString("modelId") == current } ?: matches.firstOrNull()
+        if (target != null && target.optString("modelId") != current) {
+            val set = request("session/set_model", JSONObject().put("sessionId", sessionId).put("modelId", target.getString("modelId")))
+            if (!set.has("error")) name = target.optString("name", target.getString("modelId"))
         }
         _state.update { it.copy(model = name) }
     }
 
     /** Sends a message, or queues it while the agent is still working on the previous one. */
-    fun send(text: String) {
+    @Synchronized override fun send(text: String) {
         val message = text.trim()
         if (message.isEmpty() || _state.value.ended) return
-        if (_state.value.working || sessionId == null) {
+        if (_state.value.working || !_state.value.connected) {
             queue.addLast(message)
             add(UserMessage(key(), message, queued = true))
             return
@@ -153,8 +198,8 @@ internal class AcpChat(
 
     private fun prompt(message: String, item: UserMessage? = null) {
         val id = sessionId ?: return
-        if (item == null) add(UserMessage(key(), message)) else replace(item.copy(queued = false))
-        _state.update { it.copy(working = true) }
+        val userMessage = item ?: UserMessage(key(), message)
+        _state.update { it.startTurn(userMessage) }
         events.turnStarted(message.lineSequence().first().take(120))
         scope.launch(Dispatchers.IO) {
             val response = request("session/prompt", JSONObject().put("sessionId", id)
@@ -163,37 +208,46 @@ internal class AcpChat(
             if (error != null) notice(errorText(error), error = true)
             val stop = response.optJSONObject("result")?.optString("stopReason").orEmpty()
             if (stop == "refusal") notice("${agent.label} declined this request.", error = true)
-            _state.update { it.copy(working = false) }
-            events.turnEnded(lastReply().ifBlank { if (stop == "cancelled") "Stopped" else "Replied" }, failed = error != null)
-            drainQueue()
+            synchronized(this@AcpChat) {
+                val cancelled = stop == "cancelled"
+                val summary = _state.value.turnSummary(userMessage.key, cancelled, error?.let(::errorText))
+                if (cancelled) notice("Stopped", error = false)
+                events.turnEnded(summary, failed = error != null)
+                _state.update { it.copy(working = false) }
+                drainQueue()
+            }
         }
     }
 
-    private fun drainQueue() {
-        if (_state.value.working) return
+    @Synchronized private fun drainQueue() {
+        if (_state.value.working || _state.value.ended) return
         val next = queue.removeFirstOrNull() ?: return
         val item = _state.value.items.filterIsInstance<UserMessage>().firstOrNull { it.queued && it.text == next }
         prompt(next, item)
     }
 
     /** Stops the current turn. The conversation stays open. */
-    fun cancel() {
+    @Synchronized override fun cancel() {
         val id = sessionId ?: return
+        if (!_state.value.working) return
         queue.clear()
         _state.update { s -> s.copy(items = s.items.filterNot { it is UserMessage && it.queued }) }
         notify("session/cancel", JSONObject().put("sessionId", id))
+        permissionReplies.keys.toList().forEach { choose(it, CANCELLED) }
     }
 
-    fun close() {
+    override fun close() {
         process?.destroy()
         pending.values.forEach { it.cancel() }
     }
 
-    fun choose(itemKey: String, optionId: String) {
+    @Synchronized override fun choose(itemKey: String, optionId: String) {
         val item = _state.value.items.firstOrNull { it.key == itemKey } as? PermissionItem ?: return
         if (item.chosen != null) return
+        if (optionId != CANCELLED && item.options.none { it.id == optionId }) return
+        val respond = permissionReplies.remove(itemKey) ?: return
         replace(item.copy(chosen = optionId))
-        permissionReplies.remove(itemKey)?.invoke(optionId)
+        respond(optionId)
         events.permissionSettled()
     }
 
@@ -246,7 +300,7 @@ internal class AcpChat(
         runCatching { out.write(message.toString()); out.write("\n"); out.flush() }
     }
 
-    private fun handleRequest(id: Any, method: String, params: JSONObject) {
+    @Synchronized private fun handleRequest(id: Any, method: String, params: JSONObject) {
         if (method != "session/request_permission") {
             // Orion does not offer file or terminal access through ACP; the agent uses its own tools.
             reply(id, error = JSONObject().put("code", -32601).put("message", "Orion does not support $method"))
@@ -258,22 +312,25 @@ internal class AcpChat(
         val options = (0 until raw.length()).map { raw.getJSONObject(it) }
             .map { PermissionOption(it.optString("optionId"), it.optString("name"), it.optString("kind")) }
         val key = "permission-" + key()
-        add(PermissionItem(key, title, options))
         permissionReplies[key] = { optionId ->
             val outcome = if (optionId == CANCELLED) JSONObject().put("outcome", "cancelled")
                 else JSONObject().put("outcome", "selected").put("optionId", optionId)
             reply(id, JSONObject().put("outcome", outcome))
         }
-        fun pick(vararg kinds: String) = options.firstOrNull { it.kind in kinds }?.id
+        val rawInput = call.optJSONObject("rawInput")
+        val detail = rawInput?.optString("command").orEmpty().ifBlank { rawInput?.optString("path").orEmpty() }
+        add(PermissionItem(key, title, options, detail = detail))
+        fun pick(kind: String) = options.firstOrNull { it.kind == kind }?.id ?: CANCELLED
         events.needsPermission(title,
-            allow = { choose(key, pick("allow_once", "allow_always") ?: options.firstOrNull()?.id ?: CANCELLED) },
-            deny = { choose(key, pick("reject_once", "reject_always") ?: CANCELLED) })
+            allow = { choose(key, pick("allow_once")) },
+            deny = { choose(key, pick("reject_once")) })
     }
 
     private fun handleNotification(method: String, params: JSONObject) {
         if (method != "session/update") return
         val update = params.optJSONObject("update") ?: return
         when (update.optString("sessionUpdate")) {
+            "config_option_update" -> update.optJSONArray("configOptions")?.let(::showConfig)
             "agent_message_chunk" -> appendText(contentText(update.opt("content")), thought = false)
             "agent_thought_chunk" -> appendText(contentText(update.opt("content")), thought = true)
             "tool_call" -> upsertTool(update, created = true)
@@ -329,9 +386,6 @@ internal class AcpChat(
         is JSONArray -> (0 until content.length()).joinToString("") { contentText(content.opt(it)) }
         else -> ""
     }
-
-    private fun lastReply() = _state.value.items.lastOrNull { it is AgentText && !it.thought }
-        ?.let { (it as AgentText).text.trim().lineSequence().firstOrNull { line -> line.isNotBlank() }?.take(160) }.orEmpty()
 
     private fun errorText(error: JSONObject): String {
         val message = error.optString("message").ifBlank { "Request failed" }

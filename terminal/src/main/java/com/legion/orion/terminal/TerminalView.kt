@@ -1,287 +1,314 @@
 package com.legion.orion.terminal
 
-import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
+import android.graphics.Canvas
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.text.InputType
-import android.util.Base64
 import android.util.Log
+import android.util.TypedValue
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import android.webkit.ConsoleMessage
-import android.webkit.JavascriptInterface
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceError
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import java.io.ByteArrayOutputStream
+import android.view.inputmethod.InputMethodManager
+import com.termux.terminal.KeyHandler
+import com.termux.terminal.TerminalSession as DisplaySession
+import com.termux.view.TerminalView as CanvasTerminal
+import com.termux.view.TerminalViewClient
+import kotlin.math.roundToInt
 
-@SuppressLint("SetJavaScriptEnabled")
+/** The Android surface is disposable. The PTY and its emulator belong to the running job. */
 class TerminalView(
     context: Context,
-    session: TerminalSession,
-    private var viewportLine: Int = -1,
-    private val onRendererGone: (TerminalView) -> Unit,
+    private val orionSession: TerminalSession,
+    initialViewportLine: Int = -1,
     private val onViewportChanged: (Int) -> Unit = {},
-) : WebView(context) {
-    @Volatile private var session = session
-    private val main = Handler(Looper.getMainLooper())
-    private val pending = ByteArrayOutputStream()
-    private var flushScheduled = false
-    private var overflow = false
-    @Volatile private var released = false
-    private var rendererGone = false
-    private var ready = false
-    private var listening = false
-    private var generation = 0
-    private var nextBatch = 0
-    private var inFlight: Int? = null
-    private val receive: (ByteArray) -> Unit = { bytes ->
-        synchronized(pending) {
-            if (!overflow) {
-                if (bytes.size > MAX_PENDING - pending.size()) {
-                    pending.reset()
-                    overflow = true
-                } else pending.write(bytes)
+) : CanvasTerminal(context, null) {
+    var stickyCtrl: () -> Boolean = { false }
+    var stickyAlt: () -> Boolean = { false }
+    var consumeSticky: () -> Unit = {}
+
+    private val terminalDisplay get() = orionSession.nativeDisplay
+    private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
+    private var attached = false
+    private var released = false
+    private var savedLine = initialViewportLine
+    private var restoreLine = true
+    private var fontSp = 13
+    private var imeConnection: BaseInputConnection? = null
+
+    private val listener = object : NativeTerminalDisplay.Listener {
+        override fun screenChanged() {
+            if (!attached) return
+            val current = terminalDisplay.terminal.emulator
+            if (width > 0 && height > 0 && mEmulator !== current) {
+                mEmulator = current
+                restoreLine = true
+                setTerminalCursorBlinkerState(true, true)
             }
-            if (!flushScheduled) {
-                flushScheduled = true
-                main.post(::flush)
-            }
+            onScreenUpdated()
+            restoreViewport()
         }
+
+        override fun openUri(uri: String) { if (attached) openLink(uri) }
+        override fun copySelection(text: String) { if (attached) copyText(text) }
+        override fun pasteRequested() { if (attached) pasteClipboard() }
     }
 
     init {
-        setBackgroundColor(0xff1c1c1e.toInt())
-        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            setWebContentsDebuggingEnabled(true)
-        }
-        settings.javaScriptEnabled = true
-        settings.allowContentAccess = false
-        settings.allowFileAccess = false
-        webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
-
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                val uri = request.url
-                val file = uri.lastPathSegment
-                val type = when (file?.substringAfterLast('.')) {
-                    "html" -> "text/html"
-                    "css" -> "text/css"
-                    "js" -> "text/javascript"
-                    else -> null
-                }
-                if (uri.scheme == "https" && uri.host == "orion.local" && uri.path == "/terminal/$file" &&
-                    type != null && file in trustedAssets
-                ) {
-                    return WebResourceResponse(type, "UTF-8", context.assets.open("terminal/$file"))
-                }
-                return WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), null)
-            }
-
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) Log.e("OrionTerminal", "Terminal page could not load: ${error.errorCode}")
-            }
-
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                if (!released) {
-                    rendererGone = true
-                    ready = false
-                    (parent as? ViewGroup)?.removeView(this@TerminalView)
-                    release()
-                    onRendererGone(this@TerminalView)
-                }
-                return true
-            }
-        }
-        webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    Log.e("OrionTerminal", message.message())
-                }
-                return true
-            }
-        }
-        addJavascriptInterface(Bridge(), "OrionPty")
-        loadUrl("https://orion.local/terminal/index.html")
+        setTerminalViewClient(Client())
+        isFocusableInTouchMode = true
+        isFocusable = true
+        isVerticalScrollBarEnabled = true
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        contentDescription = "Terminal"
+        applyFont()
+        setTerminalCursorBlinkerRate(550)
     }
 
-    private fun flush() {
-        if (!listening || inFlight != null) return
-        val bytes = synchronized(pending) {
-            flushScheduled = false
-            if (overflow) null else pending.toByteArray().also { pending.reset() }
-        }
-        if (bytes == null) {
-            // Chrome fell behind. Atomically collect the most recent bounded history from the PTY.
-            replay()
-        } else if (bytes.isNotEmpty()) {
-            val batch = ++nextBatch
-            inFlight = batch
-            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-            evaluateJavascript("window.orionWrite('$encoded', $batch)", null)
-        }
-    }
-
-    fun bind(next: TerminalSession) {
-        if (session === next || released) return
-        suspendOutput()
-        session = next
-        viewportLine = -1
-        onViewportChanged(-1)
-        resumeIfVisible()
-    }
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        // Android may invoke this from the WebView superclass constructor.
-        if (!ready) return
-        if (visibility == View.VISIBLE) resumeIfVisible() else suspendOutput()
-    }
-
-    /**
-     * Shell input must reach the PTY exactly as typed. Report a field with no suggestions and no
-     * auto-capitalisation so keyboards such as SwiftKey and Gboard do not rewrite commands.
-     */
-    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
-        val connection = super.onCreateInputConnection(outAttrs)
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_FULLSCREEN or
-            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        return connection
+    private fun applyFont() {
+        setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp.toFloat(), resources.displayMetrics).roundToInt())
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (ready) resumeIfVisible()
+        if (isShown && windowVisibility == View.VISIBLE) connect()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible && isAttachedToWindow) connect() else disconnect()
     }
 
     override fun onDetachedFromWindow() {
-        if (ready) suspendOutput()
+        imeConnection = null
+        disconnect()
         super.onDetachedFromWindow()
     }
 
-    private fun resumeIfVisible() {
-        if (ready && !released && !listening && isAttachedToWindow && windowVisibility == View.VISIBLE) replay()
+    private fun connect() {
+        if (released || attached) return
+        attached = true
+        restoreLine = true
+        attachSession(terminalDisplay.terminal)
+        terminalDisplay.attach(listener)
+        listener.screenChanged()
+        setTerminalCursorBlinkerState(true, true)
     }
 
-    private fun suspendOutput() {
-        if (listening) session.detach(receive)
-        listening = false
-        inFlight = null
-        synchronized(pending) {
-            pending.reset()
-            overflow = false
-            flushScheduled = false
-        }
+    private fun disconnect() {
+        if (!attached) return
+        saveViewport()
+        attached = false
+        terminalDisplay.detach(listener)
+        setTerminalCursorBlinkerState(false, false)
     }
-
-    private fun replay() {
-        suspendOutput()
-        listening = true
-        val reset = generation > 0
-        generation++
-        val batch = ++nextBatch
-        inFlight = batch
-        val history = Base64.encodeToString(session.attach(receive), Base64.NO_WRAP)
-        evaluateJavascript("window.orionReplay('$history', $reset, $viewportLine, $generation, $batch)", null)
-    }
-
-    private inner class Bridge {
-        @JavascriptInterface
-        fun rendered(batch: Int) {
-            main.post {
-                if (listening && inFlight == batch) {
-                    inFlight = null
-                    flush()
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun viewport(line: Int, sourceGeneration: Int) {
-            main.post {
-                if (listening && generation == sourceGeneration && line != viewportLine) {
-                    viewportLine = line
-                    onViewportChanged(line)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun ready() = main.post {
-            if (!released && !ready) {
-                ready = true
-                resumeIfVisible()
-            }
-        }.let { Unit }
-
-        @JavascriptInterface
-        fun send(text: String) {
-            if (released) return
-            val filter = inputFilter
-            // The filter reads UI state (sticky Ctrl and Alt), so it runs on the main thread in typing order.
-            if (filter == null) session.send(text) else main.post { if (!released) session.send(filter(text)) }
-        }
-
-        @JavascriptInterface
-        fun resize(rows: Int, columns: Int) { if (!released) session.resize(rows, columns) }
-
-        @JavascriptInterface
-        fun openLink(url: String) {
-            if (url.length > 4096) return
-            val uri = Uri.parse(url)
-            // HTTPS anywhere, or plain HTTP to this phone's own loopback, where CLI sign-in callbacks listen.
-            val loopback = uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1")
-            if ((uri.scheme != "https" && !loopback) || uri.host.isNullOrBlank() || uri.userInfo != null) return
-            main.post {
-                if (!released) {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                        .onFailure { Log.w("OrionTerminal", "Could not open the browser") }
-                }
-            }
-        }
-    }
-
-    /** Rewrites typed input before it reaches the shell, for example to apply a sticky Ctrl from the key bar. */
-    @Volatile var inputFilter: ((String) -> String)? = null
 
     fun release() {
-        if (released) return
+        disconnect()
         released = true
-        ready = false
-        suspendOutput()
-        main.removeCallbacksAndMessages(null)
-        if (!rendererGone) removeJavascriptInterface("OrionPty")
-        destroy()
+        consumeSticky = {}
+        stickyCtrl = { false }
+        stickyAlt = { false }
+    }
+
+    override fun updateSize() {
+        val lineBeforeResize = if (restoreLine) savedLine else viewportLine()
+        super.updateSize()
+        if (lineBeforeResize != null && lineBeforeResize >= 0) {
+            savedLine = lineBeforeResize
+            restoreLine = true
+        }
+        if (attached) restoreViewport()
+    }
+
+    private fun restoreViewport() {
+        val screen = mEmulator?.screen ?: return
+        if (!restoreLine) return
+        topRow = if (savedLine < 0) 0 else (savedLine - screen.activeTranscriptRows).coerceIn(-screen.activeTranscriptRows, 0)
+        restoreLine = false
+        invalidate()
+    }
+
+    private fun viewportLine(): Int? {
+        val screen = mEmulator?.screen ?: return null
+        return if (topRow == 0) -1 else screen.activeTranscriptRows + topRow
+    }
+
+    private fun saveViewport() {
+        if (restoreLine) return
+        val line = viewportLine() ?: return
+        if (line != savedLine) {
+            savedLine = line
+            onViewportChanged(line)
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (attached) saveViewport()
+    }
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs)
+        imeConnection = connection as? BaseInputConnection
+        // Each new connection has an empty editable. Give the IME the current cursor
+        // immediately so it can discard composing and shift state from the previous field.
+        outAttrs.initialSelStart = 0
+        outAttrs.initialSelEnd = 0
+        // SwiftKey on Android 9 still auto-shifts commands in URI and visible-password fields.
+        // The terminal draws PTY output itself, so a password keyboard does not mask the terminal.
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        outAttrs.imeOptions = outAttrs.imeOptions or EditorInfo.IME_FLAG_NO_FULLSCREEN or
+            EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_ENTER_ACTION
+        return connection
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isCtrlPressed && event.isShiftPressed) {
+            if (keyCode == KeyEvent.KEYCODE_V) { pasteClipboard(); return true }
+            if (keyCode == KeyEvent.KEYCODE_C && isSelectingText) {
+                copyText(selectedText.orEmpty())
+                stopTextSelectionMode()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun handleKeyCode(keyCode: Int, keyMod: Int): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ENTER && keyMod == 0) finishPendingComposition()
+        val handled = super.handleKeyCode(keyCode, keyMod)
+        if (handled) {
+            consumeSticky()
+            val scrolling = keyMod and KeyHandler.KEYMOD_SHIFT != 0 &&
+                keyCode in listOf(KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN)
+            if (!scrolling) topRow = 0
+        }
+        return handled
+    }
+
+    private fun finishPendingComposition() {
+        val connection = imeConnection ?: return
+        val editable = connection.editable ?: return
+        if (BaseInputConnection.getComposingSpanStart(editable) < 0) return
+        // The toolbar can submit a command while its last word is still owned by the IME.
+        connection.finishComposingText()
+        context.getSystemService(InputMethodManager::class.java).restartInput(this)
+    }
+
+    fun sendKey(key: String, ctrl: Boolean = false, alt: Boolean = false) {
+        if (!attached || mEmulator == null) return
+        val keyCode = when (key) {
+            "Enter" -> KeyEvent.KEYCODE_ENTER
+            "Escape" -> KeyEvent.KEYCODE_ESCAPE
+            "Tab" -> KeyEvent.KEYCODE_TAB
+            "ArrowUp" -> KeyEvent.KEYCODE_DPAD_UP
+            "ArrowDown" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "ArrowLeft" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "ArrowRight" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> null
+        }
+        if (keyCode == null) key.codePoints().forEach { inputCodePoint(it, ctrl, alt) }
+        else handleKeyCode(keyCode, (if (ctrl) KeyHandler.KEYMOD_CTRL else 0) or (if (alt) KeyHandler.KEYMOD_ALT else 0))
     }
 
     fun pasteClipboard() {
-        if (!ready || released) return
-        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return
-        if (clip.itemCount == 0) return
-        val text = clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
-        val bytes = text.toByteArray()
-        if (bytes.size > 128 * 1024) return
-        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-        evaluateJavascript("window.orionPaste('$encoded')", null)
+        val clip = clipboard.primaryClip ?: return
+        if (clip.itemCount > 0) clip.getItemAt(0).coerceToText(context)?.let { mEmulator?.paste(it.toString()) }
+    }
+
+    fun showKeyboard() {
+        if (requestFocus()) post {
+            if (isAttachedToWindow && hasFocus()) {
+                context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+            }
+        }
+    }
+
+    private fun copyText(text: String) {
+        if (text.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Terminal selection", text))
+    }
+
+    private fun openLink(text: String): Boolean {
+        if (text.length > 4096 || text.any { it.isISOControl() || it.isWhitespace() || it == '\\' }) return false
+        val uri = Uri.parse(text)
+        val loopback = uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1", "[::1]")
+        if ((uri.scheme != "https" && !loopback) || uri.host.isNullOrBlank() || uri.userInfo != null) return false
+        val result = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (result.isFailure) Log.w("OrionTerminal", "Could not open the browser")
+        return result.isSuccess
+    }
+
+    private fun linkAt(event: MotionEvent): String? {
+        val emulator = mEmulator ?: return null
+        val (column, row) = getColumnAndRow(event, true)
+        val screen = emulator.screen
+        if (row !in -screen.activeTranscriptRows until emulator.mRows || column !in 0 until emulator.mColumns) return null
+        screen.getLinkAt(column, row)?.let { return it }
+        if (screen.getSelectedText(column, row, column, row).isBlank()) return null
+        // Reassemble a wrapped logical line so sign-in URLs can span the width of the phone.
+        val maxRows = 4096 / emulator.mColumns + 1
+        var first = row
+        while (first > -screen.activeTranscriptRows && row - first < maxRows && screen.getLineWrap(first - 1)) first--
+        var last = row
+        while (last < emulator.mRows - 1 && last - row < maxRows && screen.getLineWrap(last)) last++
+        val offset = screen.getSelectedText(0, first, column, row).lastIndex
+        val line = screen.getSelectedText(0, first, emulator.mColumns - 1, last)
+        return WEB_LINK.findAll(line).firstOrNull { offset in it.range }?.value?.trimEnd('.', ',', ')', ']')
+    }
+
+    private inner class Client : TerminalViewClient {
+        override fun onSingleTapUp(event: MotionEvent) {
+            if (mEmulator?.isMouseTrackingActive == true) return
+            if (linkAt(event)?.let(::openLink) == true) return
+            if (!event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                showKeyboard()
+            }
+        }
+
+        override fun onScale(scale: Float): Float {
+            if (scale in 0.9f..1.1f) return scale
+            fontSp = (fontSp + if (scale > 1f) 1 else -1).coerceIn(9, 28)
+            applyFont()
+            return 1f
+        }
+        override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: DisplaySession): Boolean {
+            // Termux has already sampled the modifier bits for this code point.
+            consumeSticky()
+            topRow = 0
+            return false
+        }
+        override fun readControlKey() = stickyCtrl()
+        override fun readAltKey() = stickyAlt()
+        override fun readShiftKey() = false
+        override fun readFnKey() = false
+        override fun shouldBackButtonBeMappedToEscape() = false
+        override fun shouldEnforceCharBasedInput() = true
+        override fun shouldUseCtrlSpaceWorkaround() = false
+        override fun isTerminalViewSelected() = hasFocus()
+        override fun onKeyDown(keyCode: Int, e: KeyEvent, session: DisplaySession) = false
+        override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
+        override fun onLongPress(event: MotionEvent) = false
+        override fun onEmulatorSet() { if (attached) setTerminalCursorBlinkerState(true, true) }
+        override fun copyModeChanged(copyMode: Boolean) = Unit
+        override fun logError(tag: String, message: String) { Log.e(tag, message) }
+        override fun logWarn(tag: String, message: String) { Log.w(tag, message) }
+        override fun logInfo(tag: String, message: String) = Unit
+        override fun logDebug(tag: String, message: String) = Unit
+        override fun logVerbose(tag: String, message: String) = Unit
+        override fun logStackTraceWithMessage(tag: String, message: String, e: Exception) { Log.e(tag, message, e) }
+        override fun logStackTrace(tag: String, e: Exception) { Log.e(tag, "Terminal error", e) }
     }
 
     private companion object {
-        const val MAX_PENDING = 64 * 1024
-        val trustedAssets = setOf(
-            "index.html", "xterm.css", "terminal.css", "xterm.js", "addon-fit.js", "addon-web-links.js", "terminal.js",
-        )
+        val WEB_LINK = Regex("""https?://[^\s\p{Cntrl}<>"']+""")
     }
 }

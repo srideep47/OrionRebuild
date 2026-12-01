@@ -34,6 +34,9 @@ class TerminalSession(
     private val size = AtomicReference<Pair<Int, Int>?>()
     private val history = ArrayDeque<ByteArray>()
     private var historySize = 0
+    private var outputEnd = 0L
+    private val display = lazy { NativeTerminalDisplay(this) }
+    internal val nativeDisplay: NativeTerminalDisplay get() = display.value
     private var output: ((ByteArray) -> Unit)? = null
     private val termination = CompletableFuture<Int>()
 
@@ -82,18 +85,47 @@ class TerminalSession(
         if (output === listener) output = null
     }
 
+    internal class OutputSlice(val bytes: ByteArray, val end: Long, val replay: Boolean)
+
+    @Synchronized
+    internal fun outputSince(position: Long): OutputSlice {
+        val start = outputEnd - historySize
+        val replay = position !in start..outputEnd
+        val result = ByteArray((outputEnd - if (replay) start else position).toInt())
+        // Work backwards so a short live write doesn't scan the scrollback.
+        var remaining = result.size
+        val parts = history.descendingIterator()
+        while (remaining > 0) {
+            val bytes = parts.next()
+            val count = minOf(remaining, bytes.size)
+            bytes.copyInto(result, remaining - count, bytes.size - count)
+            remaining -= count
+        }
+        return OutputSlice(result, outputEnd, replay)
+    }
+
     @Synchronized
     private fun publish(part: ByteArray) {
         history.addLast(part)
         historySize += part.size
+        outputEnd += part.size
         while (historySize > 256 * 1024) historySize -= history.removeFirst().size
         record(part)
         output?.invoke(part)
+        if (display.isInitialized()) display.value.scheduleUpdate()
+    }
+
+    fun send(text: String) {
+        enqueue(text.toByteArray(Charsets.UTF_8))
+    }
+
+    internal fun sendBytes(source: ByteArray, start: Int, count: Int) {
+        // Terminal protocols can contain non-UTF-8 bytes, and the emulator reuses its input buffer.
+        if (count in 1..128 * 1024) enqueue(source.copyOfRange(start, start + count))
     }
 
     @Synchronized
-    fun send(text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
+    private fun enqueue(bytes: ByteArray) {
         if (isRunning && bytes.size <= 128 * 1024 && input.offer(bytes)) PtyNative.wake(wakeFd)
     }
 

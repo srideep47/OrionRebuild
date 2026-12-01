@@ -24,6 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.legion.orion.rebuild.shell.*
+import com.legion.orion.rebuild.ui.Agent
 import com.legion.orion.rebuild.ui.WorkspaceUiState
 import com.legion.orion.rebuild.ui.theme.*
 import com.legion.orion.rebuild.workspace.Project
@@ -56,8 +61,13 @@ fun OrionShell(
     var menuId by rememberSaveable { mutableStateOf<String?>(null) }
     var stop by rememberSaveable { mutableStateOf<String?>(null) }
     var discardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var bulkClose by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var alsoClose by rememberSaveable { mutableStateOf(false) }
-    var recovery by rememberSaveable { mutableStateOf(shell.recoveryPending) }
+    // v3: interrupted work is a banner on Home, never a wall in front of it.
+    var recovery by rememberSaveable { mutableStateOf(false) }
+    var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    var projectMenu by rememberSaveable { mutableStateOf(false) }
+    var storeOpen by rememberSaveable { mutableStateOf(false) }
     var revision by rememberSaveable { mutableLongStateOf(shell.navigationVersion) }
     val holder = rememberSaveableStateHolder()
     var heldIds by remember { mutableStateOf(emptySet<String>()) }
@@ -87,47 +97,153 @@ fun OrionShell(
         if (!background) overview = false
         onLaunch(type, pid, provider, background)
     }
+    val project = active?.projectId ?: state.selected?.id
+    val returnWindow = shell.returnPoint?.let { point -> shell.windows.firstOrNull { it.id == point.windowId && it.id != active?.id } }
+    fun assistant() { sheet = "assistant" }
+    val pair = shell.splitPanes()
+
+    /** The window that backs a project tab, if one exists: open, or closed with work still running. */
+    fun tabWindow(pid: String, tab: ProjectTab): ShellWindow? = store.state.value.windows.filter { w ->
+        w.projectId == pid && w.type in tab.types &&
+            (w.open || store.state.value.jobs.any { it.windowId == w.id && it.active })
+    }.sortedBy { if (it.type == tab.opens) 0 else 1 }.firstOrNull()
+    fun lastAgent(): String? = shell.windows.firstOrNull { it.type == WindowType.Agent && it.ui["view"] == "chat" }
+        ?.ui?.get("provider")?.takeIf { name -> Agent.entries.any { it.name == name } }
+    fun openTab(pid: String, tab: ProjectTab) {
+        val existing = tabWindow(pid, tab)
+        when {
+            existing != null -> open(existing)
+            tab == ProjectTab.Chat -> lastAgent()?.let { launch(WindowType.Agent, pid, it, false) } ?: run { picker = pid }
+            else -> launch(tab.opens, pid, null, false)
+        }
+    }
+    fun openProject(project: Project) {
+        val last = shell.windows.firstOrNull { it.open && it.projectId == project.id && it.type.projectTab() != null }
+        if (last != null) open(last) else openTab(project.id, ProjectTab.Chat)
+    }
+    /** Hold a tab: show it beside the current screen. */
+    fun openBeside(tab: ProjectTab) {
+        val current = active ?: return
+        val pid = current.projectId ?: return
+        if (current.type in tab.types) return
+        var other = tabWindow(pid, tab)
+        if (other == null) {
+            val provider = if (tab == ProjectTab.Chat) lastAgent() ?: run { picker = pid; return } else null
+            launch(tab.opens, pid, provider, true)
+            other = tabWindow(pid, tab) ?: return
+        }
+        manager.setSplit(listOf(current.id, other.id))
+        manager.focus(current.id)
+    }
+    val keyboardUp = rememberKeyboardVisible()
+    // v3: opening Orion lands on Home; the last screen is one tap away on its project card.
+    var startedHome by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!startedHome) { startedHome = true; if (store.state.value.activeId != null) manager.home() }
+    }
+    val pickAgent: (String?) -> Unit = { pid -> picker = pid }
+    val keyboard = remember { FocusRequester() }
+    var metaChord by remember { mutableStateOf(false) }
+    LaunchedEffect(active?.id, overview, find) { if ((!overview && active == null) || (overview && !find)) keyboard.requestFocus() }
     LaunchedEffect(shell.navigationVersion, shell.overviewRequested) {
         if (shell.overviewRequested) {
             overview = true; find = false; sheet = ""; menuId = null; stop = null; discardId = null; recovery = false
+            bulkClose = emptyList()
             revision = shell.navigationVersion
             manager.consumeOverviewRequest()
         } else if (revision != shell.navigationVersion) {
             revision = shell.navigationVersion
+            bulkClose = emptyList()
             overview = false; sheet = ""; menuId = null; stop = null; discardId = null; recovery = false
         }
     }
-    BackHandler(enabled = overview || recovery || active != null) {
+    BackHandler(enabled = overview || recovery || active != null || sheet.isNotEmpty() || menuId != null || bulkClose.isNotEmpty()) {
         when {
+            bulkClose.isNotEmpty() -> bulkClose = emptyList()
             menuId != null -> menuId = null
             sheet.isNotEmpty() -> sheet = ""
             overview -> overview = false
             else -> goHome()
         }
     }
-    Box(Modifier.fillMaxSize().background(OrionColors.bg)) {
-        Box(Modifier.fillMaxSize().then(if (menuId != null) Modifier.blur(14.dp) else Modifier)) {
-            when {
-                recovery -> ShellRecovery(shell, state.projects, ::goHome, onRecover, { w -> manager.dismissRecovery(); open(w) })
-                overview -> ShellOverview(shell, state.projects, find, ::open, { menuId = it.id }, { launcher(null) },
-                    { overview = false }, readJobLog)
-                active == null -> ShellHome(state, shell, preview?.takeIf { it.first == shell.openWindows.firstOrNull()?.id }?.second,
-                    launch, ::launcher, onNewProject, ::showOverview, ::activity, { recovery = true }, ::open, ::showJob,
-                    { store.jobs.respond(it.id, "allow") })
-                else -> Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)
-                        .clip(OrionShapes.pane).background(OrionColors.bg).onGloballyPositioned { placement ->
-                            val r = placement.boundsInWindow()
-                            area = Rect(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
-                        }) {
-                        holder.SaveableStateProvider(active.id) { windowContent(active) }
+    val navEnabled = !recovery && sheet.isEmpty() && menuId == null && stop == null && discardId == null && bulkClose.isEmpty()
+    Box(Modifier.fillMaxSize().background(OrionColors.bg).onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (!navEnabled) return@onPreviewKeyEvent false
+        val down = key.action == android.view.KeyEvent.ACTION_DOWN
+        when (key.keyCode) {
+            android.view.KeyEvent.KEYCODE_META_LEFT, android.view.KeyEvent.KEYCODE_META_RIGHT -> {
+                if (down && key.repeatCount == 0) metaChord = false
+                if (!down && !metaChord) goHome()
+                true
+            }
+            else -> {
+                if (!down) return@onPreviewKeyEvent false
+                if (key.isMetaPressed) metaChord = true
+                when {
+                    key.isAltPressed && key.keyCode == android.view.KeyEvent.KEYCODE_TAB -> {
+                        if (key.repeatCount == 0) manager.cycle(if (key.isShiftPressed) -1 else 1)
+                        true
                     }
-                    if (!rememberKeyboardVisible()) {
-                        WindowShelf(shell, active, state.projects, { showOverview(false) }, { launcher(active.projectId) },
-                            { activity(0) }, ::goHome, manager::cycle, manager::returnToPoint)
+                    key.isMetaPressed && key.keyCode == android.view.KeyEvent.KEYCODE_SPACE -> { showOverview(true); true }
+                    key.isMetaPressed && key.keyCode == android.view.KeyEvent.KEYCODE_O -> { if (key.repeatCount == 0) assistant(); true }
+                    else -> false
+                }
+            }
+        }
+    }.focusRequester(keyboard).focusable()
+        .osPullDown(edgeOnly = true, enabled = navEnabled) { left -> if (left) activity(0) else sheet = "controls" }) {
+        if (!recovery && overview && !find) {
+            HomeWallpaper(Modifier.matchParentSize(), switcher = true)
+        }
+        val framed = !recovery && !overview && active != null
+        val projectId = active?.projectId?.takeIf { active.type.projectTab() != null }
+        val tabs = (if (pair.isNotEmpty()) pair else listOfNotNull(active)).mapNotNull { it.type.projectTab() }.toSet()
+        Column(Modifier.fillMaxSize().then(if (menuId != null) Modifier.blur(14.dp) else Modifier)) {
+            if (framed) ProjectHeader(
+                if (projectId != null) state.projects.nameOf(projectId) else active!!.displayTitle,
+                if (projectId != null) shell.statusOf(projectId) else null, ::goHome,
+                if (projectId != null) ({ projectMenu = true }) else null)
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    recovery -> ShellRecovery(shell, state.projects, ::goHome, onRecover, { w -> manager.dismissRecovery(); open(w) })
+                    overview && find -> ShellOverview(shell, state.projects, true, ::open, { menuId = it.id }, { launcher(null) },
+                        { overview = false }, readJobLog)
+                    overview -> OsSwitcher(shell, state.projects, preview, ::open, { menuId = it.id }, ::closeWindow,
+                        { windows -> bulkClose = windows.map { it.id } }, { showOverview(true) }, { launcher(null) },
+                        { first, second ->
+                            manager.setSplit(listOf(first.id, second.id))
+                            open(first)
+                        })
+                    active == null -> V3Home(state.projects, shell, ::openProject, onNewProject, { activity(0) }, ::assistant, ::showJob,
+                        { recovery = true },
+                        { shell.jobs.filter { it.state == OrionJobState.Interrupted && !it.seen }.forEach { store.jobs.markSeen(it.id) } },
+                        files = { launch(WindowType.Files, state.selected?.id ?: state.projects.firstOrNull()?.id, null, false) },
+                        store = { storeOpen = true },
+                        linux = { launch(WindowType.Desktop, state.selected?.id, null, false) },
+                        settings = { launch(WindowType.Settings, null, null, false) })
+                    active != null && pair.isNotEmpty() -> OsSplit(pair, active.id, shell.split!!.fraction, state.projects, shell::jobFor,
+                        { id -> if (id != shell.activeId) manager.focus(id) },
+                        { value -> manager.setSplit(pair.map { it.id }, value) },
+                        { window -> manager.setSplit(emptyList()); manager.focus(window.id) },
+                        { window -> menuId = window.id },
+                        { bounds -> area = bounds }) { window ->
+                        ProjectContent(window, pickAgent) { holder.SaveableStateProvider(window.id) { windowContent(window) } }
+                    }
+                    else -> Column(Modifier.fillMaxSize()) {
+                        if (returnWindow != null) PillButton("‹ ${returnWindow.displayTitle}", manager::returnToPoint,
+                            Modifier.padding(start = 8.dp, top = 4.dp).semantics { contentDescription = "Return to ${returnWindow.displayTitle}" })
+                        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp)
+                            .clip(OrionShapes.pane).background(OrionColors.bg).onGloballyPositioned { placement ->
+                                val r = placement.boundsInWindow()
+                                area = Rect(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
+                            }) {
+                            ProjectContent(active, pickAgent) { holder.SaveableStateProvider(active.id) { windowContent(active) } }
+                        }
                     }
                 }
             }
+            if (framed && projectId != null && !keyboardUp) ProjectTabBar(tabs, false, { tab -> openTab(projectId, tab) }, ::openBeside)
         }
         val target = shell.windows.firstOrNull { it.id == menuId }
         if (target != null) {
@@ -140,7 +256,63 @@ fun OrionShell(
     if (sheet == "launcher") ShellLauncher(shell, state.projects, launcherProject, { sheet = "" }, launch,
         { sheet = ""; onNewProject() }, ::open)
     if (sheet == "activity") ActivitySheet(shell, state.projects, activityTab, { sheet = "" }, ::showJob,
-        { job, response -> store.jobs.respond(job.id, response) }, { sheet = ""; manager.returnToPoint() }, onRecover)
+        { job, response -> job.requestId?.let { store.jobs.respond(job.id, response, it) } }, { sheet = ""; manager.returnToPoint() }, onRecover)
+    if (sheet == "assistant") OrionSheet("Assistant", { sheet = "" }) {
+        val live = shell.jobs.firstOrNull { job ->
+            job.active && job.projectId == project && job.kind == JobKind.Agent &&
+                shell.windows.any { it.id == job.windowId && it.ui["view"] == "chat" }
+        }
+        if (live != null) OrionRow("Continue ${live.title}", onClick = { showJob(live) })
+        listOf(Agent.Antigravity, Agent.Gemini, Agent.Codex, Agent.Claude, Agent.Grok).forEach { agent ->
+            OrionRow(agent.label, onClick = { launch(WindowType.Agent, project, agent.name, false) })
+        }
+    }
+    if (sheet == "controls") OrionSheet("Controls", { sheet = "" }) {
+        val running = shell.jobs.count { it.active }
+        ShellText("$running ${if (running == 1) "active job" else "active jobs"}", size = 15, color = OrionColors.label)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("Jobs", { activity(0) })
+            PillButton("Settings", { launch(WindowType.Settings, project, null, false) })
+            PillButton("Open app", { launcher(project) })
+        }
+    }
+    picker?.let { pid ->
+        val name = state.projects.nameOf(pid)
+        val current = active?.takeIf { it.projectId == pid && it.type == WindowType.Agent }?.ui?.get("provider")
+            ?.let { n -> Agent.entries.firstOrNull { it.name == n } }
+        val running = shell.windows.filter { it.open && it.projectId == pid && it.type == WindowType.Agent }
+            .mapNotNull { w -> Agent.entries.firstOrNull { it.name == w.ui["provider"] } }.toSet()
+        AgentPickerSheet(name, current, running, { picker = null }, { agent ->
+            picker = null
+            val existing = shell.windows.firstOrNull { it.open && it.projectId == pid && it.type == WindowType.Agent && it.ui["provider"] == agent.name }
+            if (existing != null) open(existing) else launch(WindowType.Agent, pid, agent.name, false)
+        }, { picker = null; launch(WindowType.Agent, pid, null, false) })
+    }
+    if (projectMenu) active?.projectId?.let { pid ->
+        val current = active
+        ProjectMenuSheet(state.projects.nameOf(pid), { projectMenu = false }, { projectMenu = false; picker = pid },
+            allWindows = { projectMenu = false; showOverview(false) },
+            split = if (pair.isNotEmpty()) ({ projectMenu = false; manager.setSplit(emptyList()) }) else null,
+            closeTab = { projectMenu = false; closeWindow(current) },
+            tools = { projectMenu = false; launcher(pid) },
+            settings = { projectMenu = false; launch(WindowType.Settings, null, null, false) })
+    }
+    if (storeOpen) OrionSheet("App Store", { storeOpen = false }) {
+        ListCard(color = OrionColors.surface2) {
+            OrionRow("Coding agents", value = "Claude, Codex, Antigravity…", onClick = { storeOpen = false; launch(WindowType.Agent, state.selected?.id, null, false) })
+            OrionRow("Linux packages", value = "Ubuntu", onClick = { storeOpen = false; launch(WindowType.Packages, state.selected?.id, null, false) })
+        }
+    }
+    if (bulkClose.isNotEmpty()) {
+        val windows = shell.openWindows.filter { it.id in bulkClose }
+        val dirty = windows.mapNotNull { w -> state.sessions[w.id]?.document?.takeIf { it.isDirty }?.relativePath }
+        val warning = if (dirty.isEmpty()) "Their jobs keep running." else "Unsaved edits in ${dirty.joinToString()} will be discarded. Their jobs keep running."
+        Confirmation("Close ${windows.size} windows?", warning, if (dirty.isEmpty()) "Close windows" else "Discard and close",
+            dismiss = { bulkClose = emptyList() }) {
+            windows.forEach { manager.close(it.id) }
+            bulkClose = emptyList()
+        }
+    }
     shell.jobs.firstOrNull { it.id == stop }?.let { job ->
         val close = alsoClose
         val dirty = state.sessions[job.windowId]?.document?.takeIf { close && it.isDirty }
@@ -205,6 +377,13 @@ private fun WindowMenu(w: ShellWindow, job: ShellJob?, live: List<ShellJob>, pro
             }
         }
     }
+}
+
+@Composable
+private fun ProjectContent(window: ShellWindow, pick: (String?) -> Unit, content: @Composable () -> Unit) {
+    val inProject = window.projectId != null && window.type.projectTab() != null
+    val actions = remember(window.id, window.projectId) { ProjectActions { pick(window.projectId) } }
+    CompositionLocalProvider(LocalProjectFrame provides inProject, LocalProjectActions provides actions) { content() }
 }
 
 private tailrec fun Context.activity(): Activity? = when (this) {

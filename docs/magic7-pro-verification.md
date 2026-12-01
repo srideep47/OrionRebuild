@@ -17,6 +17,10 @@ Honor App Lock asked the owner to authenticate during the in-app install. The te
 
 ## Cloud CLIs
 
+For Claude model tests, the `.honorqa` package starts both the interactive Claude Code terminal and the native chat with `--model haiku`. In Claude's official web interface, verify **Haiku** is selected before sending a QA prompt. If that interface does not offer Haiku, stop at the sign-in or navigation check.
+
+Orion's native Claude chat uses the official CLI's `--bare` mode, which accepts an Anthropic API key or a supported cloud provider's credentials and skips Claude subscription credentials. The official terminal UI retains its own sign-in flow. [Anthropic's bare-mode authentication documentation](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)
+
 The Agents panel installed Claude Code 2.1.331, Codex CLI 0.172.0, Grok Build 1.0.92, Gemini CLI 0.71.1, and Antigravity CLI 1.5.16. Each installer exited successfully and reported its version. The custom agent entry ran `pwd` in the selected project. Provider sign-in and model requests were outside this test. Local inference stayed off.
 
 ## Debian and Docker

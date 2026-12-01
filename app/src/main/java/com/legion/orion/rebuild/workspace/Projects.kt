@@ -20,6 +20,11 @@ import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 
 data class Project(val id: String, val name: String, val root: File)
+
+/** The Orion drive: Ubuntu's home folder, shown in Files as the root of everything. */
+const val DRIVE_ID = "drive"
+/** A folder on the Orion drive opened as a workspace; the id carries its path relative to the drive. */
+const val FOLDER_PREFIX = "dir:"
 data class ProjectCommands(val build: String = "", val run: String = "")
 
 enum class Starter(val label: String) { Empty("Empty project"), Android("Android app"), Native("C project") }

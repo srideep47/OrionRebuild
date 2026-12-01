@@ -1,223 +1,344 @@
 package com.legion.orion.rebuild.ui.shell
 
-import androidx.compose.foundation.*
+import android.app.ActivityManager
+import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.sp
+import com.legion.orion.rebuild.R
 import com.legion.orion.rebuild.shell.*
+import com.legion.orion.rebuild.ui.Agent
+import com.legion.orion.rebuild.ui.ChildProcessSetupCard
+import com.legion.orion.rebuild.ui.OfficialAgentApps
 import com.legion.orion.rebuild.ui.WorkspaceUiState
 import com.legion.orion.rebuild.ui.theme.*
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalTime
 import java.util.Locale
+
+private val HomeGlass = Color(0xFF2C2C34).copy(alpha = .55f)
+private val HomeLabel = Color(0xFFEBEBF5).copy(alpha = .70f)
+private val TileDark = Color(0xFF1C1C1E)
+private val Blue = Color(0xFF36A3FF)
+private val DeepBlue = Color(0xFF0A6CFF)
+private val Green = Color(0xFF30D158)
+private val Orange = Color(0xFFFF9F0A)
+
+private data class HomeApp(
+    val label: String, val top: Color = TileDark, val bottom: Color = top, val icon: Int? = null,
+    val monogram: String? = null, val ink: Color = Color.White, val badge: Int = 0, val open: () -> Unit,
+)
 
 @Composable
 internal fun ShellHome(
     state: WorkspaceUiState, shell: ShellState, thumbnail: ImageBitmap?, launch: LaunchTool,
     onProject: (String?) -> Unit, newProject: () -> Unit, onOverview: (Boolean) -> Unit,
     attention: (Int) -> Unit, recover: () -> Unit, open: (ShellWindow) -> Unit,
-    showJob: (ShellJob) -> Unit, approve: (ShellJob) -> Unit,
+    showJob: (ShellJob) -> Unit, approve: (ShellJob) -> Unit, assistant: () -> Unit,
 ) {
-    val projects = state.projects
-    val last = shell.openWindows.firstOrNull()
-    val activeJobs = shell.jobs.filter { it.active }
-    val requests = shell.attention
-    val interrupted = shell.jobs.count { it.state == OrionJobState.Interrupted && !it.seen }
-    Column(Modifier.fillMaxSize().background(OrionColors.bg).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault())).uppercase(Locale.getDefault()),
-                        style = OrionType.section)
-                    Text("Home", style = OrionType.largeTitle.copy(fontSize = 32.sp))
-                }
-                ShellIcon(OrionIcons.Settings, "Settings", { launch(WindowType.Settings, null, null, false) },
-                    fill = OrionColors.surface1, corner = 22.dp)
-            }
-            if (interrupted > 0) ListCard {
-                OrionRow("Recover interrupted jobs", value = interrupted.toString(), onClick = recover,
-                    leading = { StatusGlyph(OrionJobState.Interrupted) })
-            }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(OrionColors.surface1)
-                .padding(horizontal = 14.dp, vertical = 6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusGlyph(OrionJobState.NeedsYou, size = 15.dp)
-                    ShellText("Needs you · ${requests.size}", Modifier.weight(1f), color = OrionColors.label, bold = true)
-                    ShellAction("See all") { attention(0) }
-                }
-                if (requests.isEmpty()) ShellText("No jobs need attention", Modifier.padding(bottom = 8.dp))
-                requests.take(3).forEach { job ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatusGlyph(job.state, size = 18.dp)
-                        Column(Modifier.weight(1f).clickable { showJob(job) }) {
-                            ShellText(job.title, size = 15, bold = true, color = OrionColors.label)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                ProjectMark(projects, job.projectId, TileSize.Mini)
-                                ShellText(listOf(job.summary.ifBlank { projects.nameOf(job.projectId) }, job.age())
-                                    .joinToString(" · "), size = 12)
+    val pager = rememberPagerState { 3 }
+    val scope = rememberCoroutineScope()
+    val pid = state.selected?.id
+    var storeOpen by rememberSaveable { mutableStateOf(false) }
+    var officialApps by rememberSaveable { mutableStateOf(false) }
+    val pageScroll = listOf(rememberScrollState(), rememberScrollState(), rememberScrollState())
+    var reviewingJob by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewingRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    fun review(job: ShellJob) {
+        val requestId = job.requestId ?: return showJob(job)
+        reviewingJob = job.id
+        reviewingRequest = requestId
+    }
+    fun dismissReview() { reviewingJob = null; reviewingRequest = null }
+    val active = shell.jobs.filter { it.active }.sortedWith(compareBy<ShellJob> { it.priority }.thenByDescending { it.updatedAt })
+    val recent = shell.openWindows.firstOrNull()
+    val liveAssistant = active.firstOrNull { job ->
+        job.projectId == pid && job.kind == JobKind.Agent && job.details["setup"] != "true" &&
+            shell.windows.any { it.id == job.windowId && it.ui["view"] == "chat" }
+    }
+    fun launchTool(type: WindowType) = launch(type, pid, null, false)
+    fun providerTile(agent: Agent, monogram: String) = HomeApp(
+        if (agent == Agent.Antigravity) "Antigravity" else agent.label, monogram = monogram,
+        badge = shell.jobs.count { it.details["provider"] == agent.name && it.state == OrionJobState.NeedsYou },
+    ) { launch(WindowType.Agent, pid, agent.name, false) }
+
+    val apps = listOf(
+        providerTile(Agent.Claude, "CC"), providerTile(Agent.Codex, "CX"), providerTile(Agent.Antigravity, "AG"),
+        HomeApp("Projects", Color(0xFFFFE15A), Color(0xFFFFC800), R.drawable.os_home_projects, ink = Color.Black) { launchTool(WindowType.Projects) },
+        HomeApp("App Store", Blue, DeepBlue, R.drawable.os_home_store) { storeOpen = true },
+        HomeApp("Git", Color(0xFFFFB340), Color(0xFFFF8A00), R.drawable.os_home_git) { launchTool(WindowType.Git) },
+        HomeApp("Activity", Color(0xFF4CD964), Color(0xFF28B446), R.drawable.os_home_activity) { attention(0) },
+        HomeApp("Settings", Color(0xFF8E8E93), Color(0xFF5A5A5F), R.drawable.os_home_settings) { launchTool(WindowType.Settings) },
+    )
+    val dock = listOf(
+        HomeApp("Files", Blue, DeepBlue, R.drawable.os_home_files) { launchTool(WindowType.Files) },
+        HomeApp("Terminal", icon = R.drawable.os_home_terminal, ink = Green) { launchTool(WindowType.Terminal) },
+        HomeApp("Code", Color(0xFF7D7BFF), Color(0xFF5E5CE6), R.drawable.os_home_code) { launchTool(WindowType.Editor) },
+        HomeApp("Browser", Color.White, icon = R.drawable.os_home_browser, ink = Color(0xFF0A84FF)) { launchTool(WindowType.Browser) },
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().osPullDown(edgeOnly = false, enabled = true,
+        canStart = { pageScroll[pager.currentPage].value == 0 }) { onOverview(true) }) {
+        val compact = maxHeight < 540.dp
+        val contentWidth = if (maxWidth > 700.dp) 650.dp else maxWidth
+        Column(Modifier.align(Alignment.Center).width(contentWidth).fillMaxHeight()
+            .padding(start = 18.dp, end = 18.dp, top = if (compact) 10.dp else 28.dp, bottom = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 18.dp)) {
+            HorizontalPager(pager, modifier = Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.Top) { page ->
+                Column(Modifier.fillMaxSize().verticalScroll(pageScroll[page]), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    when (page) {
+                        0 -> {
+                            AssistantWidget(liveAssistant?.let { job -> job.details["provider"] ?: job.title }) {
+                                assistant()
                             }
-                        }
-                        val approval = job.state == OrionJobState.NeedsYou && job.input == JobInput.Approval
-                        PillButton(if (approval) "Allow" else "Open", { if (approval) approve(job) else showJob(job) },
-                            style = if (approval) PillStyle.Primary else PillStyle.Neutral)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(22.dp))
-                    .background(OrionColors.surface1).clickable { if (last != null) open(last) else onProject(null) }.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("CONTINUE", style = OrionType.section.copy(fontSize = 12.sp))
-                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(OrionColors.surface2), contentAlignment = Alignment.Center) {
-                        if (thumbnail != null && last != null) Image(thumbnail, "Last window preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else Icon(last?.type?.icon() ?: OrionIcons.Add, null, Modifier.size(27.dp), tint = OrionColors.secondaryLabel)
-                    }
-                    ShellText(last?.displayTitle ?: "Open a window", color = OrionColors.label, size = 14, bold = true)
-                }
-                Column(Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(22.dp))
-                    .background(OrionColors.surface1).clickable { attention(1) }.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("RUNNING", style = OrionType.section.copy(fontSize = 12.sp))
-                    if (activeJobs.isEmpty()) {
-                        Spacer(Modifier.weight(1f))
-                        ShellText("Nothing running", size = 17, bold = true, color = OrionColors.label)
-                        ShellText("Builds, agents and servers you start keep running here.", size = 12, lines = 3)
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(activeJobs.size.toString(), style = OrionType.largeTitle.copy(fontSize = 34.sp))
-                            ShellText(if (activeJobs.size == 1) "job" else "jobs")
-                        }
-                        activeJobs.groupingBy { it.kind }.eachCount().entries.take(3).forEach { (kind, count) ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Box(Modifier.size(7.dp).background(OrionColors.running, RoundedCornerShape(4.dp)))
-                                ShellText("$count ${kind.plural(count)}", size = 13, color = OrionColors.label)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                HomeWidget("Running", Modifier.weight(1f).heightIn(min = 156.dp), { attention(1) }) {
+                                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        HomeText(active.size.toString(), 34, weight = FontWeight.Bold)
+                                        HomeText(if (active.size == 1) "job" else "jobs", 13, Modifier.padding(bottom = 4.dp), HomeLabel)
+                                    }
+                                    active.take(3).forEach { job ->
+                                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                            if (job.state == OrionJobState.NeedsYou && job.input == JobInput.Approval) review(job) else showJob(job)
+                                        }, verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Spacer(Modifier.size(5.dp).background(if (job.state == OrionJobState.NeedsYou) Orange else Color(0xFF64B5FF), CircleShape))
+                                            HomeText(if (job.state == OrionJobState.NeedsYou) "${job.title} needs you" else job.title, 12)
+                                        }
+                                    }
+                                }
+                                HomeWidget("Projects", Modifier.weight(1f).heightIn(min = 156.dp), { launchTool(WindowType.Projects) }) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        state.projects.take(2).forEach { project ->
+                                            Column(Modifier.weight(1f).clickable(role = Role.Button) { onProject(project.id) },
+                                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(Modifier.size(40.dp).background(state.projects.tileColor(project.id), RoundedCornerShape(11.dp)),
+                                                    contentAlignment = Alignment.Center) { HomeText(project.name.take(1).uppercase(), 12, color = Color.Black, weight = FontWeight.Bold) }
+                                                HomeText(project.name, 11)
+                                            }
+                                        }
+                                        if (state.projects.isEmpty()) PillButton("New project", newProject, style = PillStyle.Tinted)
+                                    }
+                                }
                             }
-                        }
-                    }
-                }
-            }
-            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                ShellText("Projects", Modifier.weight(1f), size = 17, bold = true, color = OrionColors.label)
-                ShellAction("All") { launch(WindowType.Projects, null, null, false) }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val tileWidth = ((maxWidth - 24.dp) / 4).coerceAtLeast(64.dp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    projects.forEach { p ->
-                        Column(Modifier.width(tileWidth).clickable(role = Role.Button) { onProject(p.id) },
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box {
-                                ProjectMark(projects, p.id, TileSize.Home)
-                                val count = shell.jobs.count { it.projectId == p.id && it.unresolved }
-                                if (count > 0) Badge(count, Modifier.align(Alignment.TopEnd).offset(5.dp, (-4).dp), OrionColors.needsYou)
+                            Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                                apps.chunked(4).forEach { row -> HomeIcons(row, labels = true) }
                             }
-                            ShellText(p.name, size = 12, color = OrionColors.label)
+                            ChildProcessSetupCard()
                         }
-                    }
-                    Column(Modifier.width(tileWidth).clickable(role = Role.Button, onClick = newProject), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(62.dp).background(OrionColors.surface1, RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
-                            Icon(OrionIcons.Add, null, Modifier.size(28.dp), tint = OrionColors.accent)
+                        1 -> {
+                            HomeWidget("Agents", Modifier.fillMaxWidth(), { launchTool(WindowType.Agent) }) {
+                                val agents = active.filter { it.kind == JobKind.Agent }
+                                if (agents.isEmpty()) HomeText("No active sessions", 14, color = HomeLabel)
+                                agents.forEach { job -> HomeJob(job) { showJob(job) } }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                SystemWidget(Modifier.weight(1f)) { launchTool(WindowType.Settings) }
+                                HomeWidget("Servers", Modifier.weight(1f), { attention(1) }) {
+                                    val servers = active.filter { it.kind == JobKind.Server }
+                                    HomeText("${servers.size} up", 16, weight = FontWeight.SemiBold)
+                                    servers.take(3).forEach { job -> HomeJob(job) { showJob(job) } }
+                                }
+                            }
+                            HomeWidget("Builds", Modifier.fillMaxWidth(), { launchTool(WindowType.Build) }) {
+                                val builds = shell.jobs.filter { it.kind == JobKind.Build }.sortedByDescending { it.updatedAt }
+                                if (builds.isEmpty()) HomeText("No builds yet", 14, color = HomeLabel)
+                                builds.take(3).forEach { job -> HomeJob(job) { showJob(job) } }
+                            }
+                            HomeWidget("Needs you", Modifier.fillMaxWidth(), { attention(0) }) {
+                                if (shell.attention.isEmpty()) HomeText("No requests", 14, color = HomeLabel)
+                                shell.attention.forEach { job ->
+                                    HomeJob(job) {
+                                        if (job.state == OrionJobState.NeedsYou && job.input == JobInput.Approval) review(job) else showJob(job)
+                                    }
+                                }
+                            }
+                            val interrupted = shell.jobs.count { it.state == OrionJobState.Interrupted && !it.seen }
+                            if (interrupted > 0) PillButton("Recover interrupted jobs · $interrupted", recover, style = PillStyle.Tinted)
                         }
-                        ShellText("New", Modifier.padding(top = 6.dp), color = OrionColors.label, size = 12)
+                        2 -> {
+                            HomeWidget("Continue", Modifier.fillMaxWidth(), { if (recent != null) open(recent) else onProject(pid) }) {
+                                if (recent != null && thumbnail != null) Image(thumbnail, "Last window preview", Modifier.fillMaxWidth()
+                                    .height(100.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                                HomeText(recent?.displayTitle ?: "Open a window", 15)
+                            }
+                            HomeWidget("Pinned", Modifier.fillMaxWidth(), { onOverview(false) }) {
+                                val pinned = shell.windows.filter { it.pinned }
+                                if (pinned.isEmpty()) HomeText("No pinned windows", 14, color = HomeLabel)
+                                pinned.forEach { w -> OrionRow(w.displayTitle, onClick = { open(w) }) }
+                            }
+                            HomeWidget("Tools", Modifier.fillMaxWidth(), { onProject(pid) }) {
+                                listOf(WindowType.Build, WindowType.Preview, WindowType.Vm, WindowType.Desktop, WindowType.Packages).forEach { type ->
+                                    OrionRow(type.label, onClick = { launchTool(type) })
+                                }
+                            }
+                            HomeIcons(listOf(providerTile(Agent.Grok, "GB"), providerTile(Agent.Gemini, "G"),
+                                HomeApp("Agent tools", monogram = "AI") { launchTool(WindowType.Agent) },
+                                HomeApp("New project", monogram = "+") { newProject() }), labels = true)
+                        }
                     }
                 }
             }
-            ShellText("Pinned", Modifier.padding(horizontal = 6.dp), size = 17, bold = true, color = OrionColors.label)
-            val pinned = shell.windows.filter { it.pinned }
-            if (pinned.isEmpty()) ShellText("No pinned windows", Modifier.padding(horizontal = 6.dp))
-            else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pinned.forEach { w ->
-                    PillButton(w.displayTitle, { open(w) }, leading = { ProjectMark(projects, w.projectId, TileSize.Mini) })
-                }
+            Row(Modifier.height(34.dp).clip(CircleShape).background(HomeGlass).clickable(role = Role.Button) { onOverview(true) }
+                .padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.os_home_search), null, Modifier.size(14.dp), tint = Color.White)
+                HomeText("Search", 13, weight = FontWeight.Medium)
+            }
+            Row(Modifier.clip(CircleShape).clickable(role = Role.Button) {
+                scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % pager.pageCount) }
+            }.semantics { contentDescription = "Page ${pager.currentPage + 1} of ${pager.pageCount}. Next page" }.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                repeat(pager.pageCount) { index -> Spacer(Modifier.size(7.dp).background(Color.White.copy(alpha = if (pager.currentPage == index) 1f else .35f), CircleShape)) }
+            }
+            Box(Modifier.fillMaxWidth().height(if (compact) 56.dp else 92.dp).background(HomeGlass, RoundedCornerShape(32.dp))
+                .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                HomeIcons(dock, labels = false, compact = compact)
             }
         }
-        // A landscape phone has about 400 dp of height. Search and the dock share one bar there so the
-        // content above keeps most of the screen.
-        val short = LocalConfiguration.current.screenHeightDp < 480
-        val search = @Composable { modifier: Modifier ->
-            Row(modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(OrionColors.surface1)
-                .clickable(role = Role.Button) { onOverview(true) }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(OrionIcons.Search, null, Modifier.size(17.dp), tint = OrionColors.secondaryLabel)
-                ShellText("Search windows, files, commands", size = 15)
+    }
+    if (storeOpen) OrionSheet("App Store", { storeOpen = false }) {
+        OrionRow("Coding agents", onClick = { storeOpen = false; launchTool(WindowType.Agent) })
+        OrionRow("Official apps", onClick = { storeOpen = false; officialApps = true })
+        OrionRow("Linux packages", onClick = { storeOpen = false; launchTool(WindowType.Packages) })
+    }
+    if (officialApps) OfficialAgentApps(pid, dismiss = { officialApps = false })
+    val request = shell.jobs.firstOrNull { reviewingRequest != null && it.id == reviewingJob && it.requestId == reviewingRequest && it.state == OrionJobState.NeedsYou && it.input == JobInput.Approval }
+    if (request != null) OrionAlert(request.title, { dismissReview() }, listOf(
+        AlertAction("Open session", { dismissReview(); showJob(request) }),
+        AlertAction("Allow", { dismissReview(); approve(request) }, primary = true),
+    ), message = request.summary)
+}
+
+@Composable
+private fun HomeWidget(label: String, modifier: Modifier, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(24.dp)).background(HomeGlass).clickable(role = Role.Button, onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HomeText(label.uppercase(Locale.getDefault()), 12, color = HomeLabel, weight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun AssistantWidget(provider: String?, open: () -> Unit) {
+    val hour = LocalTime.now().hour
+    val greeting = when (hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HomeGlass).clickable(role = Role.Button, onClick = open)
+        .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Canvas(Modifier.size(34.dp)) {
+                drawCircle(Brush.radialGradient(listOf(Color(0xFF64D2FF), Color(0xFF0A84FF), Color(0xFF5E5CE6), Color(0xFFBF5AF2)),
+                    center = Offset(size.width * .3f, size.height * .3f), radius = size.width))
             }
+            Column { HomeText(greeting, 15, weight = FontWeight.SemiBold); HomeText(listOfNotNull("Assistant", provider).joinToString(" · "), 12, color = HomeLabel) }
         }
-        if (short) {
-            Row(Modifier.fillMaxWidth().height(64.dp).background(OrionColors.glass, RoundedCornerShape(22.dp))
-                .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                search(Modifier.weight(1f))
-                HomeDock(state, shell, launch, onOverview, Modifier.widthIn(max = 380.dp).weight(1f), 48.dp)
-            }
-        } else {
-            search(Modifier.fillMaxWidth())
-            HomeDock(state, shell, launch, onOverview, Modifier.fillMaxWidth().height(76.dp)
-                .background(OrionColors.glass, RoundedCornerShape(26.dp)).padding(horizontal = 8.dp), 54.dp)
+        Row(Modifier.fillMaxWidth().height(44.dp).background(Color.Black.copy(alpha = .35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            HomeText("Ask Orion to do anything…", 15, Modifier.weight(1f), HomeLabel)
+            Icon(painterResource(R.drawable.os_home_mic), null, Modifier.size(20.dp), tint = Color.White)
         }
     }
 }
 
 @Composable
-private fun HomeDock(state: WorkspaceUiState, shell: ShellState, launch: LaunchTool, onOverview: (Boolean) -> Unit,
-                     modifier: Modifier, tile: Dp) {
-    Row(modifier, horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-        val pid = state.selected?.id
-        listOf("Claude Code" to "CC", "Codex" to "CX", "Terminal" to ">_", "Browser" to "", "Files" to "", "All windows" to "").forEach { (name, mono) ->
-            val type = when (name) {
-                "Claude Code","Codex" -> WindowType.Agent
-                "Terminal" -> WindowType.Terminal
-                "Browser" -> WindowType.Browser
-                else -> WindowType.Files
-            }
-            val overview = name == "All windows"
-            Box(Modifier.weight(1f).padding(horizontal = 2.dp).widthIn(max = tile), contentAlignment = Alignment.Center) {
-                Box(Modifier.sizeIn(maxWidth = tile, maxHeight = tile).aspectRatio(1f)
-                    .clip(RoundedCornerShape(15.dp)).background(if (overview) OrionColors.accent else OrionColors.surface3)
-                    .clickable(role = Role.Button) {
-                        if (overview) onOverview(false) else launch(type, pid, if (mono == "CC") "Claude" else if (mono == "CX") "Codex" else null, false)
-                    }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
-                    if (mono.isNotEmpty()) Text(mono, style = OrionType.rowTitle.copy(fontWeight = FontWeight.Bold))
-                    else Icon(if (overview) OrionIcons.Overview else type.icon(), null, Modifier.size(25.dp), tint = OrionColors.label)
+private fun HomeJob(job: ShellJob, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusGlyph(job.state, size = 14.dp)
+        HomeText(job.title, 14, Modifier.weight(1f))
+        HomeText(job.age(), 11, color = HomeLabel)
+    }
+}
+
+@Composable
+private fun SystemWidget(modifier: Modifier, open: () -> Unit) {
+    val context = LocalContext.current
+    var memory by remember { mutableStateOf("") }
+    LaunchedEffect(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        while (true) {
+            am.getMemoryInfo(info)
+            memory = String.format(Locale.getDefault(), "%.1f GB available", info.availMem / 1_000_000_000.0)
+            delay(10_000)
+        }
+    }
+    HomeWidget("System", modifier, open) { if (memory.isNotEmpty()) HomeText(memory, 14) }
+}
+
+@Composable
+private fun HomeIcons(items: List<HomeApp>, labels: Boolean, compact: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { item ->
+            Column(Modifier.weight(1f).clickable(role = Role.Button, onClick = item.open)
+                .semantics { contentDescription = item.label }, horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    Box(Modifier.size(if (compact) 46.dp else 62.dp)
+                        .background(Brush.verticalGradient(listOf(item.top, item.bottom)), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                        if (item.icon != null) Icon(painterResource(item.icon), null, Modifier.size(if (item.label == "Browser") 36.dp else 32.dp), tint = item.ink)
+                        else HomeText(item.monogram.orEmpty(), 20, weight = FontWeight.Bold)
+                    }
+                    if (item.badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).height(22.dp)
+                        .widthIn(min = 22.dp).background(Orange, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        HomeText(item.badge.toString(), 12, color = Color.Black, weight = FontWeight.Bold)
+                    }
                 }
-                if (overview && shell.openWindows.isNotEmpty()) Badge(shell.openWindows.size, Modifier.align(Alignment.TopEnd).offset(1.dp, (-3).dp), Color.White)
+                if (labels) HomeText(item.label, 11, weight = FontWeight.Medium)
             }
         }
     }
 }
 
-private fun JobKind.plural(count: Int): String {
-    val one = when (this) {
-        JobKind.Terminal -> "terminal"; JobKind.Agent -> "agent"; JobKind.Build -> "build"
-        JobKind.Server -> "dev server"; JobKind.Vm -> "VM"; JobKind.Package -> "install"; JobKind.Task -> "task"
-    }
-    return if (count == 1) one else one + "s"
-}
+@Composable
+private fun HomeText(value: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White, weight: FontWeight = FontWeight.Normal) =
+    Text(value, modifier, color = color, style = OrionType.body.copy(fontSize = size.sp, lineHeight = (size * 1.22f).sp, fontWeight = weight),
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun Badge(count: Int, modifier: Modifier, color: Color) {
-    Box(modifier.height(22.dp).widthIn(min = 22.dp).background(color, OrionShapes.pill)
-        .border(2.dp, Color.Black, OrionShapes.pill).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-        ShellText(count.toString(), size = 12, color = Color.Black, bold = true)
+internal fun HomeWallpaper(modifier: Modifier, switcher: Boolean = false) {
+    Canvas(modifier) {
+        drawRect(Color(0xFF04050B))
+        fun glow(x: Float, y: Float, rx: Float, ry: Float, color: Color, stop: Float) {
+            val origin = Offset(size.width * x, size.height * y)
+            val radius = size.width * rx * stop
+            scale(1f, size.height * ry * stop / radius, origin) {
+                drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), origin, radius), radius, origin)
+            }
+        }
+        if (!switcher) glow(.08f, .96f, .80f, .45f, Color(0xFF0B3A4C), .60f)
+        glow(.95f, .62f, .90f, .55f, Color(0xFF3A1A5C), .62f)
+        glow(.15f, .08f, 1.20f, .60f, Color(0xFF1F2A63), .60f)
+        if (switcher) drawRect(Color.Black.copy(alpha = .5f))
     }
 }

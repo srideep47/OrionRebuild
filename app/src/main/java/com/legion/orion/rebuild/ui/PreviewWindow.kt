@@ -6,9 +6,11 @@ import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -21,6 +23,7 @@ import com.legion.orion.rebuild.ui.shell.ShellIcon
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +39,14 @@ import com.legion.orion.rebuild.ui.theme.*
 internal class PreviewPages {
     private val views = mutableMapOf<String, WebView>()
     private val failed = mutableStateMapOf<String, Boolean>()
+    private val pageHosts = mutableStateMapOf<String, String>()
+    private val loading = mutableStateMapOf<String, Int>()
+    fun host(id: String): String? = pageHosts[id]
+    fun recordHost(id: String, url: String) { pageHosts[id] = Uri.parse(url).host.orEmpty() }
+    fun progress(id: String): Int? = loading[id]
+    fun updateProgress(id: String, progress: Int) {
+        if (progress >= 100) loading.remove(id) else loading[id] = progress.coerceAtLeast(0)
+    }
     fun get(id: String, create: () -> WebView): WebView = views.getOrPut(id, create)
     fun needsReload(id: String) = failed[id] == true
     fun retry(id: String) { failed.remove(id) }
@@ -51,6 +62,8 @@ internal class PreviewPages {
 
     fun retain(ids: Set<String>) {
         (failed.keys - ids).forEach(failed::remove)
+        (pageHosts.keys - ids).forEach(pageHosts::remove)
+        (loading.keys - ids).forEach(loading::remove)
         (views.keys - ids).forEach { id ->
             views.remove(id)?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)
@@ -78,6 +91,8 @@ private fun previewAddress(text: String): String? {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: PreviewPages) {
+    val official = OfficialAgentApp.entries.firstOrNull { it.name == window.ui["officialApp"] }
+    val context = LocalContext.current
     var address by rememberSaveable { mutableStateOf(window.ui["url"].orEmpty()) }
     var url by rememberSaveable { mutableStateOf(window.ui["url"].orEmpty()) }
     var error by remember { mutableStateOf(false) }
@@ -115,6 +130,11 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
                     }
                     val initialScroll = window.ui["pageY"]?.toIntOrNull() ?: 0
                     var restore = true
+                    if (official != null) webChromeClient = object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView, newProgress: Int) {
+                            pages.updateProgress(window.id, newProgress)
+                        }
+                    }
                     webViewClient = object : WebViewClient() {
                         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                             pages.rendererGone(window.id, view)
@@ -123,7 +143,9 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                             !allowedPage(request.url)
                         override fun onPageStarted(view: WebView, next: String, favicon: Bitmap?) {
-                            store.windows.saveUi(window.id, mapOf("url" to next))
+                            if (official == null) store.windows.saveUi(window.id, mapOf("url" to next))
+                            // Account redirects can contain one-time parameters. Reopen at the official entry point.
+                            else pages.recordHost(window.id, next)
                         }
                         override fun onPageFinished(view: WebView, loaded: String) {
                             if (restore) {
@@ -139,8 +161,14 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
                 (it.parent as? ViewGroup)?.removeView(it)
                 browser = null
             }, modifier = Modifier.fillMaxSize())
-            LaunchedEffect(window.ui["url"]) {
+            if (official == null) LaunchedEffect(window.ui["url"]) {
                 window.ui["url"]?.let { address = it; url = it }
+            }
+            pages.progress(window.id)?.let { percent ->
+                val fraction = percent / 100f
+                Box(Modifier.fillMaxWidth().height(3.dp).progressSemantics(fraction).background(OrionColors.surface2)) {
+                    Spacer(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(OrionColors.accent))
+                }
             }
         }
       }
@@ -149,21 +177,28 @@ internal fun PreviewWindow(window: ShellWindow, store: ShellStore, pages: Previe
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ShellIcon(OrionIcons.Back, "Back", { browser?.takeIf { it.canGoBack() }?.goBack() }, fill = OrionColors.glass)
-            Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).background(OrionColors.glass)
-                .padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(address, { address = it }, Modifier.weight(1f),
-                    singleLine = true, textStyle = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.label),
-                    cursorBrush = SolidColor(OrionColors.accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onGo = { navigate() }),
-                    decorationBox = { input ->
-                        Box {
-                            if (address.isEmpty()) Text("Search or enter address", style = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.secondaryLabel))
-                            input()
-                        }
-                    })
-                ShellIcon(OrionIcons.Reload, "Reload", { if (url.isEmpty()) navigate() else browser?.reload() ?: navigate() },
-                    fill = Color.Transparent, side = 40.dp)
+            if (official != null) {
+                Text(pages.host(window.id) ?: Uri.parse(official.url).host.orEmpty(), Modifier.weight(1f), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = OrionType.secondary)
+                PillButton("Open in Android", { official.openInAndroid(context) })
+                ShellIcon(OrionIcons.Reload, "Reload", { browser?.reload() }, fill = Color.Transparent)
+            } else {
+                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp)).background(OrionColors.glass)
+                    .padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(address, { address = it }, Modifier.weight(1f),
+                        singleLine = true, textStyle = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.label),
+                        cursorBrush = SolidColor(OrionColors.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                        keyboardActions = KeyboardActions(onGo = { navigate() }),
+                        decorationBox = { input ->
+                            Box {
+                                if (address.isEmpty()) Text("Search or enter address", style = OrionType.body.copy(fontSize = 16.sp, color = OrionColors.secondaryLabel))
+                                input()
+                            }
+                        })
+                    ShellIcon(OrionIcons.Reload, "Reload", { if (url.isEmpty()) navigate() else browser?.reload() ?: navigate() },
+                        fill = Color.Transparent, side = 40.dp)
+                }
             }
         }
     }

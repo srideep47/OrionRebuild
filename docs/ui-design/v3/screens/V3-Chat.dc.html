@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Project Chat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.hdr{display:flex;align-items:center;height:52px;padding:0 8px;gap:4px;flex:none}
+.back{display:flex;align-items:center;font-size:17px;width:84px}
+.ttl{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.2}
+.ttl b{font-size:16px}
+.ttl span{font-size:12px;color:rgba(235,235,245,.62)}
+.more{width:84px;display:flex;justify-content:flex-end;padding-right:8px;color:#0A84FF}
+.tabs{display:flex;height:64px;border-top:.5px solid rgba(84,84,88,.6);background:rgba(22,22,24,.94);flex:none;padding-bottom:6px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;color:rgba(235,235,245,.55)}
+.tabs a.on{color:#0A84FF}
+.dot{position:relative}
+.dot i{position:absolute;top:-2px;right:-5px;width:8px;height:8px;border-radius:4px;background:#FF9F0A}
+.agent{align-self:center;height:34px;border-radius:17px;background:#1C1C1E;padding:0 12px 0 6px;display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff}
+.me{align-self:flex-end;max-width:82%;background:#0A84FF;border-radius:20px 20px 6px 20px;padding:10px 14px;font-size:15.5px;line-height:1.4}
+.ai{font-size:15.5px;line-height:1.5;max-width:96%}
+.tool{border-radius:14px;background:#1C1C1E;overflow:hidden}
+.tr{display:flex;align-items:center;gap:9px;padding:9px 12px;font-size:13.5px}
+.tr+.tr{border-top:.5px solid rgba(84,84,88,.5)}
+.ask{border-radius:16px;background:#1C1C1E;outline:1.5px solid rgba(255,159,10,.55);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.btn{height:34px;border-radius:17px;padding:0 16px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;color:#fff}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div class="hdr">
+    <a href="V3-Home.dc.html" class="back"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M328 112L184 256l144 144"></path></svg>Home</a>
+    <div class="ttl"><b>tally-app</b><span>Claude is writing tests</span></div>
+    <span class="more"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><circle cx="256" cy="256" r="26"></circle><circle cx="346" cy="256" r="26"></circle><circle cx="166" cy="256" r="26"></circle><path d="M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg></span>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 6px 16px 12px; overflow: hidden">
+    <a href="V3-AgentPicker.dc.html" class="agent"><span style="width: 24px; height: 24px; border-radius: 7px; background: #D97757; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #000">C</span>Claude · Sonnet<svg width="14" height="14" viewBox="0 0 512 512" fill="rgba(235,235,245,.62)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M112 184l144 144 144-144"></path></svg></a>
+
+    <div class="me">Add tests for the streak counter. Cover missed days and time zones.</div>
+
+    <div class="ai">I’ll add a test file for <b>streak.ts</b> with four cases. Here’s my plan:</div>
+    <div class="tool">
+      <div class="tr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg><span style="flex: 1">Read streak.ts and habits.ts</span></div>
+      <div class="tr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg><span style="flex: 1">Created streak.test.ts</span><a href="V3-Files.dc.html" style="font-size: 13px">Open</a></div>
+      <div class="tr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg><span style="flex: 1">3 tests pass</span></div>
+      <div class="tr"><span style="width: 18px; height: 18px; border-radius: 9px; border: 2.5px solid #0A84FF; border-right-color: transparent; flex: none"></span><span style="flex: 1">Writing the time-zone test</span><span class="sec">3 of 4</span></div>
+    </div>
+
+    <div class="ask">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600"><svg width="18" height="18" viewBox="0 0 512 512" fill="#FF9F0A" aria-hidden="true"><path d="M432.8 211.44c-15.52-8.82-34.91-2.28-43.31 13.68l-41.38 84.41a7 7 0 01-8.93 3.43 7 7 0 01-4.41-6.52V72c0-13.91-12.85-24-26.77-24s-26 10.09-26 24v156.64A11.24 11.24 0 01271.21 240 11 11 0 01260 229V24c0-13.91-10.94-24-24.86-24S210 10.09 210 24v204.64A11.24 11.24 0 01199.21 240 11 11 0 01188 229V56c0-13.91-12.08-24-26-24s-26 11.09-26 25v187.64A11.24 11.24 0 01125.21 256 11 11 0 01114 245V120c0-13.91-11.08-24-25-24s-25.12 10.22-25 24v216c0 117.41 72 176 160 176h16c88 0 115.71-39.6 136-88l68.71-169c6.62-18 3.6-34.75-11.91-43.56z"></path></svg>Claude wants to run a command</div>
+      <code style="font-size: 13.5px; background: #000; border-radius: 8px; padding: 8px 10px; color: #fff">npm install --save-dev @date-fns/tz</code>
+      <div style="display: flex; gap: 8px">
+        <span class="btn" style="background: #0A84FF">Allow</span>
+        <span class="btn" style="background: #2C2C2E">Always for npm</span>
+        <span class="btn" style="background: #2C2C2E">Deny</span>
+      </div>
+    </div>
+
+    <div style="flex: 1"></div>
+    <div style="display: flex; align-items: flex-end; gap: 8px">
+      <span style="width: 40px; height: 40px; border-radius: 20px; background: #1C1C1E; display: flex; align-items: center; justify-content: center; color: rgba(235,235,245,.7); flex: none"><svg width="22" height="22" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 112v288M400 256H112"></path></svg></span>
+      <div style="flex: 1; min-height: 40px; border-radius: 20px; background: #1C1C1E; display: flex; align-items: center; padding: 0 6px 0 14px; gap: 6px">
+        <span class="sec" style="flex: 1; font-size: 15.5px">Message Claude</span>
+        <span style="width: 30px; height: 30px; border-radius: 15px; background: #FF453A; display: flex; align-items: center; justify-content: center" aria-label="Stop"><svg width="13" height="13" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M392 432H120a40 40 0 01-40-40V120a40 40 0 0140-40h272a40 40 0 0140 40v272a40 40 0 01-40 40z"></path></svg></span>
+      </div>
+    </div>
+  </div>
+
+  <nav class="tabs" aria-label="Project">
+    <a href="V3-Chat.dc.html" class="on"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M398 81.84A227.4 227.4 0 00255.82 32C194.9 32 138 55.47 95.46 98.09 54.35 139.33 31.82 193.78 32 251.37a215.66 215.66 0 0035.65 118.76l.19.27c.28.41.57.82.86 1.22s.65.92.73 1.05l.22.4c1.13 2 2 4.44 1.23 6.9l-18.42 66.66a29.13 29.13 0 00-1.2 7.63A25.69 25.69 0 0076.83 480a29.44 29.44 0 0010.45-2.29l67.49-24.36.85-.33a14.75 14.75 0 015.8-1.15 15.12 15.12 0 015.37 1c1.62.63 16.33 6.26 31.85 10.6 12.9 3.6 39.74 9 60.77 9 59.65 0 115.35-23.1 156.83-65.06C457.36 365.77 480 310.42 480 251.49a213.5 213.5 0 00-4.78-45c-10.34-48.62-37.76-92.9-77.22-124.65zM87.48 380zM160 288a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg>Chat</a>
+    <a href="V3-Files.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M440 432H72a40 40 0 01-40-40V120a40 40 0 0140-40h75.89a40 40 0 0122.19 6.72l27.84 18.56a40 40 0 0022.19 6.72H440a40 40 0 0140 40v240a40 40 0 01-40 40zM32 192h448" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Files</a>
+    <a href="V3-Terminal.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><rect x="32" y="48" width="448" height="416" rx="48" ry="48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M96 112l80 64-80 64M192 240h64"></path></svg>Terminal</a>
+    <a href="V3-Changes.dc.html"><span class="dot"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 160l-64-64 64-64M207 352l64 64-64 64"></path><circle cx="112" cy="96" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><circle cx="400" cy="416" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><path d="M256 96h84a60 60 0 0160 60v212M255 416h-84a60 60 0 01-60-60V144" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><i></i></span>Changes</a>
+    <a href="V3-Run.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M112 111v290c0 17.44 17 28.52 31 20.16l247.9-148.37c12.12-7.25 12.12-26.33 0-33.58L143 90.84c-14-8.36-31 2.72-31 20.16z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg>Run</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

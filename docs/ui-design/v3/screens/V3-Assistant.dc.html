@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Ask Orion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.me{align-self:flex-end;max-width:80%;background:#0A84FF;border-radius:20px 20px 6px 20px;padding:10px 14px;font-size:15.5px;line-height:1.4}
+.act{border-radius:16px;background:rgba(44,44,46,.92);padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.4}
+.step{display:flex;align-items:center;gap:8px;font-size:14px}
+.sug{height:36px;border-radius:18px;background:rgba(44,44,46,.92);padding:0 14px;display:inline-flex;align-items:center;font-size:14px;color:#fff;flex:none}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; position: relative; overflow: hidden">
+  <div style="position: absolute; inset: 0; padding: 18px 16px; opacity: .45">
+    <div style="font-size: 32px; font-weight: 700; margin-top: 18px">Orion</div>
+    <div style="height: 120px; border-radius: 20px; background: #1C1C1E; margin-top: 70px"></div>
+    <div style="height: 120px; border-radius: 20px; background: #1C1C1E; margin-top: 10px"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.88) 45%); backdrop-filter: blur(18px)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px 16px 16px; gap: 12px">
+    <div style="display: flex; align-items: center; height: 44px">
+      <span style="flex: 1; font-size: 17px; font-weight: 600">Ask Orion</span>
+      <a href="V3-Home.dc.html" style="width: 34px; height: 34px; border-radius: 17px; background: rgba(118,118,128,.3); display: flex; align-items: center; justify-content: center; color: #fff" aria-label="Close"><svg width="20" height="20" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M289.94 256l95-95A24 24 0 00351 127l-95 95-95-95a24 24 0 00-34 34l95 95-95 95a24 24 0 1034 34l95-95 95 95a24 24 0 0034-34z"></path></svg></a>
+    </div>
+
+    <div style="flex: 1"></div>
+
+    <div class="me">Stop the notes preview and start the tally-app one on my monitor</div>
+    <div class="act">
+      <div>Done. Here’s what I did:</div>
+      <div class="step"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg>Stopped preview · orion-notes</div>
+      <div class="step"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg>Started <b>npm run web</b> in tally-app</div>
+      <div class="step"><svg width="18" height="18" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg>Opened the preview on Monitor (Desk)</div>
+      <a href="V3-Run.dc.html" style="font-size: 14px; font-weight: 600">Open tally-app ›</a>
+    </div>
+
+    <div class="me">Delete the old build folders in all projects</div>
+    <div class="act" style="outline: 1.5px solid rgba(255,159,10,.55)">
+      <div>This removes <b>3 folders, 1.2 GB</b>. They can be rebuilt but not undone.</div>
+      <div class="sec" style="font-size: 13px">tally-app/build · scribe-ai/dist · orion-notes/build</div>
+      <div style="display: flex; gap: 8px">
+        <span style="height: 34px; border-radius: 17px; background: #FF453A; padding: 0 16px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600">Delete</span>
+        <span style="height: 34px; border-radius: 17px; background: #3A3A3C; padding: 0 16px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600">Cancel</span>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <span class="sug">What’s running?</span>
+      <span class="sug">Save all changes</span>
+      <span class="sug">Free up space</span>
+    </div>
+
+    <div style="height: 52px; border-radius: 26px; background: rgba(44,44,46,.95); display: flex; align-items: center; gap: 10px; padding: 0 8px 0 10px">
+      <span style="width: 32px; height: 32px; border-radius: 16px; background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2); flex: none"></span>
+      <span class="sec" style="flex: 1; font-size: 16px">Ask or tell Orion to do something</span>
+      <span style="width: 36px; height: 36px; border-radius: 18px; background: #0A84FF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M192 448h128M384 208v32c0 70.4-57.6 128-128 128h0c-70.4 0-128-57.6-128-128v-32M256 368v80"></path><path d="M256 320a78.83 78.83 0 01-56.55-24.1A80.89 80.89 0 01176 239V128a79.69 79.69 0 0180-80c44.86 0 80 35.14 80 80v111c0 44.66-35.89 81-80 81z"></path></svg></span>
+    </div>
+    <div class="sec" style="text-align: center; font-size: 12px">Orion asks before anything that can’t be undone.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

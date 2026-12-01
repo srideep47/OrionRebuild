@@ -82,6 +82,17 @@ internal fun ToolTitle(
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    // In a v3 project the header names the project and the tab names the tool: keep only the detail and actions.
+    if (LocalProjectFrame.current) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(subtitle?.takeIf { it.isNotBlank() } ?: "", Modifier.weight(1f),
+                style = if (monoSubtitle) OrionType.code.copy(fontSize = 13.sp, color = OrionColors.secondaryLabel)
+                    else OrionType.secondary.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            trailing()
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         leading?.invoke()
@@ -227,6 +238,7 @@ private fun fileBadge(name: String): Pair<String, Color> {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, projects: List<Project>, projectId: String?) {
+    val origin = LocalActionWindow.current
     if (state.document != null) {
         EditorWindow(state, model, projects.nameOf(projectId))
         return
@@ -239,14 +251,32 @@ internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, project
     var rename by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var delete by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var actionsFor by remember { mutableStateOf<String?>(null) }
-    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), model::importFiles)
-    LaunchedEffect(Unit) { if (state.gitStatus.isBlank()) model.refreshGit() }
+    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), { uris -> model.importFiles(uris, origin) })
+    LaunchedEffect(Unit) { if (state.gitStatus.isBlank()) model.refreshGit(origin = origin) }
     val git = remember(state.gitStatus) { parseGitStatus(state.gitStatus) }
     val changes = remember(git) { git.files.associateBy { it.path.trimEnd('/') } }
-    val openRoot = { changedOnly = false; model.openEntry(WorkspaceEntry(projectName, true, "")) }
+    val openRoot = { changedOnly = false; model.openEntry(WorkspaceEntry(projectName, true, ""), origin = origin) }
     Column(Modifier.fillMaxSize()) {
-        ToolTitle("Files") {
-            ShellIcon(OrionIcons.Reload, "Refresh", { model.refreshFiles(); model.refreshGit() }, fill = Color.Transparent)
+        val launch = LocalLaunch.current
+        var openHere by remember { mutableStateOf(false) }
+        ToolTitle("Files", "~/" + listOfNotNull(projectId?.takeIf { it.startsWith("dir:") }?.removePrefix("dir:"),
+            state.directory.ifEmpty { null }).joinToString("/")) {
+            if (launch != null) Box {
+                ShellIcon(OrionIcons.Terminal, "Open this folder in an app", { openHere = true }, fill = Color.Transparent)
+                if (openHere) OrionContextMenu(buildList {
+                    add(OrionMenuAction("Open in Terminal", {
+                        openHere = false
+                        model.folderAt(projectId, state.directory)?.let { launch(WindowType.Terminal, it.id, null, false) }
+                    }, OrionIcons.Terminal, dividerAfter = true))
+                    listOf(Agent.Claude, Agent.Codex, Agent.Antigravity, Agent.Gemini, Agent.Grok).forEach { agent ->
+                        add(OrionMenuAction("Open with ${agent.label.removeSuffix(" CLI")}", {
+                            openHere = false
+                            model.folderAt(projectId, state.directory)?.let { launch(WindowType.Agent, it.id, agent.name, false) }
+                        }, OrionIcons.AgentTools))
+                    }
+                }, { openHere = false })
+            }
+            ShellIcon(OrionIcons.Reload, "Refresh", { model.refreshFiles(origin = origin); model.refreshGit(origin = origin) }, fill = Color.Transparent)
             Box {
                 ShellIcon(OrionIcons.Add, "New file or folder", { addMenu = true }, fill = Color.Transparent)
                 if (addMenu) OrionContextMenu(listOf(
@@ -270,7 +300,7 @@ internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, project
                 Crumb(projectName, parts.isEmpty(), openRoot)
                 parts.forEachIndexed { i, part ->
                     Text("  /  ", style = OrionType.code.copy(color = OrionColors.secondaryLabel))
-                    Crumb(part, i == parts.lastIndex) { model.openEntry(WorkspaceEntry(part, true, parts.take(i + 1).joinToString("/"))) }
+                    Crumb(part, i == parts.lastIndex) { model.openEntry(WorkspaceEntry(part, true, parts.take(i + 1).joinToString("/")), origin = origin) }
                 }
             }
         } else Spacer(Modifier.height(8.dp))
@@ -290,10 +320,10 @@ internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, project
             }
             itemsIndexed(shown, key = { _, e -> e.relativePath }) { i, entry ->
                 Box {
-                    FileRow(entry, changes, showPath = changedOnly, open = { model.openEntry(entry) },
+                    FileRow(entry, changes, showPath = changedOnly, open = { model.openEntry(entry, origin = origin) },
                         actions = { actionsFor = entry.relativePath })
                     if (actionsFor == entry.relativePath) OrionContextMenu(listOf(
-                        OrionMenuAction("Open", { model.openEntry(entry) }, OrionIcons.OpenWindow),
+                        OrionMenuAction("Open", { model.openEntry(entry, origin = origin) }, OrionIcons.OpenWindow),
                         OrionMenuAction("Rename", { rename = entry }, OrionIcons.Editor, dividerAfter = true),
                         OrionMenuAction("Delete", { delete = entry }, OrionIcons.Delete, destructive = true),
                     ), { actionsFor = null })
@@ -307,19 +337,19 @@ internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, project
     create?.let { title ->
         TextPrompt(title, "Name", "Create", { create = null }, code = true) {
             create = null
-            model.newEntry(it, title == "New folder")
+            model.newEntry(it, title == "New folder", origin = origin)
         }
     }
     rename?.let { entry ->
         TextPrompt("Rename ${entry.name}", "New name", "Rename", { rename = null }, code = true) {
             rename = null
-            model.rename(entry, it)
+            model.rename(entry, it, origin = origin)
         }
     }
     delete?.let { entry ->
         OrionAlert("Delete ${entry.name}?", { delete = null }, listOf(
             AlertAction("Cancel", {}),
-            AlertAction("Delete", { model.delete(entry) }, destructive = true),
+            AlertAction("Delete", { model.delete(entry, origin = origin) }, destructive = true),
         ), message = if (entry.isDirectory) "The folder and everything in it will be deleted." else "The file will be deleted.")
     }
 }
@@ -360,12 +390,13 @@ private fun FileRow(entry: WorkspaceEntry, changes: Map<String, GitFile>, showPa
 
 @Composable
 internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projectName: String) {
+    val origin = LocalActionWindow.current
     val document = state.document ?: return
     val view = LocalView.current
     val nav = LocalWindowNav.current
     var discard by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    val close: () -> Unit = { if (document.isDirty) discard = true else model.closeDocument() }
+    val close: () -> Unit = { if (document.isDirty) discard = true else model.closeDocument(origin = origin) }
     BackHandler(onBack = close)
     var value by remember(document.relativePath) { mutableStateOf(TextFieldValue(document.text)) }
     LaunchedEffect(document.text) {
@@ -379,7 +410,7 @@ internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projec
         if (next.text != value.text) {
             history.addLast(value)
             if (history.size > 200) history.removeFirst()
-            model.edit(next.text)
+            model.edit(next.text, origin = origin)
         }
         value = next
     }
@@ -396,11 +427,11 @@ internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projec
                     if (document.isDirty) Box(Modifier.size(8.dp).background(OrionColors.label, CircleShape).semantics { contentDescription = "Unsaved" })
                 }
             }
-            if (document.isDirty) PillButton("Save", model::save, style = PillStyle.Primary)
+            if (document.isDirty) PillButton("Save", { model.save(origin = origin) }, style = PillStyle.Primary)
             Box {
                 ShellIcon(OrionIcons.More, "File actions", { menu = true }, fill = Color.Transparent)
                 if (menu) OrionContextMenu(listOf(
-                    OrionMenuAction("Save", model::save, OrionIcons.Check),
+                    OrionMenuAction("Save", { model.save(origin = origin) }, OrionIcons.Check),
                     OrionMenuAction("Close file", close, OrionIcons.CloseWindow),
                 ), { menu = false })
             }
@@ -415,7 +446,7 @@ internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projec
             KeyBar(OrionKeyTool.Editor, nav?.title ?: name, onSwitchWindow = { nav?.overview?.invoke() },
                 onHide = { hideKeyboard(view) }, onKey = { stroke ->
                     when (stroke.key) {
-                        "Undo" -> history.removeLastOrNull()?.let { previous -> value = previous; model.edit(previous.text) }
+                        "Undo" -> history.removeLastOrNull()?.let { previous -> value = previous; model.edit(previous.text, origin = origin) }
                         "ArrowLeft" -> value = value.copy(selection = TextRange((value.selection.min - 1).coerceAtLeast(0)))
                         "ArrowRight" -> value = value.copy(selection = TextRange((value.selection.max + 1).coerceAtMost(value.text.length)))
                         else -> change(value.insert(if (stroke.key == "Tab") "    " else stroke.key))
@@ -430,7 +461,7 @@ internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projec
     }
     if (discard) OrionAlert("Discard unsaved edits?", { discard = false }, listOf(
         AlertAction("Keep editing", {}, primary = true),
-        AlertAction("Discard", { model.closeDocument() }, destructive = true),
+        AlertAction("Discard", { model.closeDocument(origin = origin) }, destructive = true),
     ))
 }
 
@@ -571,40 +602,16 @@ internal fun TerminalWindow(session: TerminalSession?, restart: () -> Unit, andr
 }
 
 /** Turns a key bar press, with any sticky Ctrl or Alt, into the bytes a terminal expects. */
-internal fun OrionKeyStroke.toTerminal(): String {
-    val base = when (key) {
-        "Escape" -> "\u001b"
-        "Tab" -> "\t"
-        "ArrowUp" -> "\u001b[A"
-        "ArrowDown" -> "\u001b[B"
-        "ArrowRight" -> "\u001b[C"
-        "ArrowLeft" -> "\u001b[D"
-        else -> key
-    }
-    var out = base
-    if (ctrl && base.length == 1) {
-        val c = base[0]
-        out = when (c) {
-            in 'a'..'z' -> (c - 'a' + 1).toChar().toString()
-            in 'A'..'Z' -> (c - 'A' + 1).toChar().toString()
-            '[' -> "\u001b"
-            ' ', '@' -> "\u0000"
-            '\\' -> "\u001c"
-            else -> base
-        }
-    }
-    if (alt) out = "\u001b" + out
-    return out
-}
 
 // ---------------------------------------------------------------------------------------------
 // Git
 
 @Composable
 internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
+    val origin = LocalActionWindow.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var message by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { model.refreshGit() }
+    LaunchedEffect(Unit) { model.refreshGit(origin = origin) }
     val git = remember(state.gitStatus) { parseGitStatus(state.gitStatus) }
     val numbers = remember(state.gitNumstat) { parseNumstat(state.gitNumstat) }
     val busy = state.gitBusy
@@ -619,10 +626,10 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
         item {
             ToolTitle("Git", subtitle, monoSubtitle = true) {
                 if (git.upstream != null) {
-                    PillButton("Pull", model::pull, enabled = !busy)
-                    PillButton(if (git.ahead > 0) "Push ${git.ahead}" else "Push", model::push,
+                    PillButton("Pull", { model.pull(origin = origin) }, enabled = !busy)
+                    PillButton(if (git.ahead > 0) "Push ${git.ahead}" else "Push", { model.push(origin = origin) },
                         style = if (git.ahead > 0) PillStyle.Primary else PillStyle.Neutral, enabled = !busy)
-                } else ShellIcon(OrionIcons.Reload, "Refresh", model::refreshGit, fill = Color.Transparent)
+                } else ShellIcon(OrionIcons.Reload, "Refresh", { model.refreshGit(origin = origin) }, fill = Color.Transparent)
             }
         }
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp), color = OrionColors.accent, trackColor = OrionColors.surface2) }
@@ -634,7 +641,7 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                 val staged = git.files.count { it.staged }
                 item {
                     SectionHeader("Your edits on ${git.branch.ifBlank { "this branch" }}", trailing = {
-                        if (git.files.any { !it.staged }) ShellAction("Stage all") { model.stage(true) }
+                        if (git.files.any { !it.staged }) ShellAction("Stage all") { model.stage(true, origin = origin) }
                     })
                 }
                 item {
@@ -642,7 +649,7 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                         if (git.files.isEmpty()) Text(if (busy) "Reading changes…" else "No changes. Edits you and your agents make appear here.",
                             Modifier.padding(18.dp), style = OrionType.secondary.copy(fontSize = 15.sp))
                         git.files.forEachIndexed { i, file ->
-                            GitFileRow(file, numbers[file.path.trimEnd('/')], enabled = !busy) { model.stagePath(file.path, !file.staged) }
+                            GitFileRow(file, numbers[file.path.trimEnd('/')], enabled = !busy) { model.stagePath(file.path, !file.staged, origin = origin) }
                             if (i < git.files.lastIndex) RowDivider(56)
                         }
                         if (git.files.isNotEmpty()) {
@@ -655,7 +662,7 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                                         imeAction = androidx.compose.ui.text.input.ImeAction.Send),
                                     // The Commit button is under the keyboard while typing, so the keyboard's action key commits.
                                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = {
-                                        if (!busy && staged > 0 && message.isNotBlank()) { model.commit(message.trim()); message = "" }
+                                        if (!busy && staged > 0 && message.isNotBlank()) { model.commit(message.trim(), origin = origin); message = "" }
                                     }),
                                     singleLine = true,
                                     decorationBox = { input ->
@@ -667,7 +674,7 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("$staged of ${git.files.size} ${if (git.files.size == 1) "file" else "files"} staged",
                                         Modifier.weight(1f), style = OrionType.secondary.copy(fontSize = 15.sp))
-                                    PillButton("Commit", { model.commit(message.trim()); message = "" }, style = PillStyle.Primary,
+                                    PillButton("Commit", { model.commit(message.trim(), origin = origin); message = "" }, style = PillStyle.Primary,
                                         enabled = !busy && staged > 0 && message.isNotBlank())
                                 }
                             }
@@ -761,10 +768,11 @@ private fun GitFileRow(file: GitFile, numbers: Pair<Int, Int>?, enabled: Boolean
 
 @Composable
 internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: ShellStore, window: ShellWindow, projects: List<Project>) {
+    val origin = LocalActionWindow.current
     var stopping by remember { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) {
-        if (it != null) model.exportApk(it)
+        if (it != null) model.exportApk(it, origin = origin)
     }
     val shell by store.state.collectAsStateWithLifecycle()
     val recent = shell.jobs.filter { it.projectId == window.projectId && it.kind == JobKind.Build }
@@ -795,7 +803,7 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
                             color = if (task?.active == true) OrionColors.accentText else OrionColors.secondaryLabel), maxLines = 1)
                     }
                     if (task?.active == true && task.terminal != null) RoundAction(OrionIcons.StopJob, "Stop", { stopping = true }, primary = false, enabled = !task.stopping)
-                    else RoundAction(OrionIcons.Play, "Run", { model.runProjectCommand(ProjectAction.Run) }, primary = true,
+                    else RoundAction(OrionIcons.Play, "Run", { model.runProjectCommand(ProjectAction.Run, origin = origin) }, primary = true,
                         enabled = idle && state.commands.run.isNotBlank())
                 }
                 CommandField("Build", state.commands.build) { editing = true }
@@ -811,12 +819,12 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
                             Text(if (state.building) "Building…" else state.apk?.name ?: "Builds an installable APK",
                                 style = OrionType.secondary.copy(fontSize = 13.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        RoundAction(OrionIcons.Build, "Build APK", model::build, primary = false, enabled = idle)
+                        RoundAction(OrionIcons.Build, "Build APK", { model.build(origin = origin) }, primary = false, enabled = idle)
                     }
                     if (state.apk != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton("Install", model::install)
-                        PillButton("Launch", model::launchApk)
+                        PillButton("Install", { model.install(origin = origin) })
+                        PillButton("Launch", { model.launchApk(origin = origin) })
                         PillButton("Save APK", { export.launch(state.apk.name) })
                     }
                 }
@@ -852,18 +860,18 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigButton("Build", { model.runProjectCommand(ProjectAction.Build) }, Modifier.weight(1f), primary = false,
+            BigButton("Build", { model.runProjectCommand(ProjectAction.Build, origin = origin) }, Modifier.weight(1f), primary = false,
                 enabled = idle && state.commands.build.isNotBlank())
-            BigButton("Run on phone", { model.runProjectCommand(ProjectAction.Run) }, Modifier.weight(1.4f), primary = true,
+            BigButton("Run on phone", { model.runProjectCommand(ProjectAction.Run, origin = origin) }, Modifier.weight(1.4f), primary = true,
                 enabled = idle && state.commands.run.isNotBlank())
         }
     }
     if (stopping) OrionAlert("Stop this command?", { stopping = false }, listOf(
         AlertAction("Cancel", {}),
-        AlertAction("Stop", model::stopProjectCommand, destructive = true),
+        AlertAction("Stop", { model.stopProjectCommand(origin = origin) }, destructive = true),
     ), message = "Work running in this process will end.")
     if (editing) ProjectCommandsDialog(state.commands, { editing = false }) {
-        model.saveCommands(it)
+        model.saveCommands(it, origin = origin)
         editing = false
     }
 }
@@ -884,11 +892,12 @@ private fun CommandField(label: String, command: String, edit: () -> Unit) {
 
 @Composable
 internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store: ShellStore, window: ShellWindow) {
+    val origin = LocalActionWindow.current
     val session = state.agent
     if (session != null) {
         val provider = Agent.entries.firstOrNull { it.name == window.ui["provider"] }
         Column(Modifier.fillMaxSize()) {
-            if (provider?.acpCommand != null) Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.CenterEnd) {
+            if (provider != null && window.ui["setup"] != "true") Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.CenterEnd) {
                 Box(Modifier.width(170.dp)) {
                     SegmentedControl(listOf("Chat", "Terminal"), 1, { if (it == 0) model.switchAgentView(window, provider, chat = true) },
                         trackColor = OrionColors.surface1, segmentHeight = 32.dp)
@@ -976,12 +985,12 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
             Text("The session starts in this window, inside the project's Linux workspace.", style = OrionType.secondary.copy(fontSize = 14.sp))
             Pane(color = OrionColors.surface2) {
                 Agent.entries.forEachIndexed { i, provider ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { picker = false; model.agent(provider) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { picker = false; model.agent(provider, origin = origin) }
                         .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         IconTile { Text(agentMonogram(provider.name), style = OrionType.rowTitle.copy(fontWeight = FontWeight.Bold), color = OrionColors.label) }
                         Column(Modifier.weight(1f)) {
                             Text(provider.label, style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
-                            if (signedInState[provider] == true) Text("Signed in", style = OrionType.secondary.copy(color = OrionColors.finished))
+                            if (signedInState[provider] == true) Text("Saved sign-in", style = OrionType.secondary.copy(color = OrionColors.finished))
                         }
                         PillButton(if (signedInState[provider] == true) "Account" else "Set up", { picker = false; setup = provider }, style = PillStyle.Tinted)
                     }
@@ -992,16 +1001,17 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
         }
     }
     setup?.let { provider -> AgentSetupSheet(provider, model, signedInState[provider]) { setup = null } }
-    signIn?.let { state -> AgentSignInSheet(state, model) }
+    if (LocalWindowActive.current) signIn?.let { state -> AgentSignInSheet(state, model) }
     if (custom) TextPrompt("Custom agent command", "Command", "Run", { custom = false }, code = true) {
         custom = false
-        model.customAgent(it)
+        model.customAgent(it, origin = origin)
     }
 }
 
 /** Installation and sign-in are done by the provider's own CLI. Orion never sees the password. */
 @Composable
 private fun AgentSetupSheet(provider: Agent, model: WorkspaceViewModel, signedIn: Boolean?, dismiss: () -> Unit) {
+    val origin = LocalActionWindow.current
     OrionSheet("Set up ${provider.label}", dismiss, showTitle = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1013,15 +1023,18 @@ private fun AgentSetupSheet(provider: Agent, model: WorkspaceViewModel, signedIn
                 style = OrionType.secondary.copy(fontSize = 15.sp))
             Pane(color = OrionColors.surface2) {
                 SetupStep(1, "Install or update", "Downloads the official ${provider.binary} command-line tool.") {
-                    PillButton("Install", { dismiss(); model.installAgent(provider) }, style = PillStyle.Primary)
+                    PillButton("Install", { dismiss(); model.installAgent(provider, origin = origin) }, style = PillStyle.Primary)
                 }
                 RowDivider(56)
-                if (signedIn == true) SetupStep(2, "Signed in", "${provider.label} has a saved sign-in in Orion's Linux home.") {
-                    PillButton("Start", { dismiss(); model.agent(provider) }, style = PillStyle.Primary)
+                if (signedIn == true) SetupStep(2, "Saved sign-in", "${provider.label} has a saved sign-in in Orion's Linux home.") {
+                    Column(horizontalAlignment = Alignment.End) {
+                        PillButton("Start", { dismiss(); model.agent(provider, origin = origin) }, style = PillStyle.Primary)
+                        PillButton("Sign in again", { dismiss(); model.startSignIn(provider, origin) }, style = PillStyle.Plain)
+                    }
                 } else SetupStep(2, "Sign in", if (provider.signInPlan().kind == SignInKind.Interactive)
-                    "${provider.label} signs in when it starts. Links open in your browser."
+                    "Sign in through the provider’s terminal and your Android browser."
                     else "Approve in your browser with a one-time code.") {
-                    PillButton("Sign in", { dismiss(); model.startSignIn(provider) })
+                    PillButton("Sign in", { dismiss(); model.startSignIn(provider, origin) })
                 }
             }
             PillButton("Provider documentation", { model.openDocs(provider.documentation) }, style = PillStyle.Plain)
@@ -1050,12 +1063,20 @@ private fun SetupStep(number: Int, title: String, detail: String, action: @Compo
  */
 @Composable
 private fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val origin = LocalActionWindow.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val plan = remember(state.agent) { state.agent.signInPlan() }
-    var pasted by rememberSaveable(state.agent) { mutableStateOf("") }
-    var sent by rememberSaveable(state.agent) { mutableStateOf(false) }
+    var pasted by remember(state.attempt) { mutableStateOf("") }
+    var sent by rememberSaveable(state.attempt) { mutableStateOf(false) }
     val open: () -> Unit = {
-        state.code?.let { clipboard.setText(AnnotatedString(it)) }
+        state.code?.let { code ->
+            val clip = android.content.ClipData.newPlainText("One-time sign-in code", code)
+            clip.description.extras = android.os.PersistableBundle().apply {
+                // The Android clipboard key is also safe on releases before its API 33 constant.
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        }
         state.url?.let(model::openDocs)
         Unit
     }
@@ -1077,7 +1098,12 @@ private fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
             Text("${state.agent.label} signs you in itself. Orion opens the page and never sees your password.",
                 style = OrionType.secondary.copy(fontSize = 15.sp), textAlign = TextAlign.Center)
             Pane(color = OrionColors.surface2) {
-                StepRow(done = state.url != null, number = 1, title = if (state.url != null) "${state.agent.label} started sign-in" else "Starting ${state.agent.label}…",
+                val started = state.url != null || state.phase == SignInPhase.SignedIn
+                StepRow(done = started, number = 1, title = when {
+                    started -> "${state.agent.label} started sign-in"
+                    state.phase == SignInPhase.Failed -> "Sign-in stopped"
+                    else -> "Starting ${state.agent.label}…"
+                },
                     detail = plan.command, mono = true, busy = state.url == null && state.phase == SignInPhase.Starting)
                 RowDivider(56)
                 when (plan.kind) {
@@ -1092,9 +1118,11 @@ private fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
                     else -> StepRow(done = state.phase == SignInPhase.SignedIn, number = 2,
                         title = "Approve, then paste the code", detail = "The page shows a code after you approve.") {
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OrionField(pasted, { pasted = it }, "Paste code", Modifier.weight(1f), mono = true, keyboard = CodeKeyboard,
+                            OrionField(pasted, { pasted = it; sent = false }, "Paste code", Modifier.weight(1f), mono = true, keyboard = CodeKeyboard,
                                 fill = OrionColors.surface1)
-                            PillButton(if (sent) "Sent" else "Send", { model.submitSignInCode(pasted); sent = true },
+                            PillButton(if (sent) "Sent" else "Send", {
+                                if (model.submitSignInCode(pasted)) { pasted = ""; sent = true }
+                            },
                                 style = PillStyle.Primary, enabled = pasted.isNotBlank() && state.phase == SignInPhase.Waiting)
                         }
                     }
@@ -1110,10 +1138,10 @@ private fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
                     busy = state.phase == SignInPhase.Waiting, failed = state.phase == SignInPhase.Failed)
             }
             when (state.phase) {
-                SignInPhase.SignedIn -> BigButton("Start ${state.agent.label}", { model.cancelSignIn(); model.agent(state.agent) },
+                SignInPhase.SignedIn -> BigButton("Start ${state.agent.label}", { model.cancelSignIn(); model.agent(state.agent, origin = origin) },
                     Modifier.fillMaxWidth(), primary = true)
-                SignInPhase.Failed -> BigButton("Try again", { model.startSignIn(state.agent) }, Modifier.fillMaxWidth(), primary = true)
-                else -> BigButton(if (plan.kind == SignInKind.DeviceCode) "Copy code and open sign-in page" else "Open sign-in page",
+                SignInPhase.Failed -> BigButton("Try again", { model.startSignIn(state.agent, origin) }, Modifier.fillMaxWidth(), primary = true)
+                else -> BigButton(if (state.code != null) "Copy code and open sign-in page" else "Open sign-in page",
                     open, Modifier.fillMaxWidth(), primary = true, enabled = state.url != null)
             }
         }

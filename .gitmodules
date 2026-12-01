@@ -1,0 +1,6 @@
+[submodule "upstream/codex"]
+	path = upstream/codex
+	url = https://github.com/openai/codex.git
+[submodule "upstream/grok-build"]
+	path = upstream/grok-build
+	url = https://github.com/xai-org/grok-build.git

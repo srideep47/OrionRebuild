@@ -7,9 +7,10 @@ class WindowManager internal constructor(private val store: ShellStore) {
     // Freeze the swipe sequence until a different navigation gesture changes the MRU order.
     private var swipeOrder: List<String> = emptyList()
 
-    fun open(type: WindowType, projectId: String?, title: String = type.label, background: Boolean = false): ShellWindow = synchronized(store) {
+    fun open(type: WindowType, projectId: String?, title: String = type.label, background: Boolean = false,
+             initialUi: Map<String, String> = emptyMap()): ShellWindow = synchronized(store) {
         val name = store.snapshot().uniqueTitle(type, projectId, title)
-        val window = ShellWindow(UUID.randomUUID().toString(), type, projectId, name)
+        val window = ShellWindow(UUID.randomUUID().toString(), type, projectId, name, ui = initialUi)
         store.change { s ->
             swipeOrder = emptyList()
             if (background) s.copy(windows = s.windows + window)
@@ -44,7 +45,10 @@ class WindowManager internal constructor(private val store: ShellStore) {
         swipeOrder = emptyList()
         val remaining = if (window.jobIds.isEmpty()) s.windows.filterNot { it.id == id }
             else s.windows.map { if (it.id == id) it.copy(open = false, pinned = false) else it }
-        val nextId = if (s.activeId == id) remaining.firstOrNull { it.open }?.id else s.activeId
+        val partner = s.split?.windowIds?.takeIf { id in it }?.firstOrNull { other ->
+            other != id && remaining.any { it.id == other && it.open }
+        }
+        val nextId = if (s.activeId == id) partner ?: remaining.firstOrNull { it.open }?.id else s.activeId
         val split = s.split?.let { layout ->
             val ids = layout.windowIds.filterNot { it == id }
             if (ids.size < 2) null else layout.copy(windowIds = ids)
@@ -70,10 +74,7 @@ class WindowManager internal constructor(private val store: ShellStore) {
         s.updateWindow(id) { it.copy(ui = it.ui + values) }
     }
 
-    fun setSplit(ids: List<String>, fraction: Float = .5f) = store.change { s ->
-        val open = ids.distinct().filter { id -> s.windows.any { it.id == id && it.open } }
-        s.copy(split = if (open.size >= 2) SplitLayout(open, fraction.coerceIn(.0f, 1f)) else null)
-    }
+    fun setSplit(ids: List<String>, fraction: Float = .5f) = store.change { it.withSplit(ids, fraction) }
 
     fun openJob(jobId: String, jump: Boolean = true) = synchronized(store) {
         val job = store.snapshot().jobs.find { it.id == jobId } ?: return@synchronized
@@ -93,6 +94,27 @@ class WindowManager internal constructor(private val store: ShellStore) {
         }.copy(returnPoint = null)
     }
 
+    /** An app window that was opened without a folder gets one once the user picks it. */
+    fun assignProject(id: String, projectId: String, title: String? = null) = store.change { s ->
+        s.updateWindow(id) { w -> w.copy(projectId = projectId,
+            title = title?.let { s.uniqueTitle(w.type, projectId, it, id) } ?: w.title) }
+    }
+
+    /** Minimized windows keep running and stay in the Dock; the next window comes forward. */
+    fun minimize(id: String) = store.change { s ->
+        swipeOrder = emptyList()
+        val next = s.windows.firstOrNull { it.id != id && it.open && it.ui["min"] != "1" }?.id
+        s.updateWindow(id) { it.copy(ui = it.ui + ("min" to "1")) }
+            .copy(activeId = if (s.activeId == id) next else s.activeId, navigationVersion = s.navigationVersion + 1)
+    }
+
+    /** Show the desktop: minimize every window. */
+    fun minimizeAll() = store.change { s ->
+        swipeOrder = emptyList()
+        s.copy(windows = s.windows.map { if (it.open) it.copy(ui = it.ui + ("min" to "1")) else it }, activeId = null,
+            navigationVersion = s.navigationVersion + 1)
+    }
+
     fun dismissRecovery() = store.change { it.copy(recoveryPending = false) }
     internal fun requestOverview() = store.change {
         it.copy(overviewRequested = true, navigationVersion = it.navigationVersion + 1)
@@ -100,19 +122,32 @@ class WindowManager internal constructor(private val store: ShellStore) {
     fun consumeOverviewRequest() = store.change { it.copy(overviewRequested = false) }
 }
 
+internal fun ShellState.withSplit(ids: List<String>, fraction: Float): ShellState {
+    val openIds = windows.filter { it.open }.mapTo(mutableSetOf()) { it.id }
+    val pair = ids.distinct().filter { it in openIds }.take(2)
+    if (pair.size < 2) return copy(split = null)
+    val focused = if (activeId in pair) this else focusWindow(pair.first(), false)
+    return focused.copy(split = SplitLayout(pair, fraction.takeIf { it.isFinite() }?.coerceIn(.25f, .75f) ?: .5f))
+}
+
+internal fun ShellState.splitPanes(): List<ShellWindow> {
+    val pair = split?.windowIds.orEmpty().distinct().mapNotNull { id -> windows.find { it.id == id && it.open } }.take(2)
+    return pair.takeIf { it.size == 2 && it.any { window -> window.id == activeId } }.orEmpty()
+}
+
 private fun ShellState.focusWindow(id: String, jump: Boolean): ShellState {
     val window = windows.find { it.id == id } ?: return this
     val source = activeWindow
     val point = if (jump && source != null && source.id != id)
         ReturnPoint(source.id, source.scroll, source.ui) else returnPoint
-    return copy(activeId = id, returnPoint = point, windows = listOf(window.copy(open = true)) + windows.filterNot { it.id == id },
+    return copy(activeId = id, returnPoint = point, windows = listOf(window.copy(open = true, ui = window.ui - "min")) + windows.filterNot { it.id == id },
         navigationVersion = navigationVersion + 1)
 }
 
 internal fun ShellState.updateWindow(id: String, change: (ShellWindow) -> ShellWindow): ShellState =
     copy(windows = windows.map { if (it.id == id) change(it) else it })
 
-private fun ShellState.uniqueTitle(type: WindowType, projectId: String?, title: String, except: String? = null): String {
+internal fun ShellState.uniqueTitle(type: WindowType, projectId: String?, title: String, except: String? = null): String {
     val used = windows.filter { it.id != except && it.type == type && it.projectId == projectId }.map { it.title }.toSet()
     if (title !in used) return title
     return generateSequence(2) { it + 1 }.map { "$title $it" }.first { it !in used }

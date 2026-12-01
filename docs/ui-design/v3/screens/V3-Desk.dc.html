@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Desk</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.side{width:240px;background:#141416;border-right:.5px solid rgba(84,84,88,.6);display:flex;flex-direction:column;padding:14px 10px;gap:4px;flex:none}
+.lbl{font-size:11.5px;font-weight:700;color:rgba(235,235,245,.5);text-transform:uppercase;letter-spacing:.06em;padding:10px 10px 4px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px;color:#fff}
+.pr.on{background:#2C2C2E}
+.tile{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#000;flex:none}
+.sub{font-size:11.5px;color:rgba(235,235,245,.55)}
+.tb{display:flex;gap:4px;padding:8px 12px;border-bottom:.5px solid rgba(84,84,88,.6);align-items:center;flex:none}
+.tb span{height:32px;border-radius:8px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:500;color:rgba(235,235,245,.62)}
+.tb .on{background:#2C2C2E;color:#fff}
+.pane{background:#1C1C1E;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.ph{height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13.5px;font-weight:600;border-bottom:.5px solid rgba(84,84,88,.5);flex:none}
+.code{font:13px/1.65 'JetBrains Mono',ui-monospace,Consolas,monospace;white-space:pre;margin:0;color:#E5E5EA;padding:10px 12px}
+.ln{color:rgba(235,235,245,.3)}
+.k{color:#FF7AB2}.fn{color:#67B7A4}.s{color:#FC6A5D}
+</style>
+</helmet>
+<div class="o" style="width: 1440px; height: 900px; background: #000; display: flex; overflow: hidden">
+  <aside class="side">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 4px 10px 8px">
+      <span style="font-size: 18px; font-weight: 700; flex: 1">Orion</span>
+      <span style="color: rgba(235,235,245,.7); display: flex; position: relative"><svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M427.68 351.43C402 320 383.87 304 383.87 217.35 383.87 138 343.35 109.73 310 96c-4.43-1.82-8.6-6-9.95-10.55C294.2 65.54 277.8 48 256 48s-38.21 17.55-44 37.47c-1.35 4.6-5.52 8.71-9.95 10.53-33.39 13.75-73.87 41.92-73.87 121.35C128.13 304 110 320 84.32 351.43 73.68 364.45 83 384 101.61 384h308.88c18.51 0 27.77-19.61 17.19-32.57zM320 384v16a64 64 0 01-128 0v-16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><i style="position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 4px; background: #FF9F0A"></i></span>
+    </div>
+    <div style="height: 34px; border-radius: 17px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13.5px; color: rgba(235,235,245,.55)"><span style="width: 18px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 30% 30%,#64D2FF,#0A84FF 45%,#5E5CE6 75%,#BF5AF2)"></span>Ask Orion<span style="margin-left: auto; font-size: 11.5px">Ctrl Space</span></div>
+    <div class="lbl">Projects</div>
+    <div class="pr on"><span class="tile" style="background: #64D2FF">T</span><div style="flex: 1; min-width: 0"><div>tally-app</div><div class="sub">Claude is writing tests</div></div></div>
+    <div class="pr"><span class="tile" style="background: #BF5AF2">S</span><div style="flex: 1; min-width: 0"><div>scribe-ai</div><div class="sub" style="color: #FF9F0A">Codex asked a question</div></div></div>
+    <div class="pr"><span class="tile" style="background: #FFD60A">N</span><div style="flex: 1; min-width: 0"><div>orion-notes</div><div class="sub">Build passed</div></div></div>
+    <div class="pr" style="color: #0A84FF"><svg width="20" height="20" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M256 112v288M400 256H112"></path></svg>New project</div>
+    <div class="lbl">Apps</div>
+    <div class="pr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg>Files</div>
+    <div class="pr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M454.65 169.4A31.82 31.82 0 00432 160h-64v-16a112 112 0 00-224 0v16H80a32 32 0 00-32 32v216c0 39 33 72 72 72h272a72.22 72.22 0 0050.48-20.55 69.48 69.48 0 0021.52-50.2V192a31.75 31.75 0 00-9.35-22.6zM176 144a80 80 0 01160 0v16H176zm192 96a112 112 0 01-224 0v-16a16 16 0 0132 0v16a80 80 0 00160 0v-16a16 16 0 0132 0z"></path></svg>App Store</div>
+    <div class="pr"><svg width="18" height="18" viewBox="0 0 512 512" fill="#FF8A50" aria-hidden="true"><rect x="32" y="64" width="448" height="320" rx="32" ry="32" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 448l-8-64h-80l-8 64h96z"></path><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M368 448H144"></path><path d="M32 304v48a32.09 32.09 0 0032 32h384a32.09 32.09 0 0032-32v-48zm224 64a16 16 0 1116-16 16 16 0 01-16 16z"></path></svg>Linux apps</div>
+    <div class="pr"><svg width="18" height="18" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M262.29 192.31a64 64 0 1057.4 57.4 64.13 64.13 0 00-57.4-57.4zM416.39 256a154.34 154.34 0 01-1.53 20.79l45.21 35.46a10.81 10.81 0 012.45 13.75l-42.77 74a10.81 10.81 0 01-13.14 4.59l-44.9-18.08a16.11 16.11 0 00-15.17 1.75A164.48 164.48 0 01325 400.8a15.94 15.94 0 00-8.82 12.14l-6.73 47.89a11.08 11.08 0 01-10.68 9.17h-85.54a11.11 11.11 0 01-10.69-8.87l-6.72-47.82a16.07 16.07 0 00-9-12.22 155.3 155.3 0 01-21.46-12.57 16 16 0 00-15.11-1.71l-44.89 18.07a10.81 10.81 0 01-13.14-4.58l-42.77-74a10.8 10.8 0 012.45-13.75l38.21-30a16.05 16.05 0 006-14.08c-.36-4.17-.58-8.33-.58-12.5s.21-8.27.58-12.35a16 16 0 00-6.07-13.94l-38.19-30A10.81 10.81 0 0149.48 186l42.77-74a10.81 10.81 0 0113.14-4.59l44.9 18.08a16.11 16.11 0 0015.17-1.75A164.48 164.48 0 01187 111.2a15.94 15.94 0 008.82-12.14l6.73-47.89A11.08 11.08 0 01213.23 42h85.54a11.11 11.11 0 0110.69 8.87l6.72 47.82a16.07 16.07 0 009 12.22 155.3 155.3 0 0121.46 12.57 16 16 0 0015.11 1.71l44.89-18.07a10.81 10.81 0 0113.14 4.58l42.77 74a10.8 10.8 0 01-2.45 13.75l-38.21 30a16.05 16.05 0 00-6.05 14.08c.33 4.14.55 8.3.55 12.47z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Settings</div>
+    <div style="flex: 1"></div>
+    <div class="sub" style="padding: 0 10px">Phone stays usable as a touchpad and keyboard.</div>
+  </aside>
+
+  <main style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+    <div class="tb">
+      <span class="on"><svg width="16" height="16" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M398 81.84A227.4 227.4 0 00255.82 32C194.9 32 138 55.47 95.46 98.09 54.35 139.33 31.82 193.78 32 251.37a215.66 215.66 0 0035.65 118.76l.19.27c.28.41.57.82.86 1.22s.65.92.73 1.05l.22.4c1.13 2 2 4.44 1.23 6.9l-18.42 66.66a29.13 29.13 0 00-1.2 7.63A25.69 25.69 0 0076.83 480a29.44 29.44 0 0010.45-2.29l67.49-24.36.85-.33a14.75 14.75 0 015.8-1.15 15.12 15.12 0 015.37 1c1.62.63 16.33 6.26 31.85 10.6 12.9 3.6 39.74 9 60.77 9 59.65 0 115.35-23.1 156.83-65.06C457.36 365.77 480 310.42 480 251.49a213.5 213.5 0 00-4.78-45c-10.34-48.62-37.76-92.9-77.22-124.65zM87.48 380zM160 288a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg>Chat</span>
+      <span class="on"><svg width="16" height="16" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg>Files</span>
+      <span><svg width="16" height="16" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><rect x="32" y="48" width="448" height="416" rx="48" ry="48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M96 112l80 64-80 64M192 240h64"></path></svg>Terminal</span>
+      <span><svg width="16" height="16" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 160l-64-64 64-64M207 352l64 64-64 64"></path><circle cx="112" cy="96" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><circle cx="400" cy="416" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><path d="M256 96h84a60 60 0 0160 60v212M255 416h-84a60 60 0 01-60-60V144" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg>Changes<i style="width: 7px; height: 7px; border-radius: 4px; background: #FF9F0A"></i></span>
+      <span><svg width="16" height="16" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M112 111v290c0 17.44 17 28.52 31 20.16l247.9-148.37c12.12-7.25 12.12-26.33 0-33.58L143 90.84c-14-8.36-31 2.72-31 20.16z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg>Run</span>
+      <span style="margin-left: auto; color: rgba(235,235,245,.5)">tally-app · main</span>
+    </div>
+
+    <div style="flex: 1; display: grid; grid-template-columns: 420px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 200px; gap: 8px; padding: 8px">
+      <div class="pane" style="grid-row: span 2">
+        <div class="ph"><svg width="16" height="16" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M398 81.84A227.4 227.4 0 00255.82 32C194.9 32 138 55.47 95.46 98.09 54.35 139.33 31.82 193.78 32 251.37a215.66 215.66 0 0035.65 118.76l.19.27c.28.41.57.82.86 1.22s.65.92.73 1.05l.22.4c1.13 2 2 4.44 1.23 6.9l-18.42 66.66a29.13 29.13 0 00-1.2 7.63A25.69 25.69 0 0076.83 480a29.44 29.44 0 0010.45-2.29l67.49-24.36.85-.33a14.75 14.75 0 015.8-1.15 15.12 15.12 0 015.37 1c1.62.63 16.33 6.26 31.85 10.6 12.9 3.6 39.74 9 60.77 9 59.65 0 115.35-23.1 156.83-65.06C457.36 365.77 480 310.42 480 251.49a213.5 213.5 0 00-4.78-45c-10.34-48.62-37.76-92.9-77.22-124.65zM87.48 380zM160 288a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32zm96 0a32 32 0 1132-32 32 32 0 01-32 32z"></path></svg><span style="flex: 1">Chat</span><span style="height: 26px; border-radius: 13px; background: #2C2C2E; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px"><span style="width: 16px; height: 16px; border-radius: 5px; background: #D97757"></span>Claude · Sonnet</span></div>
+        <div style="flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 14.5px; line-height: 1.5">
+          <div style="align-self: flex-end; max-width: 85%; background: #0A84FF; border-radius: 18px 18px 6px 18px; padding: 9px 13px">Add tests for the streak counter. Cover missed days and time zones.</div>
+          <div>I’ll add a test file for <b>streak.ts</b> with four cases.</div>
+          <div style="border-radius: 12px; background: #2C2C2E; font-size: 13px">
+            <div style="display: flex; gap: 8px; align-items: center; padding: 8px 12px"><svg width="16" height="16" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg>Created streak.test.ts</div>
+            <div style="display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: .5px solid rgba(84,84,88,.5)"><svg width="16" height="16" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M256 48C141.31 48 48 141.31 48 256s93.31 208 208 208 208-93.31 208-208S370.69 48 256 48zm108.25 138.29l-134.4 160a16 16 0 01-12 5.71h-.27a16 16 0 01-11.89-5.3l-57.6-64a16 16 0 1123.78-21.4l45.29 50.32 122.59-145.91a16 16 0 0124.5 20.58z"></path></svg>3 tests pass</div>
+            <div style="display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: .5px solid rgba(84,84,88,.5)"><span style="width: 16px; height: 16px; border-radius: 8px; border: 2px solid #0A84FF; border-right-color: transparent"></span>Writing the time-zone test</div>
+          </div>
+          <div style="flex: 1"></div>
+          <div style="height: 42px; border-radius: 21px; background: #2C2C2E; display: flex; align-items: center; padding: 0 6px 0 14px; color: rgba(235,235,245,.55)"><span style="flex: 1">Message Claude</span><span style="width: 30px; height: 30px; border-radius: 15px; background: #FF453A; display: flex; align-items: center; justify-content: center; color: #fff"><svg width="12" height="12" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M392 432H120a40 40 0 01-40-40V120a40 40 0 0140-40h272a40 40 0 0140 40v272a40 40 0 01-40 40z"></path></svg></span></div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div class="ph"><svg width="16" height="16" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M416 221.25V416a48 48 0 01-48 48H144a48 48 0 01-48-48V96a48 48 0 0148-48h98.75a32 32 0 0122.62 9.37l141.26 141.26a32 32 0 019.37 22.62z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></path><path d="M256 56v120a32 32 0 0032 32h120M176 288h160M176 368h160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="sec" style="font-weight: 500">src › lib ›</span><span style="flex: 1">streak.test.ts</span><span style="font-size: 11px; font-weight: 700; border-radius: 5px; padding: 2px 6px; background: rgba(48,209,88,.18); color: #30D158">New · Claude</span></div>
+<pre class="code"><span class="ln"> 1 </span><span class="k">import</span> { describe, it, expect } <span class="k">from</span> <span class="s">'vitest'</span>
+<span class="ln"> 2 </span><span class="k">import</span> { streak } <span class="k">from</span> <span class="s">'./streak'</span>
+<span class="ln"> 3 </span>
+<span class="ln"> 4 </span><span class="fn">describe</span>(<span class="s">'streak'</span>, () =&gt; {
+<span class="ln"> 5 </span>  <span class="fn">it</span>(<span class="s">'counts consecutive days'</span>, () =&gt; {
+<span class="ln"> 6 </span>    <span class="fn">expect</span>(<span class="fn">streak</span>(days(<span class="s">'mon'</span>, <span class="s">'tue'</span>, <span class="s">'wed'</span>))).<span class="fn">toBe</span>(3)
+<span class="ln"> 7 </span>  })
+<span class="ln"> 8 </span>  <span class="fn">it</span>(<span class="s">'resets after a missed day'</span>, () =&gt; {
+<span class="ln"> 9 </span>    <span class="fn">expect</span>(<span class="fn">streak</span>(days(<span class="s">'mon'</span>, <span class="s">'wed'</span>))).<span class="fn">toBe</span>(1)
+<span class="ln">10 </span>  })
+<span class="ln">11 </span>  <span class="fn">it</span>(<span class="s">'respects the user’s time zone'</span>, () =&gt; {
+<span class="ln">12 </span>    <span class="k">const</span> tz = <span class="s">'Asia/Kolkata'</span>
+<span class="ln">13 </span>    <span class="fn">expect</span>(<span class="fn">streak</span>(late(<span class="s">'23:30'</span>), tz)).<span class="fn">toBe</span>(4)
+<span class="ln">14 </span>  })
+<span class="ln">15 </span>})</pre>
+      </div>
+
+      <div class="pane">
+        <div class="ph"><svg width="16" height="16" viewBox="0 0 512 512" fill="#30D158" aria-hidden="true"><path d="M432 32H80a64.07 64.07 0 00-64 64v320a64.07 64.07 0 0064 64h352a64.07 64.07 0 0064-64V96a64.07 64.07 0 00-64-64zM96 256a16 16 0 01-10-28.49L150.39 176 86 124.49a16 16 0 1120-25l80 64a16 16 0 010 25l-80 64A16 16 0 0196 256zm160 0h-64a16 16 0 010-32h64a16 16 0 010 32z"></path></svg><span style="flex: 1">Terminal 1</span><span class="sec" style="font-weight: 500">Drag a tab here to add a pane</span></div>
+<pre class="code"><span style="color: #30D158">~/tally-app</span> <span style="color: #64D2FF">main</span> $ npm test streak
+ <span style="color: #30D158">✓</span> counts consecutive days      <span class="ln">2ms</span>
+ <span style="color: #30D158">✓</span> resets after a missed day     <span class="ln">1ms</span>
+ <span style="color: #30D158">✓</span> handles an empty list         <span class="ln">0ms</span>
+ Tests  <span style="color: #30D158">3 passed</span> (3)</pre>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

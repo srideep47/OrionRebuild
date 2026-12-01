@@ -91,18 +91,10 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
                 .directory(projectDir)
                 .redirectErrorStream(true)
                 .apply {
-                environment()["JAVA_HOME"] = toolchain.javaHome.absolutePath
-                environment()["ANDROID_HOME"] = toolchain.androidSdk.absolutePath
-                environment()["ANDROID_SDK_ROOT"] = toolchain.androidSdk.absolutePath
-                environment()["GRADLE_USER_HOME"] = toolchain.gradleUserHome.absolutePath
-                environment()["HOME"] = homeDir.absolutePath
-                environment()["TMPDIR"] = tmpDir.absolutePath
-                // libjvm.so's RUNPATH points at the dead Termux prefix; its injected dep shims
-                // (libandroid-shmem/spawn, libiconv, libz.so.1, …) live in jdk/lib, so make them
-                // discoverable explicitly.
-                val jdkLib = File(toolchain.javaHome, "lib")
-                environment()["LD_LIBRARY_PATH"] =
-                    listOf(File(jdkLib, "server"), jdkLib).joinToString(File.pathSeparator) { it.absolutePath }
+                    toolchain.configureEnvironment(environment())
+                    environment()["ANDROID_HOME"] = toolchain.androidSdk.absolutePath
+                    environment()["ANDROID_SDK_ROOT"] = toolchain.androidSdk.absolutePath
+                    environment()["GRADLE_USER_HOME"] = toolchain.gradleUserHome.absolutePath
                 }
                 .runLogged(onLog)
         } finally {

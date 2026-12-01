@@ -75,17 +75,22 @@ data class WorkspaceUiState(
 }
 
 /**
- * [acpCommand] starts the agent's Agent Client Protocol server; agents with one open in Orion's native chat
- * view, the others in their own terminal interface.
+ * Providers with an [acpCommand] use the shared Agent Client Protocol client for chat.
  */
 enum class Agent(val label: String, val binary: String, val documentation: String, val launchArgs: List<String> = emptyList(),
                  val acpCommand: List<String>? = null) {
     Claude("Claude Code", "claude", "https://code.claude.com/docs/en/setup"),
     // PRoot cannot report process start times, so Codex's pid-managed background server fails to start.
     Codex("Codex", "codex", "https://developers.openai.com/codex/cli/", listOf("--no-daemon")),
-    Grok("Grok Build", "grok", "https://docs.x.ai/build/overview"),
+    Grok("Grok Build", "grok", "https://docs.x.ai/build/overview", acpCommand = listOf("grok", "agent", "stdio")),
     Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/",
         acpCommand = listOf("gemini", "--experimental-acp")),
     Antigravity("Antigravity CLI", "agy", "https://antigravity.google/docs/getting-started?tab=cli",
-        acpCommand = listOf("agy", "acp")),
+        acpCommand = listOf("agy", "acp"));
+
+    internal fun sessionOptions(packageName: String, sourceBuild: Boolean = false): List<String> = when {
+        this == Claude && packageName == "com.legion.orion.rebuild.honorqa" -> listOf("--model", "haiku")
+        this == Grok && sourceBuild -> listOf("--no-auto-update", "--leader-socket", "/tmp/orion-grok-src.sock")
+        else -> emptyList()
+    }
 }

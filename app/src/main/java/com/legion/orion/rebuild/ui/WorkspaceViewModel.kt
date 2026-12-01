@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.mutableStateMapOf
 import com.legion.orion.rebuild.shell.*
 import com.legion.orion.rebuild.ui.theme.OrionJobState
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,8 @@ import com.legion.orion.rebuild.runtime.LinuxRuntime
 import com.legion.orion.rebuild.runtime.LinuxVm
 import com.legion.orion.rebuild.runtime.ShellResult
 import com.legion.orion.rebuild.runtime.VmGuest
+import com.legion.orion.rebuild.workspace.DRIVE_ID
+import com.legion.orion.rebuild.workspace.FOLDER_PREFIX
 import com.legion.orion.rebuild.workspace.Project
 import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.rebuild.workspace.Projects
@@ -71,7 +74,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     val state = _state.asStateFlow()
 
     init {
-        val records = projects.list()
+        scope.launch { linux.watchDns() }
+        val records = allProjects()
         _state.update { it.copy(projects = records) }
         (records.firstOrNull { it.id == projects.selected } ?: records.firstOrNull())?.let(::select)
         scope.launch {
@@ -95,7 +99,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         scope.launch {
             try {
                 linux.prepare { message -> _state.update { it.copy(setup = message) } }
-                _state.update { it.copy(ready = true, setup = "Ubuntu 24.04 · ARM64") }
+                withContext(Dispatchers.IO) { listOf("Projects", "Documents", "Downloads").forEach { File(linux.drive, it).mkdirs() } }
+                _state.update { it.copy(ready = true, setup = "Ubuntu 24.04 · ARM64", projects = allProjects()) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 _state.update { it.copy(setup = error.message ?: "Linux setup failed.", setupFailed = true) }
@@ -134,8 +139,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     fun focusWindow(window: ShellWindow, startTerminal: Boolean = true) {
         val target = target(window)
         _state.update { it.copy(selected = target?.project ?: it.selected, focusedWindowId = window.id) }
-        if (target == null) return
-        projects.selected = target.id
+        if (target != null) projects.selected = target.id
+        prepareWindow(window, startTerminal)
+    }
+
+    fun prepareWindow(window: ShellWindow, startTerminal: Boolean) {
+        val target = target(window) ?: return
         when (window.type) {
             WindowType.Terminal -> if (startTerminal && session(target).terminal == null &&
                 shell.state.value.windows.find { it.id == window.id }?.jobIds?.isEmpty() == true) {
@@ -177,9 +186,65 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 }
                 if (shell.state.value.activeId == sourceWindow) select(project)
             } finally {
-                _state.update { it.copy(creating = false, projects = projects.list()) }
+                _state.update { it.copy(creating = false, projects = allProjects()) }
             }
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // The Orion drive: one root folder, like a PC's C: drive. Any folder on it can be opened by an app.
+
+    // A function, not a property: init {} reads it before later properties are initialized.
+    private val drivePrefs get() = app.getSharedPreferences("drive", android.content.Context.MODE_PRIVATE)
+
+    private fun recentFolders(): List<String> =
+        drivePrefs.getString("recent", "").orEmpty().split('\n').filter(String::isNotBlank)
+
+    private fun folderProject(relative: String) = Project(FOLDER_PREFIX + relative,
+        relative.substringAfterLast('/').ifEmpty { "Orion" }, File(linux.drive, relative))
+
+    private fun allProjects(): List<Project> {
+        val drive = if (linux.drive.isDirectory) listOf(Project(DRIVE_ID, "Orion", linux.drive)) +
+            recentFolders().map(::folderProject).filter { it.root.isDirectory } else emptyList()
+        return drive + projects.list()
+    }
+
+    /** Opens a folder on the drive as a workspace for an app, and remembers it as recent. */
+    fun openFolder(relative: String): Project {
+        val clean = relative.trim('/')
+        if (clean.isEmpty()) return Project(DRIVE_ID, "Orion", linux.drive)
+        val recent = (listOf(clean) + recentFolders().filterNot { it == clean }).take(24)
+        drivePrefs.edit().putString("recent", recent.joinToString("\n")).apply()
+        val project = folderProject(clean)
+        _state.update { it.copy(projects = allProjects()) }
+        return project
+    }
+
+    fun createFolder(relative: String): Project? {
+        val clean = relative.trim('/')
+        val name = clean.substringAfterLast('/')
+        if (name.isBlank() || name.startsWith(".")) { notice("Choose a folder name."); return null }
+        val dir = File(linux.drive, clean)
+        if (!dir.isDirectory && !dir.mkdirs()) { notice("Could not create $name."); return null }
+        return openFolder(clean)
+    }
+
+    /** Visible folders on the drive: everything in Projects, then the top level. */
+    fun driveFolders(): List<String> {
+        val top = linux.drive.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }.map { it.name }.sorted()
+        val inProjects = File(linux.drive, "Projects").listFiles().orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(".") }.map { "Projects/" + it.name }.sorted()
+        return inProjects + top
+    }
+
+    /** The drive folder a Files window is showing, as a workspace other apps can open. */
+    fun folderAt(projectId: String?, directory: String): Project? {
+        val base = when {
+            projectId == DRIVE_ID -> ""
+            projectId?.startsWith(FOLDER_PREFIX) == true -> projectId.removePrefix(FOLDER_PREFIX)
+            else -> return _state.value.projects.find { it.id == projectId }?.takeIf { directory.isEmpty() }
+        }
+        return openFolder(listOf(base, directory).filter(String::isNotEmpty).joinToString("/"))
     }
 
     fun importProject(uri: Uri) {
@@ -195,7 +260,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 }
                 if (shell.state.value.activeId == sourceWindow) select(project)
             } finally {
-                _state.update { it.copy(creating = false, projects = projects.list()) }
+                _state.update { it.copy(creating = false, projects = allProjects()) }
             }
         }
     }
@@ -224,7 +289,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         if (current == null) shell.windows.close(origin.id)
     }
 
-    fun importFiles(uris: List<Uri>) = current { project ->
+    fun importFiles(uris: List<Uri>, origin: ShellWindow? = null) = current(origin) { project ->
         val folder = session(project).directory
         runAction {
             try {
@@ -246,7 +311,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun refreshFiles() = current { refreshFiles(it) }
+    fun refreshFiles(origin: ShellWindow? = null) = current(origin) { refreshFiles(it) }
 
     private fun refreshFiles(project: Target, directory: String? = null) {
         val path = directory ?: session(project).directory
@@ -255,7 +320,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         runAction {
             val entries = withContext(Dispatchers.IO) {
                 val root = projects.resolve(project.project, path)
-                root.listFiles().orEmpty().filter { it.name != ".git" }.map { file ->
+                val hideDotFiles = project.id == DRIVE_ID || project.id.startsWith(FOLDER_PREFIX)
+                root.listFiles().orEmpty().filter { it.name != ".git" && !(hideDotFiles && it.name.startsWith(".")) }.map { file ->
                     val relative = listOf(path, file.name).filter(String::isNotEmpty).joinToString("/")
                     WorkspaceEntry(file.name, file.isDirectory, relative)
                 }.sortedWith(compareBy<WorkspaceEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
@@ -270,7 +336,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         refreshFiles(project, session(project).directory.substringBeforeLast('/', ""))
     }
 
-    fun openEntry(entry: WorkspaceEntry) = current { project ->
+    fun openEntry(entry: WorkspaceEntry, origin: ShellWindow? = null) = current(origin) { project ->
         if (entry.isDirectory) refreshFiles(project, entry.relativePath)
         else if (session(project).document?.isDirty == true) notice("Save or close the current file first.")
         else runAction {
@@ -283,7 +349,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun newEntry(name: String, folder: Boolean) = current { project ->
+    fun newEntry(name: String, folder: Boolean, origin: ShellWindow? = null) = current(origin) { project ->
         val path = session(project).directory
         runAction {
             withContext(Dispatchers.IO) { projects.createEntry(project.project, path, name, folder) }
@@ -291,7 +357,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun rename(entry: WorkspaceEntry, name: String) = current { project ->
+    fun rename(entry: WorkspaceEntry, name: String, origin: ShellWindow? = null) = current(origin) { project ->
         runAction {
             withContext(Dispatchers.IO) { projects.renameEntry(project.project, entry.relativePath, name) }
             val parent = entry.relativePath.substringBeforeLast('/', "")
@@ -306,7 +372,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun delete(entry: WorkspaceEntry) = current { project ->
+    fun delete(entry: WorkspaceEntry, origin: ShellWindow? = null) = current(origin) { project ->
         runAction {
             withContext(Dispatchers.IO) { projects.deleteEntry(project.project, entry.relativePath) }
             update(project) {
@@ -319,16 +385,16 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun edit(text: String) = current { project ->
+    fun edit(text: String, origin: ShellWindow? = null) = current(origin) { project ->
         update(project) { it.copy(document = it.document?.copy(text = text)) }
     }
 
-    fun closeDocument() = current { project ->
+    fun closeDocument(origin: ShellWindow? = null) = current(origin) { project ->
         update(project) { it.copy(document = null) }
         shell.windows.saveUi(project.key, mapOf("document" to ""))
     }
 
-    fun save() = current { project ->
+    fun save(origin: ShellWindow? = null) = current(origin) { project ->
         val document = session(project).document ?: return@current
         runAction {
             withContext(Dispatchers.IO) {
@@ -375,15 +441,35 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun agent(agent: Agent) = current { startAgent(window(it, WindowType.Agent), agent) }
+    fun agent(agent: Agent, origin: ShellWindow? = null) = current(origin) { startAgent(window(it, WindowType.Agent), agent) }
 
-    private val chats = mutableMapOf<String, AcpChat>()
+    private val chats = mutableStateMapOf<String, NativeAgentChat>()
+
+    private fun sourceBuildPath(agent: Agent): String? = when (agent) {
+        Agent.Codex, Agent.Grok -> "/opt/orion/source-builds/${agent.binary}/bin/${agent.binary}"
+        else -> null
+    }
+
+    internal fun hasSourceBuild(agent: Agent): Boolean = sourceBuildPath(agent)?.let {
+        val file = linux.guestFile(it)
+        file.isFile && file.canExecute()
+    } == true
+
+    internal fun openSourceTerminal(window: ShellWindow, agent: Agent) {
+        if (!hasSourceBuild(agent)) { notice("The source-built executable is unavailable."); return }
+        val terminal = shell.windows.open(WindowType.Agent, window.projectId, "${agent.label} (source)",
+            initialUi = mapOf("provider" to agent.name, "view" to "terminal", "agentBuild" to "source"))
+        startAgent(terminal, agent)
+    }
+
+    private fun executable(window: ShellWindow, agent: Agent): String =
+        if (window.ui["agentBuild"] == "source") sourceBuildPath(agent) ?: agent.binary else agent.binary
 
     /** The native chat running in a window, if any. */
-    internal fun chat(windowId: String): AcpChat? = chats[windowId]
+    internal fun chat(windowId: String): NativeAgentChat? = chats[windowId]
 
     /**
-     * Starts the agent's ACP server for this window and shows Orion's chat view. Each turn is a job, so a
+     * Starts the provider's chat client for this window. Each turn is a job, so a
      * running reply, a permission request and a finished answer appear on Home, in Activity and as
      * notifications like any other work.
      */
@@ -394,7 +480,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             ?: run { notice("Choose a project first."); return }
         shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to "chat"))
         var jobId: String? = null
-        val events = object : AcpChat.Events {
+        val events = object : ChatEvents {
             override fun turnStarted(summary: String) {
                 val current = jobId
                 if (current != null && shell.state.value.jobs.any { it.id == current && it.active }) shell.jobs.updateSummary(current, summary)
@@ -416,10 +502,18 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 jobId?.let { shell.jobs.respond(it, "allow") }
             }
         }
-        val chat = AcpChat(agent, scope, linux.workspacePath(project.root), { command ->
+        val launch: suspend (List<String>) -> Process = { command ->
             linux.prepare {}
-            linux.process(project.root, command)
-        }, events)
+            val argv = if (window.ui["agentBuild"] == "source" && command.firstOrNull() == agent.binary)
+                listOf(executable(window, agent)) + agent.sessionOptions(app.packageName, sourceBuild = true) + command.drop(1) else command
+            linux.process(project.root, argv)
+        }
+        val workspace = linux.workspacePath(project.root)
+        val chat = when (agent) {
+            Agent.Codex -> CodexAppChat(scope, workspace, launch, events)
+            Agent.Claude -> ClaudeCliChat(scope, launch, events, agent.sessionOptions(app.packageName))
+            Agent.Antigravity, Agent.Gemini, Agent.Grok -> AcpChat(agent, scope, workspace, launch, events)
+        }
         chats[window.id] = chat
         chat.start()
     }
@@ -434,7 +528,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     fun startAgent(window: ShellWindow, agent: Agent) {
-        if (agent.acpCommand != null && window.ui["view"] != "terminal") {
+        if (window.ui["view"] != "terminal") {
             startChat(window, agent)
             return
         }
@@ -446,26 +540,29 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             printf '%s is not installed. Open Agent tools, choose Setup, then launch it again.\n' "${'$'}cmd"
             exit 127
         """.trimIndent()
-        openAgent(window, agent.label, listOf("/bin/bash", "-c", script, "orion", agent.binary) + agent.launchArgs,
+        val binary = executable(window, agent)
+        val options = agent.sessionOptions(app.packageName, sourceBuild = binary != agent.binary)
+        openAgent(window, agent.label, listOf("/bin/bash", "-c", script, "orion", binary) + options + agent.launchArgs,
             mapOf("provider" to agent.name))
     }
 
-    fun customAgent(command: String) = current { project ->
+    fun customAgent(command: String, origin: ShellWindow? = null) = current(origin) { project ->
         if (command.isBlank()) notice("Enter the command for your cloud agent.")
         else openAgent(window(project, WindowType.Agent), "Custom agent", listOf("/bin/bash", "-c", command), emptyMap())
     }
 
-    fun installAgent(agent: Agent) = current { project ->
+    fun installAgent(agent: Agent, origin: ShellWindow? = null) = current(origin) { project ->
         openAgent(window(project, WindowType.Agent), "${agent.label} setup", AgentInstaller.command(agent),
             mapOf("provider" to agent.name, "setup" to "true"))
     }
 
-    private fun openAgent(window: ShellWindow, name: String, commands: List<String>, details: Map<String,String>) {
+    private fun openAgent(window: ShellWindow, name: String, commands: List<String>, details: Map<String,String>,
+                          recordOutput: Boolean = true) {
         val origin = launchWindow(window)
         val target = target(origin) ?: return
         tracked(origin.id, JobKind.Agent, name, details, "Agent terminal in ${target.name}") { log ->
             linux.prepare {}
-            terminalJob({ linux.terminal(target.root, commands, log::append) }) { next ->
+            terminalJob({ linux.terminal(target.root, commands) { if (recordOutput) log.append(it) } }) { next ->
                 update(target) { it.copy(agent = next, agentName = name) }
             }
         }
@@ -473,7 +570,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     fun closeAgent() = current { shell.windows.close(it.key) }
 
-    fun packageCommand(command: String, packages: String = "") = current { project ->
+    fun packageCommand(command: String, packages: String = "", origin: ShellWindow? = null) = current(origin) { project ->
         val names = packages.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
         val args = when (command) {
             "Install" -> {
@@ -497,13 +594,14 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun refreshGit() = current { refreshGit(it) }
+    fun refreshGit(origin: ShellWindow? = null) = current(origin) { refreshGit(it) }
 
     private fun refreshGit(project: Target) {
+        if (!File(project.root, ".git").exists()) return
         gitAction(project) { }
     }
 
-    fun stage(all: Boolean) = current { project ->
+    fun stage(all: Boolean, origin: ShellWindow? = null) = current(origin) { project ->
         val file = session(project).selectedPath
         if (all) gitAction(project) { git(project.project, "add", "-A", "--", ".").requireSuccess() }
         else if (file == null) notice("Open a file to stage it.")
@@ -511,7 +609,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     /** Stage or unstage one file, as the checkboxes in the Git window do. */
-    fun stagePath(path: String, stage: Boolean) = current { project ->
+    fun stagePath(path: String, stage: Boolean, origin: ShellWindow? = null) = current(origin) { project ->
         gitAction(project) {
             if (stage) git(project.project, "add", "-A", "--", path).requireSuccess()
             else {
@@ -522,11 +620,11 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun pull() = current { project ->
+    fun pull(origin: ShellWindow? = null) = current(origin) { project ->
         gitAction(project) { remoteGit(project.project, "pull", "--ff-only").requireSuccess(); notice("Pulled") }
     }
 
-    fun push() = current { project ->
+    fun push(origin: ShellWindow? = null) = current(origin) { project ->
         gitAction(project) { remoteGit(project.project, "push").requireSuccess(); notice("Pushed") }
     }
 
@@ -536,7 +634,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         return linux.run(project.root, listOf("/usr/bin/env", "GIT_TERMINAL_PROMPT=0", "/usr/bin/git") + args)
     }
 
-    fun commit(message: String) = current { project ->
+    fun commit(message: String, origin: ShellWindow? = null) = current(origin) { project ->
         if (message.isBlank()) notice("Enter a commit message.")
         else gitAction(project) { git(project.project, "commit", "-m", message).requireSuccess() }
     }
@@ -583,7 +681,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         return output
     }
 
-    fun saveCommands(commands: ProjectCommands) = current { project ->
+    fun saveCommands(commands: ProjectCommands, origin: ShellWindow? = null) = current(origin) { project ->
         projects.saveCommands(project.project, commands)
         val ids = shell.state.value.windows.filter { it.projectId == project.id }.map { it.id }.toSet() + project.id
         _state.update { state -> state.copy(sessions = state.sessions.mapValues { (key, value) ->
@@ -591,7 +689,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }) }
     }
 
-    fun runProjectCommand(action: ProjectAction) = current { runProjectCommand(it, action) }
+    fun runProjectCommand(action: ProjectAction, origin: ShellWindow? = null) = current(origin) { runProjectCommand(it, action) }
 
     private fun runProjectCommand(project: Target, action: ProjectAction) {
         if (!canStartTask(project)) return
@@ -623,7 +721,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun stopProjectCommand() = current { target ->
+    fun stopProjectCommand(origin: ShellWindow? = null) = current(origin) { target ->
         val job = shell.state.value.jobs.find { it.windowId == target.key && it.active } ?: return@current
         update(target) { it.copy(projectTask = it.projectTask?.copy(stopping = true)) }
         shell.jobs.stop(job.id)
@@ -649,7 +747,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         update(project) { it.copy(canBuildApk = canBuildApk) }
     }
 
-    fun build() = current { build(it) }
+    fun build(origin: ShellWindow? = null) = current(origin) { build(it) }
 
     private fun build(project: Target) {
         if (!canStartTask(project)) return
@@ -686,7 +784,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun install() = current { project ->
+    fun install(origin: ShellWindow? = null) = current(origin) { project ->
         val apk = session(project).apk ?: return@current
         runAction {
             if (!app.packageManager.canRequestPackageInstalls()) {
@@ -701,7 +799,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun launchApk() = current { project ->
+    fun launchApk(origin: ShellWindow? = null) = current(origin) { project ->
         val apk = session(project).apk ?: return@current
         val packageName = app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
         val intent = packageName?.let { app.packageManager.getLaunchIntentForPackage(it) }
@@ -709,7 +807,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         else app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun exportApk(uri: Uri) = current { project ->
+    fun exportApk(uri: Uri, origin: ShellWindow? = null) = current(origin) { project ->
         val apk = session(project).apk ?: return@current
         runAction {
             withContext(Dispatchers.IO) {
@@ -723,66 +821,83 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     private val _signIn = MutableStateFlow<SignInState?>(null)
     /** The agent sign-in in progress, shown by the sign-in sheet. */
     internal val signIn = _signIn.asStateFlow()
-    private var signInSession: SignInSession? = null
+    private var signInAttempt = 0L
+    private var signInJob: kotlinx.coroutines.Job? = null
+    private var signInTerminal: TerminalSession? = null
 
     /** True or false from the tool's own saved credentials; null when the tool keeps them somewhere Orion can't see. */
     internal fun isSignedIn(agent: Agent): Boolean? = signedIn(agent, linux::guestFile)
 
-    /**
-     * Runs the tool's own sign-in on a hidden terminal and surfaces its link and code. Tools without a
-     * separate sign-in command open in a normal agent window, where their links reach the Android browser.
-     */
-    internal fun startSignIn(agent: Agent) {
+    /** Browser handoffs run in a dedicated visible PTY. Code-based sign-ins use the sign-in sheet. */
+    internal fun startSignIn(agent: Agent, origin: ShellWindow? = null) {
+        val project = if (origin == null) _state.value.selected else target(origin)?.project
+        if (project == null) { notice("Open a project first."); return }
         val plan = agent.signInPlan()
-        if (plan.kind == SignInKind.Interactive) { agent(agent); return }
-        val project = _state.value.selected ?: run { notice("Open a project first."); return }
+        val script = "if ! command -v ${agent.binary} >/dev/null 2>&1; then " +
+            "echo '${agent.label} is not installed yet.'; exit 127; fi\n${plan.command}"
+        val command = listOf("/bin/bash", "-c", script)
+        if (plan.kind == SignInKind.Interactive) {
+            val title = "${agent.label} sign-in"
+            val details = mapOf("provider" to agent.name, "setup" to "true")
+            val terminal = shell.windows.open(WindowType.Agent, project.id, title,
+                initialUi = details + ("view" to "terminal"))
+            // Keep provider URLs and any authorization codes out of persistent job transcripts.
+            openAgent(terminal, title, command, details, recordOutput = false)
+            return
+        }
         cancelSignIn()
-        _signIn.value = SignInState(agent)
-        scope.launch {
-            val reader = SignInReader { url, code ->
-                _signIn.update { s -> if (s?.agent != agent) s else s.copy(url = url, code = code,
+        val attempt = ++signInAttempt
+        _signIn.value = SignInState(agent, attempt)
+        signInJob = scope.launch {
+            val reader = SignInReader(agent) { url, code ->
+                _signIn.update { s -> if (s?.attempt != attempt) s else s.copy(url = url, code = code,
                     phase = if (url != null && s.phase == SignInPhase.Starting) SignInPhase.Waiting else s.phase) }
             }
-            val script = "if ! command -v ${agent.binary} >/dev/null 2>&1; then " +
-                "echo '${agent.label} is not installed yet.'; exit 127; fi; exec ${plan.command}"
-            var terminal: TerminalSession? = null
             try {
                 linux.prepare {}
-                terminal = withContext(Dispatchers.IO) {
-                    linux.terminal(project.root, listOf("/bin/bash", "-c", script), reader::append)
-                }.also { it.resize(40, 100) }
-                signInSession = SignInSession(agent, terminal)
-                val code = terminal.awaitExit()
-                val ok = code == 0 || reader.tail().contains("Login successful", ignoreCase = true)
+                val code = terminalJob({
+                    linux.terminal(project.root, command, reader::append)
+                }) { child ->
+                    signInTerminal = child
+                    child.resize(40, 100)
+                }
                 _signIn.update { s ->
-                    if (s?.agent != agent) s else s.copy(
-                        phase = if (ok) SignInPhase.SignedIn else SignInPhase.Failed,
-                        message = when {
-                            ok -> ""
-                            code == 127 -> "${agent.label} is not installed yet. Install it first."
-                            else -> reader.tail().ifBlank { "Sign-in ended with status $code." }
+                    if (s?.attempt != attempt) s else s.copy(
+                        phase = if (code == 0) SignInPhase.SignedIn else SignInPhase.Failed,
+                        url = null, code = null,
+                        message = when (code) {
+                            0 -> ""
+                            127 -> "${agent.label} is not installed yet. Install it first."
+                            else -> "${agent.label} ended sign-in with status $code. Start again for a fresh sign-in link."
                         })
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _signIn.update { it?.copy(phase = SignInPhase.Failed, message = error.message ?: "Sign-in could not start.") }
+                _signIn.update { s -> if (s?.attempt != attempt) s else s.copy(phase = SignInPhase.Failed,
+                    url = null, code = null, message = "Could not start ${agent.label} in Linux.") }
             } finally {
-                if (signInSession?.terminal === terminal) signInSession = null
-                terminal?.takeIf { it.isRunning }?.close()
+                if (_signIn.value?.attempt == attempt) signInTerminal = null
             }
         }
     }
 
     /** Types the code from the provider's page into the waiting CLI (Claude Code). */
-    internal fun submitSignInCode(code: String) {
-        signInSession?.terminal?.send(code.trim() + "\r")
+    internal fun submitSignInCode(code: String): Boolean {
+        val state = _signIn.value ?: return false
+        if (state.phase != SignInPhase.Waiting || state.agent.signInPlan().kind != SignInKind.PasteCode) return false
+        val input = code.trim()
+        if (input.isEmpty() || input.length > 4096 || input.any { it.isISOControl() }) return false
+        val terminal = signInTerminal?.takeIf { it.isRunning } ?: return false
+        terminal.send(input + "\r")
+        return true
     }
 
     internal fun cancelSignIn() {
-        signInSession?.terminal?.takeIf { it.isRunning }?.close()
-        signInSession = null
         _signIn.value = null
+        signInJob?.cancel()
+        signInJob = null
+        signInTerminal = null
     }
 
     fun openDocs(url: String) {
@@ -793,8 +908,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun bootVm(guest: VmGuest, image: Uri? = null) {
-        val active = shell.state.value.activeWindow
+    fun bootVm(guest: VmGuest, image: Uri? = null, origin: ShellWindow? = null) {
+        val active = origin ?: shell.state.value.activeWindow
         val window = active?.takeIf { it.type in setOf(WindowType.Vm, WindowType.Desktop) }
             ?: shell.windows.open(WindowType.Vm, _state.value.selected?.id)
         bootVm(window, guest, image)
@@ -837,7 +952,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun openVmProject() = current { project ->
+    fun openVmProject(origin: ShellWindow? = null) = current(origin) { project ->
         _state.value.vmSession?.let { vm.openProject(it, project.id) }
     }
 
@@ -895,7 +1010,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         _state.update { it.copy(sessions = it.sessions + (target.key to action(it.sessions[target.key] ?: ProjectState()))) }
     }
 
-    private fun current(action: (Target) -> Unit) {
+    private fun current(origin: ShellWindow? = null, action: (Target) -> Unit) {
+        if (origin != null) {
+            val open = shell.state.value.windows.firstOrNull { it.id == origin.id && it.open } ?: return
+            target(open)?.let(action)
+            return
+        }
         val state = _state.value
         state.selected?.let { action(Target(it, state.focusedWindowId ?: it.id)) }
     }

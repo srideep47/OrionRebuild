@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orion v3 — Project Files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+*{box-sizing:border-box}
+a{color:#0A84FF;text-decoration:none}a:hover{color:#409CFF}
+.o{font-family:Inter,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em}
+.sec{color:rgba(235,235,245,.62)}
+.hdr{display:flex;align-items:center;height:52px;padding:0 8px;gap:4px;flex:none}
+.back{display:flex;align-items:center;font-size:17px;width:84px}
+.ttl{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.2}
+.ttl b{font-size:16px}
+.ttl span{font-size:12px;color:rgba(235,235,245,.62)}
+.more{width:84px;display:flex;justify-content:flex-end;padding-right:8px;color:#0A84FF}
+.tabs{display:flex;height:64px;border-top:.5px solid rgba(84,84,88,.6);background:rgba(22,22,24,.94);flex:none;padding-bottom:6px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:500;color:rgba(235,235,245,.55)}
+.tabs a.on{color:#0A84FF}
+.dot{position:relative}
+.dot i{position:absolute;top:-2px;right:-5px;width:8px;height:8px;border-radius:4px;background:#FF9F0A}
+.grp{border-radius:14px;background:#1C1C1E;overflow:hidden}
+.f{display:flex;align-items:center;gap:12px;padding:0 14px;height:52px;color:#fff;font-size:16px}
+.f+.f{border-top:.5px solid rgba(84,84,88,.5)}
+.f .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:11px;font-weight:700;border-radius:5px;padding:2px 6px}
+.crumb{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:500}
+</style>
+</helmet>
+<div class="o" style="width: 412px; height: 915px; background: #000; display: flex; flex-direction: column; overflow: hidden">
+  <div class="hdr">
+    <a href="V3-Home.dc.html" class="back"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M328 112L184 256l144 144"></path></svg>Home</a>
+    <div class="ttl"><b>tally-app</b><span>Claude is writing tests</span></div>
+    <span class="more"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><circle cx="256" cy="256" r="26"></circle><circle cx="346" cy="256" r="26"></circle><circle cx="166" cy="256" r="26"></circle><path d="M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg></span>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 12px; overflow: hidden">
+    <div style="height: 38px; border-radius: 10px; background: #1C1C1E; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: rgba(235,235,245,.6); font-size: 16px"><svg width="17" height="17" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M456.69 421.39L362.6 327.3a173.81 173.81 0 0034.84-104.58C397.44 126.38 319.06 48 222.72 48S48 126.38 48 222.72s78.38 174.72 174.72 174.72A173.81 173.81 0 00327.3 362.6l94.09 94.09a25 25 0 0035.3-35.3zM97.92 222.72a124.8 124.8 0 11124.8 124.8 124.95 124.95 0 01-124.8-124.8z"></path></svg>Search in tally-app</div>
+
+    <div class="crumb"><span class="sec">tally-app</span><svg width="13" height="13" viewBox="0 0 512 512" fill="rgba(235,235,245,.4)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M184 112l144 144-144 144"></path></svg><span>src</span><svg width="13" height="13" viewBox="0 0 512 512" fill="rgba(235,235,245,.4)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M184 112l144 144-144 144"></path></svg><span style="color: #fff; font-weight: 600">lib</span></div>
+
+    <div class="grp">
+      <div class="f"><svg width="26" height="26" viewBox="0 0 512 512" fill="#0A84FF" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg><span class="n">__tests__</span><span class="sec" style="font-size: 13px">4</span><svg width="16" height="16" viewBox="0 0 512 512" fill="rgba(235,235,245,.35)" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="48" d="M184 112l144 144-144 144"></path></svg></div>
+      <div class="f"><svg width="24" height="24" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M416 221.25V416a48 48 0 01-48 48H144a48 48 0 01-48-48V96a48 48 0 0148-48h98.75a32 32 0 0122.62 9.37l141.26 141.26a32 32 0 019.37 22.62z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></path><path d="M256 56v120a32 32 0 0032 32h120M176 288h160M176 368h160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="n">streak.ts</span><span class="tag" style="background: rgba(10,132,255,.2); color: #64D2FF">Claude</span></div>
+      <div class="f"><svg width="24" height="24" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M416 221.25V416a48 48 0 01-48 48H144a48 48 0 01-48-48V96a48 48 0 0148-48h98.75a32 32 0 0122.62 9.37l141.26 141.26a32 32 0 019.37 22.62z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></path><path d="M256 56v120a32 32 0 0032 32h120M176 288h160M176 368h160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="n">streak.test.ts</span><span class="tag" style="background: rgba(48,209,88,.18); color: #30D158">New</span></div>
+      <div class="f"><svg width="24" height="24" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M416 221.25V416a48 48 0 01-48 48H144a48 48 0 01-48-48V96a48 48 0 0148-48h98.75a32 32 0 0122.62 9.37l141.26 141.26a32 32 0 019.37 22.62z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></path><path d="M256 56v120a32 32 0 0032 32h120M176 288h160M176 368h160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="n">habits.ts</span><span class="sec" style="font-size: 13px">2 d</span></div>
+      <div class="f"><svg width="24" height="24" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><path d="M416 221.25V416a48 48 0 01-48 48H144a48 48 0 01-48-48V96a48 48 0 0148-48h98.75a32 32 0 0122.62 9.37l141.26 141.26a32 32 0 019.37 22.62z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></path><path d="M256 56v120a32 32 0 0032 32h120M176 288h160M176 368h160" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="n">storage.ts</span><span class="sec" style="font-size: 13px">2 d</span></div>
+      <div class="f"><svg width="24" height="24" viewBox="0 0 512 512" fill="rgba(235,235,245,.7)" aria-hidden="true"><rect x="48" y="80" width="416" height="352" rx="48" ry="48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><circle cx="336" cy="176" r="32" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></circle><path d="M304 335.79l-90.66-90.49a32 32 0 00-43.87-1.3L48 352M224 432l123.34-123.34a32 32 0 0143.11-2L464 368" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><span class="n">icon.png</span><span class="sec" style="font-size: 13px">48 KB</span></div>
+    </div>
+
+    <div class="sec" style="font-size: 13px; padding: 0 4px">Hold a file to rename, move, share or delete. Tags show who changed it today.</div>
+
+    <div style="flex: 1"></div>
+
+    <div style="border-radius: 16px; background: #1C1C1E; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: .5px solid rgba(84,84,88,.5)">
+        <span style="font-size: 14px; font-weight: 600; flex: 1">streak.ts</span>
+        <span class="sec" style="font-size: 12.5px">Tap a file to open it full screen</span>
+      </div>
+      <pre style="margin: 0; padding: 10px 12px; font: 13px/1.55 'JetBrains Mono',ui-monospace,Consolas,monospace; color: #fff; white-space: pre"><span style="color: rgba(235,235,245,.35)"> 1 </span><span style="color: #FF7AB2">export function</span> <span style="color: #67B7A4">streak</span>(days: Day[]) {
+<span style="color: rgba(235,235,245,.35)"> 2 </span>  <span style="color: #FF7AB2">let</span> n = 0
+<span style="color: rgba(235,235,245,.35)"> 3 </span>  <span style="color: #FF7AB2">for</span> (<span style="color: #FF7AB2">const</span> d <span style="color: #FF7AB2">of</span> days.reverse()) {</pre>
+    </div>
+  </div>
+
+  <nav class="tabs" aria-label="Project">
+    <a href="V3-Chat.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M87.48 380c1.2-4.38-1.43-10.47-3.94-14.86a42.63 42.63 0 00-2.54-3.8 199.81 199.81 0 01-33-110C47.64 139.09 140.72 48 255.82 48 356.2 48 440 117.54 459.57 209.85a199 199 0 014.43 41.64c0 112.41-89.49 204.93-204.59 204.93-18.31 0-43-4.6-56.47-8.37s-26.92-8.77-30.39-10.11a31.14 31.14 0 00-11.13-2.07 30.7 30.7 0 00-12.08 2.43L81.5 462.78a15.92 15.92 0 01-4.66 1.22 9.61 9.61 0 01-9.58-9.74 15.85 15.85 0 01.6-3.29z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32"></path><circle cx="160" cy="256" r="32"></circle><circle cx="256" cy="256" r="32"></circle><circle cx="352" cy="256" r="32"></circle></svg>Chat</a>
+    <a href="V3-Files.dc.html" class="on"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M496 152a56 56 0 00-56-56H220.11a23.89 23.89 0 01-13.31-4L179 73.41A55.77 55.77 0 00147.89 64H72a56 56 0 00-56 56v48a8 8 0 008 8h464a8 8 0 008-8zM16 392a56 56 0 0056 56h368a56 56 0 0056-56V216a8 8 0 00-8-8H24a8 8 0 00-8 8z"></path></svg>Files</a>
+    <a href="V3-Terminal.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><rect x="32" y="48" width="448" height="416" rx="48" ry="48" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32"></rect><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M96 112l80 64-80 64M192 240h64"></path></svg>Terminal</a>
+    <a href="V3-Changes.dc.html"><span class="dot"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32" d="M304 160l-64-64 64-64M207 352l64 64-64 64"></path><circle cx="112" cy="96" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><circle cx="400" cy="416" r="48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></circle><path d="M256 96h84a60 60 0 0160 60v212M255 416h-84a60 60 0 01-60-60V144" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"></path></svg><i></i></span>Changes</a>
+    <a href="V3-Run.dc.html"><svg width="24" height="24" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M112 111v290c0 17.44 17 28.52 31 20.16l247.9-148.37c12.12-7.25 12.12-26.33 0-33.58L143 90.84c-14-8.36-31 2.72-31 20.16z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"></path></svg>Run</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

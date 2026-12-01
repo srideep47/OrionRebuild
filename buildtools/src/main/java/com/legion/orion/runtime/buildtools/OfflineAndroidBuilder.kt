@@ -28,14 +28,8 @@ class OfflineAndroidBuilder(private val tools: BuildToolchain) {
             val result = ProcessBuilder(args)
                 .directory(project)
                 .redirectErrorStream(true)
-                .apply {
-                    val jdkLib = File(tools.javaHome, "lib")
-                    val temp = File(tools.root, "tmp").apply { mkdirs() }
-                    environment()["HOME"] = tools.root.path
-                    environment()["TMPDIR"] = temp.path
-                    environment()["JAVA_HOME"] = tools.javaHome.path
-                    environment()["LD_LIBRARY_PATH"] = "${jdkLib.path}/server:${jdkLib.path}"
-                }.runLogged(log)
+                .apply { tools.configureEnvironment(environment()) }
+                .runLogged(log)
             check(result == 0) { "$name failed with exit code $result." }
         }
 
