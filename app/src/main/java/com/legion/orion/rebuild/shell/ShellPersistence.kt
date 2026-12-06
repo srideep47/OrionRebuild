@@ -40,7 +40,8 @@ internal class ShellPersistence(context: Context) {
             if (ids.size < 2) null else SplitLayout(ids, it.optDouble("fraction", .5).toFloat().coerceIn(0f, 1f))
         }
         return ShellState(windows, jobs, json.nullable("active")?.takeIf(openIds::contains), point,
-            json.optBoolean("recover"), split = split, keepCpuAwake = json.optBoolean("keepCpuAwake", true))
+            json.optBoolean("recover"), split = split, keepCpuAwake = json.optBoolean("keepCpuAwake", true),
+            keepSessionsAwake = json.optBoolean("keepSessionsAwake"))
     }
 
     fun save(state: ShellState) {
@@ -60,6 +61,7 @@ internal class ShellPersistence(context: Context) {
         val json = JSONObject().put("version", 1).put("windows", windows).put("jobs", jobs)
             .put("active", state.activeId).put("return", point).put("recover", state.recoveryPending)
             .put("split", split).put("keepCpuAwake", state.keepCpuAwake)
+            .put("keepSessionsAwake", state.keepSessionsAwake)
         check(prefs.edit().putString("snapshot", json.toString()).commit()) { "Could not save the Orion workspace" }
     }
 }

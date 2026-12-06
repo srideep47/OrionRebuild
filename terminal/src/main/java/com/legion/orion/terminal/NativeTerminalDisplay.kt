@@ -2,6 +2,7 @@ package com.legion.orion.terminal
 
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import com.termux.terminal.TerminalColors
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession as DisplaySession
@@ -20,6 +21,13 @@ internal class NativeTerminalDisplay(private val pty: TerminalSession) {
     private val main = Handler(Looper.getMainLooper())
     private val pending = AtomicBoolean()
     private val listeners = linkedSetOf<Listener>()
+    private val choreographer by lazy { Choreographer.getInstance() }
+    private val frame = Choreographer.FrameCallback {
+        framePending = false
+        finishUpdate()
+    }
+    private val fallback = Runnable { finishUpdate() }
+    private var framePending = false
     private var emulator: TerminalEmulator? = null
     private var offset = -1L
     private var parsingOutput = false
@@ -76,9 +84,23 @@ internal class NativeTerminalDisplay(private val pty: TerminalSession) {
 
     fun scheduleUpdate() {
         if (pending.compareAndSet(false, true)) main.post {
-            pending.set(false)
-            drain()
+            if (listeners.isNotEmpty()) {
+                framePending = true
+                choreographer.postFrameCallback(frame)
+            }
+            // Parse even without vsync. Hidden programs can send terminal queries and wait for a reply.
+            main.postDelayed(fallback, 32L)
         }
+    }
+
+    private fun finishUpdate() {
+        if (framePending) {
+            choreographer.removeFrameCallback(frame)
+            framePending = false
+        }
+        main.removeCallbacks(fallback)
+        pending.set(false)
+        drain()
     }
 
     private fun drain() {

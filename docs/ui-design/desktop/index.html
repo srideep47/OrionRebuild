@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orion Workstation OS — Interactive Design Prototype</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #070709;
+    color: #ffffff;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  button { font-family: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+  input { font-family: inherit; color: inherit; }
+
+  .studio {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    background: radial-gradient(1200px 600px at 20% -10%, rgba(10,132,255,0.12), transparent 60%),
+                radial-gradient(900px 500px at 90% 0%, rgba(94,92,230,0.10), transparent 55%),
+                #070709;
+  }
+  .studio-bar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 12px 20px;
+    background: rgba(18,18,21,0.94);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  .studio-brand { display: flex; align-items: center; gap: 10px; }
+  .studio-orb {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #64D2FF, #006CE0 45%, #5E5CE6 80%, #BF5AF2);
+    box-shadow: 0 0 18px rgba(10,132,255,0.45);
+  }
+  .studio-title { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+  .studio-sub { font-size: 12px; color: rgba(235,235,245,0.68); }
+  .studio-tabs {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    background: #1C1C1E; padding: 4px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .studio-tab {
+    padding: 8px 13px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    color: rgba(235,235,245,0.68); transition: background .15s, color .15s;
+  }
+  .studio-tab:hover { color: #fff; background: rgba(255,255,255,0.06); }
+  .studio-tab.active { background: #006CE0; color: #fff; }
+  .studio-main { flex: 1; padding: 18px 20px 36px; max-width: 1720px; width: 100%; margin: 0 auto; }
+
+  .legend-strip {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 16px; padding: 10px 14px;
+    background: #151518; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px;
+    font-size: 12.5px; color: rgba(235,235,245,0.74);
+  }
+  .legend-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chip-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; background: #242427; font-size: 12px; font-weight: 500;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .displays-grid {
+    display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center;
+  }
+  .device-col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .device-meta {
+    width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 4px;
+  }
+  .device-name { font-size: 14px; font-weight: 700; }
+  .device-spec { font-size: 12px; color: rgba(235,235,245,0.68); }
+  .device-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ctrl-btn {
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: #2C2C2E; color: #fff; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .ctrl-btn.on { background: #006CE0; border-color: rgba(100,181,255,0.5); }
+
+  .bezel-phone {
+    border-radius: 36px; padding: 10px;
+    background: linear-gradient(145deg, #27272B, #141416);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    transition: width .22s ease, height .22s ease;
+  }
+  .bezel-monitor {
+    border-radius: 18px; padding: 10px;
+    background: linear-gradient(160deg, #26262A, #121214);
+    border: 1.5px solid rgba(255,255,255,0.16);
+    box-shadow: 0 24px 70px rgba(0,0,0,0.7);
+    max-width: 100%;
+  }
+  .stand-neck { width: 96px; height: 22px; background: #26262A; margin: 0 auto; border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1); }
+  .stand-base { width: 210px; height: 8px; border-radius: 6px; background: #343438; margin: 0 auto; }
+
+  .orion-os {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(110% 85% at 15% 15%, rgba(10,132,255,0.22), transparent 55%),
+                radial-gradient(95% 85% at 88% 78%, rgba(94,92,230,0.24), transparent 58%),
+                #0B0B0C;
+    border-radius: 26px;
+    display: flex; flex-direction: column;
+    user-select: none;
+  }
+  .orion-os.solid-play {
+    background: linear-gradient(165deg, #10131C 0%, #0B0B0C 52%, #13101A 100%);
+  }
+  .orion-os.monitor-os { border-radius: 10px; }
+
+  .android-status {
+    height: 24px; padding: 0 14px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.92);
+    background: rgba(0,0,0,0.38);
+  }
+  .android-status-icons { display: flex; align-items: center; gap: 6px; }
+
+  .desk-menubar {
+    height: 30px; padding: 0 12px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: rgba(28,28,32,0.82); backdrop-filter: blur(20px);
+    border-bottom: 0.5px solid rgba(255,255,255,0.12);
+    font-size: 12px;
+  }
+  .desk-menu-left, .desk-menu-right { display: flex; align-items: center; gap: 8px; }
+  .menu-item { padding: 3px 7px; border-radius: 5px; font-weight: 500; color: rgba(255,255,255,0.88); }
+  .menu-item:hover { background: rgba(255,255,255,0.1); }
+  .menu-item.bold { font-weight: 700; color: #fff; }
+
+  .os-stage { position: relative; flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+  .phone-top-bar {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px 4px; flex-shrink: 0;
+  }
+  .drive-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px;
+    background: rgba(44,44,46,0.92); border: 0.5px solid rgba(255,255,255,0.14);
+    font-size: 12px; font-weight: 600; min-height: 34px;
+  }
+  .ask-pill {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px;
+    padding: 6px 10px; border-radius: 999px;
+    background: rgba(36,36,39,0.92); border: 0.5px solid rgba(255,255,255,0.14);
+    font-size: 12px; color: rgba(235,235,245,0.74); min-height: 34px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .icon-pill-btn {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(44,44,46,0.92); border: 0.5px solid rgba(255,255,255,0.14);
+    position: relative;
+  }
+  .mini-badge {
+    position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px;
+    border-radius: 999px; background: #FF9F0A; color: #000;
+    font-size: 10.5px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    padding: 0 4px; border: 1.5px solid #0B0B0C;
+  }
+
+  .recovery-banner {
+    margin: 6px 10px 2px; padding: 8px 10px; border-radius: 14px;
+    background: rgba(44,44,46,0.94); border: 0.5px solid rgba(255,255,255,0.14);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px;
+  }
+  .recovery-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .pill-sm {
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    background: #3A3A3C; color: #fff; min-height: 28px;
+  }
+  .pill-sm.primary { background: #006CE0; color: #fff; }
+
+  .desktop-scroll { flex: 1; overflow-y: auto; padding: 10px 10px 24px; }
+  .desktop-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 6px; }
+  .desktop-grid.wide { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 10px; }
+  .app-tile {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    padding: 4px 2px; border-radius: 12px; position: relative;
+  }
+  .app-tile:hover { background: rgba(255,255,255,0.06); }
+  .squircle {
+    width: 52px; height: 52px; border-radius: 12.5px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    border: 0.5px solid rgba(255,255,255,0.18);
+    font-weight: 700;
+  }
+  .squircle.lg { width: 58px; height: 58px; border-radius: 14px; }
+  .squircle.sm { width: 34px; height: 34px; border-radius: 8.5px; }
+  .squircle.xs { width: 22px; height: 22px; border-radius: 6px; }
+  .app-label {
+    font-size: 11.5px; font-weight: 500; text-align: center; color: #fff;
+    line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.75);
+  }
+  .app-dot {
+    position: absolute; top: -3px; right: -3px; width: 15px; height: 15px;
+    border-radius: 50%; border: 2px solid #0B0B0C;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+  }
+  .folder-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 36px; height: 36px; }
+  .folder-mini { border-radius: 4px; background: rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; font-size: 9px; }
+
+  .widget-strip { margin-top: 12px; padding-top: 10px; border-top: 0.5px solid rgba(255,255,255,0.12); }
+  .widget-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; padding: 0 2px; font-size: 11.5px; font-weight: 600;
+    color: rgba(235,235,245,0.68); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .widget-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .widget-card {
+    background: rgba(28,28,30,0.88); border: 0.5px solid rgba(255,255,255,0.1);
+    border-radius: 14px; padding: 10px; font-size: 11.5px;
+  }
+
+  .windows-layer { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+  .orion-window {
+    position: absolute; pointer-events: auto;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: #000000;
+    border: 0.5px solid rgba(255,255,255,0.14);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.65);
+  }
+  .orion-window.active { border-color: rgba(255,255,255,0.28); box-shadow: 0 22px 58px rgba(0,0,0,0.82); z-index: 25; }
+  .orion-window.mode-max { inset: 0; border-radius: 0; border-width: 0; }
+  .orion-window.mode-float { border-radius: 13px; }
+  .orion-window.mode-split { border-radius: 10px; }
+
+  .win-titlebar {
+    height: 38px; padding: 0 6px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 6px;
+    background: #1C1C1E; border-bottom: 0.5px solid rgba(255,255,255,0.09);
+  }
+  .orion-window.mode-float .win-titlebar { cursor: move; }
+  .orion-window.active .win-titlebar { background: #26262A; }
+  .traffic-lights { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .tl-hit { width: 22px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; }
+  .tl-dot { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,0.25); }
+  .tl-close { background: #FF5F57; }
+  .tl-min { background: #FEBC2E; }
+  .tl-max { background: #28C840; }
+  .orion-window:not(.active) .tl-dot { background: #4A4A4E; }
+  .win-title {
+    flex: 1; min-width: 0; text-align: center;
+    font-size: 12.5px; font-weight: 600; color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .orion-window:not(.active) .win-title { color: rgba(235,235,245,0.68); }
+  .win-status-pill {
+    flex-shrink: 0; white-space: nowrap;
+    padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: rgba(255,255,255,0.08); color: rgba(235,235,245,0.85);
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .win-status-pill.needs { background: rgba(255,159,10,0.2); color: #FFB340; }
+  .win-status-pill.failed { background: rgba(255,69,58,0.2); color: #FF6961; }
+  .win-status-pill.running { background: rgba(10,132,255,0.2); color: #64B5FF; }
+  .win-btn {
+    height: 30px; min-width: 30px; padding: 0 7px; border-radius: 7px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    font-size: 11.5px; font-weight: 600; color: rgba(235,235,245,0.86);
+  }
+  .win-btn:hover { background: rgba(255,255,255,0.1); }
+  .return-pill {
+    height: 26px; padding: 0 8px; border-radius: 999px; flex-shrink: 0;
+    background: rgba(10,132,255,0.24); color: #64B5FF;
+    border: 0.5px solid rgba(100,181,255,0.35);
+    font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;
+    white-space: nowrap;
+  }
+  .win-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .resize-corner {
+    position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize;
+    display: flex; align-items: flex-end; justify-content: flex-end; padding: 4px; z-index: 5;
+  }
+  .resize-corner::after {
+    content: ""; width: 10px; height: 10px;
+    border-right: 2px solid rgba(255,255,255,0.45); border-bottom: 2px solid rgba(255,255,255,0.45);
+    border-bottom-right-radius: 3px;
+  }
+
+  .split-divider {
+    position: absolute; z-index: 30; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.45);
+  }
+  .split-divider.horiz { left: 0; right: 0; height: 14px; cursor: ns-resize; transform: translateY(-7px); }
+  .split-divider.vert { top: 0; bottom: 0; width: 14px; cursor: ew-resize; transform: translateX(-7px); }
+  .split-grip { background: #636366; border-radius: 999px; }
+  .split-divider.horiz .split-grip { width: 42px; height: 4px; }
+  .split-divider.vert .split-grip { width: 4px; height: 42px; }
+
+  .edge-card-hit {
+    position: absolute; z-index: 50; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .edge-card-hit.right { right: 3px; top: 38%; transform: translateY(-50%); width: 24px; height: 74px; }
+  .edge-card-hit.left { left: 3px; top: 38%; transform: translateY(-50%); width: 24px; height: 74px; }
+  .edge-card-hit.bottom { bottom: 3px; left: 50%; transform: translateX(-50%); width: 74px; height: 24px; }
+  .edge-card-hit.top { top: 3px; left: 50%; transform: translateX(-50%); width: 74px; height: 24px; }
+  .edge-pill {
+    border-radius: 999px; background: rgba(255,255,255,0.82);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.6); position: relative;
+  }
+  .edge-card-hit.right .edge-pill, .edge-card-hit.left .edge-pill { width: 7px; height: 58px; }
+  .edge-card-hit.bottom .edge-pill, .edge-card-hit.top .edge-pill { width: 58px; height: 7px; }
+  .edge-att-dot {
+    position: absolute; top: -4px; left: -3px; width: 14px; height: 14px;
+    border-radius: 50%; background: #FF9F0A; color: #000;
+    font-size: 9.5px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid #000;
+  }
+
+  .taskbar-scrim { position: absolute; inset: 0; z-index: 55; background: rgba(0,0,0,0.38); }
+  .taskbar-drawer {
+    position: absolute; z-index: 60;
+    background: rgba(32,32,36,0.92); backdrop-filter: blur(24px);
+    border: 0.5px solid rgba(255,255,255,0.16);
+    border-radius: 20px; padding: 10px;
+    box-shadow: 0 20px 54px rgba(0,0,0,0.75);
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: calc(100% - 20px); overflow-y: auto;
+  }
+  .orion-os.solid-play .taskbar-drawer { background: #222226; backdrop-filter: none; }
+  .taskbar-drawer.right { right: 8px; top: 10px; bottom: 10px; width: min(296px, calc(100% - 16px)); }
+  .taskbar-drawer.left { left: 8px; top: 10px; bottom: 10px; width: min(296px, calc(100% - 16px)); }
+  .taskbar-drawer.bottom { left: 8px; right: 8px; bottom: 8px; max-height: 74%; }
+  .taskbar-drawer.top { left: 8px; right: 8px; top: 8px; max-height: 74%; }
+
+  .monitor-dock {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 45;
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 12px; border-radius: 20px;
+    background: rgba(34,34,38,0.84); backdrop-filter: blur(24px);
+    border: 0.5px solid rgba(255,255,255,0.18);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.65);
+    max-width: calc(100% - 24px); overflow-x: auto;
+  }
+  .dock-item {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 4px 6px; border-radius: 10px; flex-shrink: 0; position: relative;
+  }
+  .dock-item:hover { background: rgba(255,255,255,0.1); }
+  .dock-item.active { background: rgba(255,255,255,0.14); }
+  .dock-dot { width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+  .dock-sep { width: 1px; height: 32px; background: rgba(255,255,255,0.16); flex-shrink: 0; }
+
+  .orion-toast {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 80;
+    background: rgba(58,58,60,0.96); color: #fff;
+    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.65); border: 0.5px solid rgba(255,255,255,0.18);
+    white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .card { background: #1C1C1E; border-radius: 14px; border: 0.5px solid rgba(255,255,255,0.08); overflow: hidden; }
+  .card-2 { background: #2C2C2E; border-radius: 12px; border: 0.5px solid rgba(255,255,255,0.08); }
+  .sec-h {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    color: rgba(235,235,245,0.65); padding: 4px 2px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .row-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    min-height: 40px; font-size: 12.5px; text-align: left; width: 100%;
+  }
+  .row-item:hover { background: rgba(255,255,255,0.05); }
+  .row-div { height: 0.5px; background: rgba(84,84,88,0.6); margin-left: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: #3A3A3C; color: #fff; min-height: 34px;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.primary { background: #006CE0; color: #fff; }
+  .btn.tinted { background: rgba(10,132,255,0.22); color: #64B5FF; }
+  .btn.danger { background: rgba(255,69,58,0.2); color: #FF6961; }
+  .btn.success { background: rgba(48,209,88,0.2); color: #30D158; }
+
+  .approval-dock {
+    margin: 6px 8px; padding: 10px; border-radius: 14px;
+    background: #1C1C1E; border: 1.5px solid rgba(255,159,10,0.75);
+    display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+    box-shadow: 0 -8px 24px rgba(0,0,0,0.55);
+  }
+  .composer-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px; flex-shrink: 0; }
+  .composer-input {
+    flex: 1; background: #1C1C1E; border-radius: 20px; padding: 9px 13px;
+    font-size: 12.5px; color: #fff; border: 0.5px solid rgba(255,255,255,0.1);
+  }
+  .send-circle {
+    width: 34px; height: 34px; border-radius: 50%; background: #006CE0;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .keybar {
+    background: #1C1C1E; border-top: 0.5px solid rgba(84,84,88,0.6);
+    padding: 5px 6px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+  }
+  .keybar-row { display: flex; gap: 4px; overflow-x: auto; align-items: center; }
+  .keycap {
+    min-width: 34px; height: 28px; padding: 0 8px; border-radius: 8px;
+    background: #3A3A3C; color: #fff; font-size: 11.5px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .keycap.pin { background: #006CE0; color: #fff; }
+  .mock-ime {
+    height: 146px; background: #141416; border-top: 0.5px solid rgba(255,255,255,0.12);
+    padding: 6px; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0;
+  }
+  .ime-row { display: flex; gap: 4px; justify-content: center; }
+  .ime-k {
+    flex: 1; height: 30px; border-radius: 6px; background: #2C2C2E;
+    display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 500;
+  }
+
+  .ctx-menu {
+    position: absolute; z-index: 65; width: 224px; padding: 4px;
+    background: rgba(46,46,50,0.98); border: 0.5px solid rgba(255,255,255,0.16);
+    border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,0.75);
+  }
+  .ctx-item {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 7px; font-size: 12.5px; text-align: left;
+  }
+  .ctx-item:hover { background: #006CE0; }
+  .ctx-item.danger { color: #FF6961; }
+  .ctx-item.danger:hover { background: #FF453A; color: #fff; }
+
+  .switcher-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .win-card {
+    background: #1C1C1E; border-radius: 14px; padding: 9px;
+    border: 0.5px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; gap: 5px; text-align: left;
+  }
+  .win-card.needs { border: 1.5px solid rgba(255,159,10,0.7); }
+  .win-card.failed { border: 1.5px solid rgba(255,69,58,0.75); }
+
+  .walkthrough-wrap { display: grid; grid-template-columns: minmax(280px, 400px) 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 960px) { .walkthrough-wrap { grid-template-columns: 1fr; } }
+  .step-list { display: flex; flex-direction: column; gap: 8px; }
+  .step-card {
+    padding: 12px 14px; border-radius: 14px; background: #141417;
+    border: 1px solid rgba(255,255,255,0.08); text-align: left;
+    display: flex; gap: 10px; align-items: flex-start; width: 100%;
+  }
+  .step-card.active { background: #1A2436; border-color: #006CE0; }
+  .step-card.done { border-color: rgba(48,209,88,0.45); }
+  .step-num {
+    width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+    background: #2C2C2E; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700;
+  }
+  .step-card.active .step-num { background: #006CE0; }
+  .step-card.done .step-num { background: #30D158; color: #000; }
+
+  .screenmap-wrap { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .screenmap-wrap { grid-template-columns: 1fr; } }
+  .screen-list { display: flex; flex-direction: column; gap: 4px; max-height: 760px; overflow-y: auto; }
+  .screen-nav-btn {
+    padding: 9px 12px; border-radius: 10px; text-align: left; font-size: 13px; font-weight: 500;
+    background: #141417; border: 1px solid rgba(255,255,255,0.06);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .screen-nav-btn.active { background: #006CE0; border-color: rgba(100,181,255,0.45); font-weight: 600; }
+  .state-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .state-pill {
+    padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: #1C1C1E; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .state-pill.active { background: #fff; color: #000; }
+
+  .hidden { display: none !important; }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 99px; }
+</style>
+</head>
+<body>
+<div class="studio">
+  <header class="studio-bar">
+    <div class="studio-brand">
+      <div class="studio-orb"></div>
+      <div>
+        <div class="studio-title">Orion Workstation OS — Desktop Redesign Prototype</div>
+        <div class="studio-sub">Apple-grade visual polish (Inter + JetBrains Mono + MIT Ionicons/Orion vectors) · PC window &amp; edge-taskbar workflow</div>
+      </div>
+    </div>
+    <nav class="studio-tabs" aria-label="Prototype sections">
+      <button class="studio-tab active" data-tab="displays">1. Three Displays Side-by-Side</button>
+      <button class="studio-tab" data-tab="walkthrough">2. Main Journey Walkthrough</button>
+      <button class="studio-tab" data-tab="triage">3. One-Hand Triage &amp; 33 Windows</button>
+      <button class="studio-tab" data-tab="screenmap">4. Full Screen Map &amp; States</button>
+    </nav>
+  </header>
+
+  <main class="studio-main">
+    <section id="tab-displays">
+      <div class="legend-strip">
+        <div class="legend-pills">
+          <span class="chip-tag"><span class="dot" style="background:#006CE0"></span>Blue Button #006CE0 (4.93:1 AA)</span>
+          <span class="chip-tag"><span class="dot" style="background:#64B5FF"></span>Text Accent #64B5FF (6.85:1+)</span>
+          <span class="chip-tag"><span class="dot" style="background:#FF9F0A"></span>Needs you</span>
+          <span class="chip-tag"><span class="dot" style="background:#FF453A"></span>Failed</span>
+          <span class="chip-tag"><span class="dot" style="background:#30D158"></span>Finished</span>
+        </div>
+        <div>Try it live: open apps, drag Monitor windows &amp; corner resize handles, move the Edge Card to any edge, resize splits, or toggle Keyboard Up.</div>
+      </div>
+      <div class="displays-grid" id="displays-root"></div>
+    </section>
+
+    <section id="tab-walkthrough" class="hidden">
+      <div class="legend-strip">
+        <div><strong>Main Journey:</strong> Desktop → Open AI app → Create folder → Work &amp; Pinned Approval → Open Preview beside → Resize split → Minimise &amp; Restore combo → Launch finished app from Desktop</div>
+        <div class="device-controls">
+          <button class="ctrl-btn on" id="wt-reset">Restart Journey</button>
+          <button class="ctrl-btn" id="wt-ime">Toggle Keyboard (IME)</button>
+        </div>
+      </div>
+      <div class="walkthrough-wrap">
+        <div>
+          <div class="step-list" id="wt-steps"></div>
+          <div class="card" style="margin-top:12px; padding:12px;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:4px; color:#64B5FF;">Design Decision Highlighted</div>
+            <div id="wt-rationale" style="font-size:12.5px; color:rgba(235,235,245,0.82); line-height:1.45;"></div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:center;">
+          <div class="bezel-phone" style="width:410px; height:810px;">
+            <div class="orion-os" id="wt-screen"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-triage" class="hidden">
+      <div class="legend-strip">
+        <div><strong>Stress Scenario (33+ items):</strong> 10 Claude Code, 10 Codex, 10 Browser tabs, 3 Preview/Build. Testing <span class="mono">Preview · Tally</span> while 2 agents wait + 1 build failed.</div>
+        <div class="device-controls">
+          <button class="ctrl-btn on" id="tr-reset">Reset to Preview · Tally</button>
+          <button class="ctrl-btn" id="tr-jump-33">Open 33-Window Finder</button>
+        </div>
+      </div>
+      <div class="walkthrough-wrap">
+        <div>
+          <div class="step-list" id="tr-steps"></div>
+          <div class="card" style="margin-top:12px; padding:12px;">
+            <div style="font-size:12px; font-weight:700; margin-bottom:4px; color:#FFB340;">Live Return Point &amp; Attention State</div>
+            <div id="tr-status-note" style="font-size:12.5px; color:rgba(235,235,245,0.82); line-height:1.45;"></div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:center;">
+          <div class="bezel-phone" style="width:410px; height:810px;">
+            <div class="orion-os" id="tr-screen"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-screenmap" class="hidden">
+      <div class="legend-strip">
+        <div><strong>Complete OS Inventory (22 Surfaces):</strong> Inspect tailored Normal mockups plus Loading, Empty, Error, and Unavailable states.</div>
+      </div>
+      <div class="screenmap-wrap">
+        <div class="screen-list" id="sm-nav"></div>
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div>
+              <h2 id="sm-title" style="margin:0; font-size:20px; font-weight:700;"></h2>
+              <div id="sm-subtitle" style="font-size:13px; color:rgba(235,235,245,0.68); margin-top:2px;"></div>
+            </div>
+            <div class="state-pills" id="sm-states"></div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start;">
+            <div class="bezel-phone" style="width:390px; height:760px;">
+              <div class="orion-os" id="sm-preview"></div>
+            </div>
+            <div style="flex:1; min-width:260px; display:flex; flex-direction:column; gap:10px;">
+              <div class="card" style="padding:14px;">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#64B5FF; margin-bottom:6px;">State Behavior &amp; Copy</div>
+                <div id="sm-state-desc" style="font-size:13.5px; line-height:1.5; color:rgba(255,255,255,0.9);"></div>
+              </div>
+              <div class="card" style="padding:14px;">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#FFB340; margin-bottom:6px;">Responsive &amp; Device Notes</div>
+                <div id="sm-device-notes" style="font-size:13px; line-height:1.5; color:rgba(235,235,245,0.8);"></div>
+              </div>
+              <div class="card" style="padding:14px;">
+                <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:#30D158; margin-bottom:6px;">Compose &amp; Shell Binding</div>
+                <div id="sm-compose-notes" style="font-size:12.5px; line-height:1.5; color:rgba(235,235,245,0.8);"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const ICONS = {
+  files: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" opacity="0.2"/><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  terminal: '<path d="M5 7l5 5-5 5M12 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  editor: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  browser: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  git: '<circle cx="6" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 8.2v7.6M18 10.2c0 4-6 3-10.5 6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  build: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+  linux: '<rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  store: '<path d="M6 8h12l1 12H5L6 8zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  activity: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  settings: '<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  search: '<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  split: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4.5v15" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/>',
+  bt: '<path d="M7 7l10 10-5 4V3l5 4L7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  torch: '<path d="M9 3h6l-1 6h2l-5 12v-8H8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  ret: '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  tally: '<path d="M6 12.5l4 4L18 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  atlas: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  blender: '<circle cx="13" cy="13" r="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M5 10l6-3M4 15l5-1M14 5l-4 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  send: '<path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+function svg(name, size=18, color='currentColor') {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="color:${color};flex-shrink:0">${ICONS[name]||''}</svg>`;
+}
+function statusGlyph(state, size=14) {
+  if (state==='running') return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="6" fill="none" stroke="#0A84FF" stroke-width="2" stroke-dasharray="26 12" stroke-linecap="round"/></svg>`;
+  if (state==='needs') return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="7" fill="#FF9F0A"/><path d="M8 4.3v4.6" stroke="#000" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.6" r="1" fill="#000"/></svg>`;
+  if (state==='failed') return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="7" fill="#FF453A"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  if (state==='finished') return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="7" fill="#30D158"/><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" style="flex-shrink:0"><circle cx="8" cy="8" r="7" fill="#8E8E93"/><path d="M6.2 5v6M9.8 5v6" stroke="#000" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+
+const APPS = [
+  { id:'files', label:'Files', grad:'#36A3FF,#0A6CFF', icon:'files', ink:'#fff' },
+  { id:'terminal', label:'Terminal', grad:'#3A3A3C,#161618', icon:'terminal', ink:'#30D158' },
+  { id:'editor', label:'Editor', grad:'#5E5CE6,#3634A3', icon:'editor', ink:'#fff' },
+  { id:'claude', label:'Claude Code', grad:'#F0A27F,#D97757', mono:'CC', ink:'#2B1209', badge:'needs', badgeTxt:'1' },
+  { id:'codex', label:'Codex', grad:'#FFFFFF,#DADADF', mono:'CX', ink:'#000', badge:'needs', badgeTxt:'1' },
+  { id:'antigravity', label:'Antigravity', grad:'#A8C7FA,#4285F4', mono:'AG', ink:'#fff' },
+  { id:'gemini', label:'Gemini', grad:'#D7AEFB,#8E5CF7', mono:'G', ink:'#fff' },
+  { id:'grok', label:'Grok Build', grad:'#4A4A4E,#0B0B0C', mono:'GB', ink:'#fff' },
+  { id:'orion', label:'Orion Agent', grad:'#36A3FF,#006CE0', mono:'O', ink:'#fff' },
+  { id:'browser', label:'Browser', grad:'#FFFFFF,#E9E9EE', icon:'browser', ink:'#006CE0' },
+  { id:'git', label:'Git', grad:'#FFB340,#FF7A00', icon:'git', ink:'#fff' },
+  { id:'build', label:'Build & Run', grad:'#45D4C8,#00897B', icon:'build', ink:'#fff', badge:'failed', badgeTxt:'!' },
+  { id:'linux', label:'Linux Apps', grad:'#FF9A62,#E95420', icon:'linux', ink:'#fff' },
+  { id:'store', label:'App Store', grad:'#36A3FF,#0A6CFF', icon:'store', ink:'#fff', badge:'running', badgeTxt:'2' },
+  { id:'activity', label:'Activity', grad:'#5BE27E,#28B446', icon:'activity', ink:'#fff', badge:'needs', badgeTxt:'3' },
+  { id:'settings', label:'Settings', grad:'#9A9AA0,#5A5A5F', icon:'settings', ink:'#fff' },
+  { id:'atlas', label:'Atlas Foundry', grad:'#173227,#0E1E17', icon:'atlas', ink:'#67E8A8' },
+  { id:'blender', label:'Blender', grad:'#384862,#1C2331', icon:'blender', ink:'#FF9F0A' },
+  { id:'workbench', label:'Workbench · 16', folder:true },
+];
+
+function appSquircle(app, cls='') {
+  if (app.folder) {
+    return `<div class="squircle ${cls}" style="background:rgba(58,58,62,0.72);backdrop-filter:blur(12px);">
+      <div class="folder-grid-2x2">
+        <div class="folder-mini">Py</div><div class="folder-mini">SQL</div>
+        <div class="folder-mini">Git</div><div class="folder-mini">CMk</div>
+      </div>
+    </div>`;
+  }
+  const inner = app.icon ? svg(app.icon, cls==='xs'?13 : cls==='sm'?19 : 26, app.ink) : `<span style="font-size:${cls==='xs'?9.5 : cls==='sm'?13 : 18}px;color:${app.ink}">${app.mono}</span>`;
+  let badgeHtml = '';
+  if (app.badge && cls==='') {
+    const col = app.badge==='failed'?'#FF453A;color:#fff' : app.badge==='needs'?'#FF9F0A;color:#000' : '#006CE0;color:#fff';
+    badgeHtml = `<span class="app-dot" style="background:${col}">${app.badgeTxt}</span>`;
+  }
+  return `<div class="squircle ${cls}" style="background:linear-gradient(180deg, ${app.grad})">${inner}${badgeHtml}</div>`;
+}
+
+// =========================================================================
+// 1. THREE DISPLAYS SIDE-BY-SIDE
+// =========================================================================
+const devices = [
+  {
+    key:'play', name:'Honor Play (COR-AL00)', spec:'720×1560 px · 320 dpi · 360×780 dp · API 28 (No blur)',
+    w:360, h:690, solid:true, compact:true, landscape:false, scale:100,
+    edge:'right', barOpen:false, menuWin:null, ime:false, widgets:false, splitShare:0.5, toast:null, wbOpen:false,
+    toggles:{ wifi:true, bt:true, torch:false, awake:true },
+    windows:[
+      { id:'w1', appId:'claude', title:'Claude 4 — tally-app', mode:'max', min:true, status:'needs', statusTxt:'Needs OK', project:'tally-app' },
+      { id:'w2', appId:'terminal', title:'Terminal — ~', mode:'max', min:true, status:'running', statusTxt:'Running', project:'Orion (C:)' },
+    ]
+  },
+  {
+    key:'magic', name:'Honor Magic7 Pro (PTP-N49)', spec:'1280×2800 px · 476 dpi · ~430×941 dp · API 37 (Blur)',
+    w:404, h:730, solid:false, compact:true, landscape:false, scale:100,
+    edge:'right', barOpen:false, menuWin:null, ime:false, widgets:true, splitShare:0.5, toast:null, wbOpen:false,
+    toggles:{ wifi:true, bt:false, torch:false, awake:true },
+    windows:[
+      { id:'m1', appId:'claude', title:'Claude Code — tally-app', mode:'left', group:'g1', min:false, status:'needs', statusTxt:'Needs OK', project:'tally-app', active:true },
+      { id:'m2', appId:'build', title:'Build #14 — tally-app', mode:'right', group:'g1', min:false, status:'failed', statusTxt:'Failed', project:'tally-app' },
+    ]
+  },
+  {
+    key:'monitor', name:'External Monitor (Desk Layout)', spec:'2560×1440 scaled · Pinned Dock · Pointer + Keyboard',
+    w:760, h:500, solid:false, compact:false, landscape:true, monitor:true, scale:125,
+    edge:'bottom', barOpen:false, dockPinned:true, menuWin:null, ime:false, widgets:true, splitShare:0.5, toast:null, wbOpen:false,
+    toggles:{ wifi:true, bt:true, torch:false, awake:true },
+    windows:[
+      { id:'d1', appId:'claude', title:'Claude Code — tally-app', mode:'float', x:196, y:10, w:268, h:376, min:false, status:'needs', statusTxt:'Needs OK', project:'tally-app', active:true },
+      { id:'d2', appId:'editor', title:'reminders.tsx — tally-app', mode:'float', x:474, y:10, w:276, h:212, min:false, status:'finished', statusTxt:'Saved', project:'tally-app' },
+      { id:'d3', appId:'browser', title:'Preview · localhost:8081', mode:'float', x:474, y:228, w:276, h:158, min:false, status:'running', statusTxt:'Live', project:'tally-app' },
+    ]
+  }
+];
+
+function devToast(k, msg) {
+  const d = devices.find(x=>x.key===k); if (!d) return;
+  d.toast = msg; renderDisplays();
+  clearTimeout(d._toastTimer);
+  d._toastTimer = setTimeout(() => { d.toast = null; renderDisplays(); }, 2600);
+}
+
+function renderWindowBody(win, d) {
+  if (win.appId==='claude') {
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:0.5px solid rgba(255,255,255,0.08);gap:4px;">
+        <span style="font-size:11px;color:rgba(235,235,245,0.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">~/Projects/${win.project||'tally-app'} · Haiku</span>
+        <div style="display:flex;gap:3px;flex-shrink:0;background:#1C1C1E;padding:2px;border-radius:7px;">
+          <span style="padding:2px 7px;border-radius:5px;background:#636366;font-size:10.5px;font-weight:600;">Chat</span>
+          <span style="padding:2px 7px;font-size:10.5px;color:rgba(235,235,245,0.68);">Terminal</span>
+        </div>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:7px;font-size:12px;">
+        <div style="align-self:flex-end;background:#006CE0;padding:7px 11px;border-radius:14px;max-width:85%;">Add evening reminder with expo-notifications.</div>
+        <div style="background:#1C1C1E;padding:8px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;">
+          <span class="mono" style="font-size:11px;">Edit app/reminders.tsx</span>
+          <span class="mono" style="font-size:11px;color:#30D158;">+42 -6</span>
+        </div>
+        <div style="color:rgba(235,235,245,0.86);line-height:1.4;">Updated the notification schedule hook. Ready to install <span class="mono" style="font-size:11px;">expo-notifications</span>.</div>
+      </div>
+      <div class="approval-dock">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#FFB340;">${statusGlyph('needs',13)} Pinned Approval · Needs OK</div>
+          <span style="font-size:10.5px;color:rgba(235,235,245,0.6);">Stays visible</span>
+        </div>
+        <div class="mono" style="font-size:11px;background:#000;padding:6px 8px;border-radius:7px;">npx expo install expo-notifications</div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn primary" style="flex:1;min-height:30px;font-size:11.5px;" onclick="resolveDeviceApproval('${d.key}','${win.id}')">Allow once</button>
+          <button class="btn" style="min-height:30px;font-size:11.5px;" onclick="devToast('${d.key}','Command denied')">Deny</button>
+        </div>
+      </div>
+      <div class="composer-row">
+        <div class="composer-input">Message Claude Code…</div>
+        <div class="send-circle">${svg('send',15,'#fff')}</div>
+      </div>`;
+  }
+  if (win.appId==='build') {
+    return `
+      <div style="padding:8px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;">
+        <div class="card" style="padding:9px;border-color:rgba(255,69,58,0.55);">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">${statusGlyph('failed',14)} Build #14 Failed</div>
+            <button class="pill-sm primary" onclick="devToast('${d.key}','Re-running Build #15 (4 CPU workers)')">Re-run</button>
+          </div>
+          <div class="mono" style="font-size:10.5px;line-height:1.45;background:#000;padding:7px;border-radius:8px;color:rgba(235,235,245,0.85);">
+            &gt; Task :app:mergeReleaseResources <span style="color:#FF6961;font-weight:700;">FAILED</span><br/>
+            <span style="display:block;background:rgba(10,132,255,0.22);padding:2px 4px;border-radius:4px;margin:2px 0;">ERROR: resource drawable/ic_notify not found</span>
+            BUILD FAILED in 1m 52s
+          </div>
+          <div style="display:flex;gap:6px;margin-top:7px;">
+            <button class="btn tinted" style="font-size:11px;min-height:28px;flex:1;" onclick="devToast('${d.key}','Sent error lines to Claude 4')">Send error to Claude 4</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  if (win.appId==='editor') {
+    return `
+      <div style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:#141416;border-bottom:0.5px solid rgba(255,255,255,0.08);font-size:11px;">
+        <span style="padding:3px 8px;border-radius:6px;background:#2C2C2E;font-weight:600;">reminders.tsx</span>
+        <span style="padding:3px 8px;color:rgba(235,235,245,0.6);">streak.ts</span>
+        <span style="margin-left:auto;color:#A7A6FF;font-weight:600;">Claude edited</span>
+      </div>
+      <div class="mono" style="padding:8px;font-size:11px;line-height:1.55;flex:1;overflow:auto;">
+        <div><span style="color:rgba(235,235,245,0.4)">14 </span><span style="color:#FF7AB2">export function</span> <span style="color:#67B7A4">scheduleEvening</span>() {</div>
+        <div style="border-left:3px solid #5E5CE6;padding-left:6px;background:rgba(94,92,230,0.12)"><span style="color:rgba(235,235,245,0.4)">15 </span>  <span style="color:#FF7AB2">return</span> Notifications.<span style="color:#67B7A4">schedule</span>({ hour: <span style="color:#D0BF69">20</span> });</div>
+        <div><span style="color:rgba(235,235,245,0.4)">16 </span>}</div>
+      </div>`;
+  }
+  if (win.appId==='browser') {
+    return `
+      <div style="flex:1;background:#F2F2F7;color:#000;padding:10px;display:flex;flex-direction:column;gap:6px;overflow:auto;">
+        <div style="font-size:16px;font-weight:700;">Today · Tally</div>
+        <div style="background:#fff;padding:8px 10px;border-radius:10px;font-size:11.5px;"><strong>Read 20 pages</strong><br/><span style="color:#666">Done · 12-day streak</span></div>
+        <div style="background:#fff;padding:8px 10px;border-radius:10px;font-size:11.5px;"><strong>Evening reminder</strong><br/><span style="color:#666">8:00 PM</span></div>
+      </div>
+      <div style="padding:5px 8px;background:#1C1C1E;display:flex;align-items:center;gap:6px;font-size:11px;">
+        <span class="mono" style="flex:1;background:#2C2C2E;padding:4px 8px;border-radius:8px;color:rgba(235,235,245,0.8);">localhost:8081</span>
+        <span style="color:#64B5FF;font-weight:600;">3 tabs</span>
+      </div>`;
+  }
+  if (win.appId==='files') {
+    return `
+      <div style="padding:8px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span class="mono" style="font-size:11.5px;color:#64B5FF;">Orion (C:) / Projects / tally-app</span>
+          <button class="pill-sm primary" onclick="devToast('${d.key}','Opened Terminal in ~/Projects/tally-app')">Open in Terminal</button>
+        </div>
+        <div class="card">
+          <div class="row-item">${svg('files',16,'#64B5FF')}<span style="flex:1;font-weight:600;">app</span><span style="color:#FFB340;font-size:11px;">2 changed</span></div>
+          <div class="row-div"></div>
+          <div class="row-item">${svg('editor',16,'#A7A6FF')}<span class="mono" style="flex:1;">package.json</span><span class="mono" style="color:#FFB340;font-size:11px;">M</span></div>
+          <div class="row-div"></div>
+          <div class="row-item">${svg('editor',16,'#30D158')}<span class="mono" style="flex:1;">app.json</span><span class="mono" style="color:#30D158;font-size:11px;">A</span></div>
+        </div>
+      </div>`;
+  }
+  return `
+    <div style="padding:10px;font-size:12px;color:rgba(235,235,245,0.85);" class="mono">
+      ~/Projects/tally-app (main) $<br/>
+      <span style="color:#30D158">✓ Ubuntu 24.04 PRoot · ARM64 ready</span>
+    </div>`;
+}
+
+function renderDeviceFrame(d) {
+  const visibleWins = d.windows.filter(w => !w.min);
+  const splitWins = visibleWins.filter(w => w.mode==='left' || w.mode==='right');
+  const attentionCount = d.windows.filter(w => w.status==='needs' || w.status==='failed').length + (d.key==='play'?2:1);
+  const isStacked = !d.landscape;
+
+  let windowsHtml = '';
+  if (visibleWins.length > 0) {
+    visibleWins.forEach((w, idx) => {
+      let style = '';
+      let modeCls = 'mode-' + (w.mode==='left'||w.mode==='right'?'split':w.mode);
+      if (w.mode==='max') {
+        style = 'inset:0;';
+      } else if (w.mode==='left' || w.mode==='right') {
+        const isFirst = w.mode==='left';
+        if (d.ime && splitWins.length===2) {
+          if (idx===0) style = isStacked ? 'top:0;left:0;right:0;bottom:0;' : `top:0;bottom:0;left:0;width:${Math.round(d.splitShare*100)}%;`;
+          else style = isStacked ? 'display:none;' : `top:0;bottom:0;right:0;width:${Math.round((1-d.splitShare)*100)}%;`;
+        } else {
+          if (isStacked) {
+            const pct = Math.round(d.splitShare*100);
+            style = isFirst ? `top:0;left:0;right:0;height:${pct}%;` : `top:${pct}%;left:0;right:0;bottom:0;`;
+          } else {
+            const pct = Math.round(d.splitShare*100);
+            style = isFirst ? `top:0;bottom:0;left:0;width:${pct}%;` : `top:0;bottom:0;left:${pct}%;right:0;`;
+          }
+        }
+      } else {
+        style = `left:${w.x}px;top:${w.y}px;width:${w.w}px;height:${w.h}px;`;
+      }
+      const partnerBanner = (d.ime && isStacked && splitWins.length===2 && idx===0) ? `
+        <div style="height:32px;padding:0 10px;background:#1C1C1E;border-bottom:0.5px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:space-between;font-size:11px;">
+          <span style="display:flex;align-items:center;gap:5px;">${statusGlyph(splitWins[1].status,12)} <strong>${splitWins[1].title}</strong> · Collapsed</span>
+          <button style="color:#64B5FF;font-weight:600;" onclick="toggleDeviceIme('${d.key}')">Expand</button>
+        </div>` : '';
+      const resizeCorner = w.mode==='float' ? `<div class="resize-corner" title="Drag to resize window" onmousedown="startFloatResize(event,'${d.key}','${w.id}')"></div>` : '';
+      const dragAttr = w.mode==='float' ? `onmousedown="startFloatDrag(event,'${d.key}','${w.id}')"` : '';
+      const layoutMenu = d.menuWin===w.id ? `
+        <div class="ctx-menu" style="right:8px;top:38px;">
+          <button class="ctx-item" onclick="setDevWinMode('${d.key}','${w.id}','max')"><span>Full screen</span><span>⤢</span></button>
+          <button class="ctx-item" onclick="setDevWinMode('${d.key}','${w.id}','float')"><span>Floating window</span><span>❐</span></button>
+          <button class="ctx-item" onclick="setDevWinMode('${d.key}','${w.id}','split')"><span>${isStacked?'Split Top/Bottom':'Split Left/Right'}</span><span>⊞</span></button>
+          <div style="height:0.5px;background:rgba(255,255,255,0.12);margin:3px 6px;"></div>
+          <button class="ctx-item" onclick="minDevWin('${d.key}','${w.id}')"><span>Minimise</span><span>−</span></button>
+          <button class="ctx-item danger" onclick="closeDevWin('${d.key}','${w.id}')"><span>Close window (keeps job)</span><span>×</span></button>
+        </div>` : '';
+
+      windowsHtml += `
+        <div class="orion-window ${modeCls} ${w.active?'active':''}" style="${style}" onmousedown="bringDevFront('${d.key}','${w.id}')">
+          ${partnerBanner}
+          <div class="win-titlebar" ${dragAttr}>
+            <div class="traffic-lights">
+              <button class="tl-hit" title="Close window (keeps job running)" onclick="closeDevWin('${d.key}','${w.id}')"><span class="tl-dot tl-close"></span></button>
+              <button class="tl-hit" title="Minimise window" onclick="minDevWin('${d.key}','${w.id}')"><span class="tl-dot tl-min"></span></button>
+              <button class="tl-hit" title="Toggle Full screen" onclick="setDevWinMode('${d.key}','${w.id}','${w.mode==='max'?'float':'max'}')"><span class="tl-dot tl-max"></span></button>
+            </div>
+            <div class="win-title">${w.title}</div>
+            <span class="win-status-pill ${w.status}">${statusGlyph(w.status,11)} ${w.statusTxt}</span>
+            <button class="win-btn" title="Window layout" onclick="toggleDevMenu('${d.key}','${w.id}')">${svg('split',14)}</button>
+          </div>
+          ${layoutMenu}
+          <div class="win-body">
+            ${renderWindowBody(w, d)}
+            ${d.ime && idx===0 ? `
+              <div class="keybar">
+                <div class="keybar-row">
+                  <span class="keycap pin">↩ Tally</span>
+                  <span class="keycap">@ File</span><span class="keycap">/ Cmd</span><span class="keycap">Attach</span>
+                  <span class="keycap" style="margin-left:auto;" onclick="toggleDeviceIme('${d.key}')">Hide ⌄</span>
+                </div>
+              </div>
+              <div class="mock-ime">
+                <div class="ime-row">${'qwertyuiop'.split('').map(k=>`<span class="ime-k">${k}</span>`).join('')}</div>
+                <div class="ime-row">${'asdfghjkl'.split('').map(k=>`<span class="ime-k">${k}</span>`).join('')}</div>
+                <div class="ime-row"><span class="ime-k">⇧</span>${'zxcvbnm'.split('').map(k=>`<span class="ime-k">${k}</span>`).join('')}<span class="ime-k">⌫</span></div>
+                <div class="ime-row"><span class="ime-k" style="flex:1.5">?123</span><span class="ime-k" style="flex:4">space</span><span class="ime-k" style="flex:1.6;background:#006CE0;">↵</span></div>
+              </div>` : ''}
+            ${resizeCorner}
+          </div>
+        </div>`;
+    });
+    if (splitWins.length===2 && !(d.ime && isStacked)) {
+      const pos = Math.round(d.splitShare*100);
+      windowsHtml += `<div class="split-divider ${isStacked?'horiz':'vert'}" style="${isStacked?'top:'+pos+'%':'left:'+pos+'%'}" onmousedown="startSplitDrag(event,'${d.key}',${isStacked})"><div class="split-grip"></div></div>`;
+    }
+  }
+
+  let taskbarHtml = '';
+  if (d.monitor && d.dockPinned) {
+    taskbarHtml = `
+      <div class="monitor-dock">
+        <button class="dock-item" title="Search (Meta+Space)" onclick="devToast('${d.key}','Spotlight Search (Meta+Space)')">${appSquircle({icon:'search',grad:'#3A3A3C,#242427',ink:'#fff'},'sm')}<span style="font-size:10px;">Search</span></button>
+        <button class="dock-item" title="Show Desktop" onclick="minAllDev('${d.key}')">${appSquircle({icon:'overview',grad:'#3A3A3C,#242427',ink:'#fff'},'sm')}<span style="font-size:10px;">Desktop</span></button>
+        <div class="dock-sep"></div>
+        ${d.windows.map(w => {
+          const ap = APPS.find(a=>a.id===w.appId) || APPS[0];
+          return `<button class="dock-item ${!w.min && w.active?'active':''}" onclick="focusDevWin('${d.key}','${w.id}')">${appSquircle(ap,'sm')}<span style="font-size:10px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${w.title.split('—')[0]}</span><span class="dock-dot" style="opacity:${w.min?0.35:1}"></span></button>`;
+        }).join('')}
+        <div class="dock-sep"></div>
+        <button class="dock-item" onclick="toggleDevBar('${d.key}')">${appSquircle({icon:'bell',grad:'#FF9F0A,#D97706',ink:'#000'},'sm')}<span style="font-size:10px;">Toggles (${attentionCount})</span></button>
+      </div>`;
+  }
+  if (!d.barOpen && !(d.monitor && d.dockPinned)) {
+    taskbarHtml += `
+      <div class="edge-card-hit ${d.edge}" title="Tap or swipe in to open taskbar" onclick="toggleDevBar('${d.key}')">
+        <div class="edge-pill">${attentionCount>0?`<span class="edge-att-dot">${attentionCount}</span>`:''}</div>
+      </div>`;
+  } else if (d.barOpen) {
+    const wifiNote = d.key==='magic' ? 'Android 17 Panel' : (d.toggles.wifi?'On':'Off');
+    taskbarHtml += `
+      <div class="taskbar-scrim" onclick="toggleDevBar('${d.key}')"></div>
+      <div class="taskbar-drawer ${d.edge}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span style="font-size:13px;font-weight:700;">Taskbar</span>
+          <div style="display:flex;gap:4px;">
+            ${['left','right','top','bottom'].map(e=>`<button class="pill-sm ${d.edge===e?'primary':''}" style="padding:3px 7px;min-height:24px;font-size:10.5px;" onclick="moveDevEdge('${d.key}','${e}')">${e[0].toUpperCase()+e.slice(1)}</button>`).join('')}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" style="flex:1;min-height:32px;font-size:11.5px;" onclick="devToast('${d.key}','Spotlight Search')">${svg('search',13)} Search</button>
+          <button class="btn" style="flex:1;min-height:32px;font-size:11.5px;" onclick="minAllDev('${d.key}')">${svg('overview',13)} Desktop</button>
+        </div>
+        <div class="sec-h"><span>Open &amp; Split Combos</span><span>${d.windows.length}</span></div>
+        <div class="card-2" style="padding:6px;display:flex;flex-direction:column;gap:5px;">
+          ${splitWins.length===2 ? `
+            <button class="row-item" style="background:rgba(10,132,255,0.16);border-radius:9px;padding:7px 9px;" onclick="restoreDevCombo('${d.key}')">
+              <div style="display:flex;gap:2px;">${appSquircle(APPS[3],'xs')}${appSquircle(APPS[11],'xs')}</div>
+              <div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;">Claude + Build #14</div><div style="font-size:10.5px;color:#64B5FF;">Saved split combination</div></div>
+              ${statusGlyph('needs',13)}
+            </button>` : ''}
+          ${d.windows.map(w => {
+            const ap = APPS.find(a=>a.id===w.appId)||APPS[0];
+            return `<button class="row-item" style="border-radius:8px;padding:6px 8px;" onclick="focusDevWin('${d.key}','${w.id}')">
+              ${appSquircle(ap,'xs')}
+              <div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.title}</div><div style="font-size:10.5px;color:rgba(235,235,245,0.65);">${w.min?'Minimised':'Visible'}</div></div>
+              ${statusGlyph(w.status,13)}
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="sec-h"><span>Quick Toggles</span><span>${d.solid?'API 28 Direct':'API 37'}</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="btn ${d.toggles.wifi?'primary':''}" style="min-height:32px;font-size:11px;justify-content:flex-start;" onclick="flipDevToggle('${d.key}','wifi')">${svg('wifi',13)} Wi-Fi · ${wifiNote}</button>
+          <button class="btn ${d.toggles.bt?'primary':''}" style="min-height:32px;font-size:11px;justify-content:flex-start;" onclick="flipDevToggle('${d.key}','bt')">${svg('bt',13)} BT · ${d.toggles.bt?'On':'Off'}</button>
+          <button class="btn ${d.toggles.torch?'primary':''}" style="min-height:32px;font-size:11px;justify-content:flex-start;" onclick="flipDevToggle('${d.key}','torch')">${svg('torch',13)} Torch</button>
+          <button class="btn ${d.toggles.awake?'success':''}" style="min-height:32px;font-size:11px;justify-content:flex-start;" onclick="flipDevToggle('${d.key}','awake')">${svg('moon',13)} Awake</button>
+        </div>
+      </div>`;
+  }
+
+  const wbOverlay = d.wbOpen ? `
+    <div class="taskbar-scrim" onclick="devices.find(x=>x.key==='${d.key}').wbOpen=false;renderDisplays()"></div>
+    <div style="position:absolute;left:14px;right:14px;top:60px;z-index:65;background:#242428;border:0.5px solid rgba(255,255,255,0.18);border-radius:18px;padding:12px;box-shadow:0 20px 50px rgba(0,0,0,0.8);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Workbench Tools (16)</strong>
+        <button class="pill-sm" onclick="devices.find(x=>x.key==='${d.key}').wbOpen=false;renderDisplays()">Done</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:11px;text-align:center;">
+        ${['CMake','CPython','FFmpeg','Git UI','Hugo','ImageMagick','jq','libarchive','nginx','SQLite','Pandoc','Redis','Ripgrep','Rustup','Node 24','GDB'].map(n=>`
+          <button style="background:#1C1C1E;padding:8px 4px;border-radius:10px;" onclick="devices.find(x=>x.key==='${d.key}').wbOpen=false;devToast('${d.key}','Opened ${n} in Orion window')">${n}</button>`).join('')}
+      </div>
+    </div>` : '';
+
+  const topChrome = d.monitor ? `
+    <div class="desk-menubar">
+      <div class="desk-menu-left">
+        <span class="menu-item bold">Orion</span>
+        <span class="menu-item bold">Claude Code</span>
+        <span class="menu-item">File</span><span class="menu-item">View</span><span class="menu-item">Window</span><span class="menu-item">Agents</span>
+      </div>
+      <div class="desk-menu-right">
+        <button class="chip-tag" style="padding:2px 8px;font-size:11px;background:#006CE0;" onclick="cycleMonitorScale('${d.key}')" title="Click to test 100-175% scaling">Desk ${d.scale}%</button>
+        <span style="display:inline-flex;align-items:center;gap:4px;">${statusGlyph('needs',12)} 1</span>
+        <span style="display:inline-flex;align-items:center;gap:4px;">${statusGlyph('running',12)} 3</span>
+        <span>${svg('search',13)}</span>
+        <span class="tabular">10:42 PM</span>
+      </div>
+    </div>` : `
+    <div class="android-status">
+      <span>10:42</span>
+      <span class="android-status-icons">${svg('wifi',12)} ${svg('bt',12)} <span>74%</span></span>
+    </div>`;
+
+  const desktopHeader = d.monitor ? '' : `
+    <div class="phone-top-bar">
+      <button class="drive-pill" onclick="openDevApp('${d.key}','files')">${svg('files',14,'#64B5FF')} Orion (C:)</button>
+      <button class="ask-pill" onclick="devToast('${d.key}','System Assistant ready (Antigravity · Hydrogen)')"><span class="studio-orb" style="width:16px;height:16px;flex-shrink:0;"></span>Ask Orion…</button>
+      <button class="icon-pill-btn" title="Search" onclick="devToast('${d.key}','Spotlight Search opened')">${svg('search',15)}</button>
+      <button class="icon-pill-btn" title="Activity" onclick="devToast('${d.key}','Activity: ${attentionCount} need you')">${svg('bell',15)}<span class="mini-badge">${attentionCount}</span></button>
+    </div>
+    <div class="recovery-banner">
+      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">5 stopped when Orion closed</span>
+      <div class="recovery-actions">
+        <button class="pill-sm primary" onclick="devToast('${d.key}','Restarted 3 agent/server sessions')">Restart 3</button>
+        <button class="pill-sm" onclick="devToast('${d.key}','Dismissed banner')">Dismiss</button>
+      </div>
+    </div>`;
+
+  const widgetStrip = d.widgets ? (d.monitor ? `
+    <div style="position:absolute;left:12px;top:14px;width:172px;display:flex;flex-direction:column;gap:8px;z-index:5;">
+      <div class="widget-card">
+        <div class="sec-h" style="padding:0 0 5px;">Agents</div>
+        <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">${statusGlyph('needs',11)} <span>Claude 4 · OK</span></div>
+        <div style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">${statusGlyph('running',11)} <span>Antigravity</span></div>
+        <div style="display:flex;align-items:center;gap:5px;">${statusGlyph('finished',11)} <span>Codex done</span></div>
+      </div>
+      <div class="widget-card">
+        <div class="sec-h" style="padding:0 0 5px;">System</div>
+        <div class="tabular"><strong>34%</strong> CPU · <strong>1.8/12 GB</strong></div>
+        <div style="color:rgba(235,235,245,0.65);margin-top:3px;">Ubuntu 24.04 · 38°C</div>
+      </div>
+    </div>` : `
+    <div class="widget-strip">
+      <div class="widget-header"><span>Widgets (Optional)</span><span>Hide</span></div>
+      <div class="widget-row">
+        <div class="widget-card">
+          <div style="font-weight:700;margin-bottom:4px;">Agents · 3</div>
+          <div style="display:flex;align-items:center;gap:4px;">${statusGlyph('needs',11)} Claude 4 needs OK</div>
+        </div>
+        <div class="widget-card">
+          <div style="font-weight:700;margin-bottom:4px;">Servers · 2 up</div>
+          <div class="mono" style="font-size:10.5px;color:#30D158;">:8081 tally<br/>:8000 scribe</div>
+        </div>
+      </div>
+    </div>`) : '';
+
+  const toastHtml = d.toast ? `<div class="orion-toast">${d.toast}</div>` : '';
+
+  return `
+    <div class="device-col">
+      <div class="device-meta" style="max-width:${d.w+20}px;">
+        <div>
+          <div class="device-name">${d.name}</div>
+          <div class="device-spec">${d.spec}</div>
+        </div>
+        <div class="device-controls">
+          ${!d.monitor ? `<button class="ctrl-btn ${d.landscape?'on':''}" onclick="toggleRotate('${d.key}')">${d.landscape?'Portrait':'Landscape'}</button>` : `<button class="ctrl-btn ${d.dockPinned?'on':''}" onclick="toggleDockPin('${d.key}')">${d.dockPinned?'Pinned Dock':'Auto-hide Card'}</button>`}
+          <button class="ctrl-btn ${d.ime?'on':''}" onclick="toggleDeviceIme('${d.key}')">${d.ime?'Hide KB':'Show KB'}</button>
+          <button class="ctrl-btn" onclick="minAllDev('${d.key}')">Desktop</button>
+        </div>
+      </div>
+      <div class="${d.monitor?'bezel-monitor':'bezel-phone'}" style="width:${d.w+20}px;height:${d.h+20}px;">
+        <div class="orion-os ${d.solid?'solid-play':''} ${d.monitor?'monitor-os':''}" style="font-size:${Math.round(13*(d.scale/100))}px;">
+          ${topChrome}
+          <div class="os-stage">
+            ${desktopHeader}
+            <div class="desktop-scroll" style="${d.monitor?'padding-left:196px;padding-bottom:68px;':''}">
+              <div class="desktop-grid ${d.landscape?'wide':''}">
+                ${APPS.slice(0, d.monitor?12:19).map(a=>`
+                  <button class="app-tile" onclick="openDevApp('${d.key}','${a.id}')">
+                    ${appSquircle(a, d.monitor?'lg':'')}
+                    <span class="app-label">${a.label}</span>
+                  </button>`).join('')}
+              </div>
+              ${d.monitor?'':widgetStrip}
+            </div>
+            ${d.monitor?widgetStrip:''}
+            <div class="windows-layer">${windowsHtml}</div>
+            ${wbOverlay}
+            ${taskbarHtml}
+            ${toastHtml}
+          </div>
+        </div>
+      </div>
+      ${d.monitor?'<div class="stand-neck"></div><div class="stand-base"></div>':''}
+    </div>`;
+}
+
+function renderDisplays() {
+  document.getElementById('displays-root').innerHTML = devices.map(renderDeviceFrame).join('');
+}
+window.toggleDevBar = (k) => { const d=devices.find(x=>x.key===k); d.barOpen=!d.barOpen; d.menuWin=null; renderDisplays(); };
+window.moveDevEdge = (k, e) => { const d=devices.find(x=>x.key===k); d.edge=e; renderDisplays(); };
+window.minAllDev = (k) => { const d=devices.find(x=>x.key===k); d.windows.forEach(w=>w.min=true); d.barOpen=false; renderDisplays(); };
+window.focusDevWin = (k, id) => { const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id); if(w){w.min=false; d.windows.forEach(x=>x.active=(x.id===id));} d.barOpen=false; renderDisplays(); };
+window.bringDevFront = (k, id) => { const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id); if(w&&!w.active){ d.windows.forEach(x=>x.active=(x.id===id)); renderDisplays(); } };
+window.minDevWin = (k, id) => { const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id); if(w) w.min=true; d.menuWin=null; renderDisplays(); };
+window.closeDevWin = (k, id) => { const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id); d.windows=d.windows.filter(x=>x.id!==id); d.menuWin=null; if(w) devToast(k, w.title.split('—')[0]+' closed (job keeps running)'); else renderDisplays(); };
+window.toggleDevMenu = (k, id) => { const d=devices.find(x=>x.key===k); d.menuWin = d.menuWin===id?null:id; renderDisplays(); };
+window.setDevWinMode = (k, id, m) => {
+  const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id); if(!w) return;
+  if (m==='split') {
+    const other = d.windows.find(x=>x.id!==id) || { id:'extra', appId:'build', title:'Build #14 — tally-app', mode:'right', min:false, status:'failed', statusTxt:'Failed' };
+    if (!d.windows.includes(other)) d.windows.push(other);
+    w.mode='left'; w.min=false; other.mode='right'; other.min=false;
+  } else { w.mode=m; w.x=w.x||18; w.y=w.y||18; w.w=w.w||290; w.h=w.h||340; }
+  d.menuWin=null; renderDisplays();
+};
+window.restoreDevCombo = (k) => { const d=devices.find(x=>x.key===k); d.windows.forEach(w=>w.min=false); d.barOpen=false; renderDisplays(); };
+window.openDevApp = (k, appId) => {
+  const d=devices.find(x=>x.key===k);
+  if (appId==='workbench') { d.wbOpen=true; renderDisplays(); return; }
+  const ap=APPS.find(a=>a.id===appId)||APPS[0];
+  let w = d.windows.find(x=>x.appId===appId);
+  if (w) { w.min=false; }
+  else {
+    w = { id:'n'+Date.now(), appId, title:ap.label+' — tally-app', mode:d.compact?'max':'float', x:210, y:30, w:290, h:340, min:false, status:'running', statusTxt:'Ready', project:'tally-app' };
+    d.windows.unshift(w);
+  }
+  d.windows.forEach(x=>x.active=(x.id===w.id));
+  renderDisplays();
+};
+window.flipDevToggle = (k, t) => {
+  const d=devices.find(x=>x.key===k); d.toggles[t]=!d.toggles[t];
+  if (k==='magic' && (t==='wifi'||t==='bt')) devToast(k, 'Android 17: Opening system panel for '+(t==='wifi'?'Wi-Fi':'Bluetooth'));
+  else renderDisplays();
+};
+window.toggleRotate = (k) => { const d=devices.find(x=>x.key===k); d.landscape=!d.landscape; const tmp=d.w; d.w=d.h; d.h=tmp; d.compact=d.w<520; renderDisplays(); };
+window.toggleDockPin = (k) => { const d=devices.find(x=>x.key===k); d.dockPinned=!d.dockPinned; renderDisplays(); };
+window.toggleDeviceIme = (k) => { const d=devices.find(x=>x.key===k); d.ime=!d.ime; renderDisplays(); };
+window.cycleMonitorScale = (k) => { const d=devices.find(x=>x.key===k); const list=[100,125,150,175]; d.scale=list[(list.indexOf(d.scale)+1)%list.length]; renderDisplays(); };
+window.resolveDeviceApproval = (k, id) => {
+  const d=devices.find(x=>x.key===k); const w=d.windows.find(x=>x.id===id);
+  if (w) { w.status='running'; w.statusTxt='Running'; }
+  devToast(k, 'Allowed once: npx expo install');
+};
+window.startSplitDrag = (ev, k, stacked) => {
+  ev.preventDefault();
+  const os = ev.target.closest('.os-stage'); const rect = os.getBoundingClientRect();
+  const move = (e) => {
+    const ratio = stacked ? (e.clientY - rect.top)/rect.height : (e.clientX - rect.left)/rect.width;
+    const d = devices.find(x=>x.key===k);
+    d.splitShare = Math.min(0.72, Math.max(0.28, ratio));
+    renderDisplays();
+  };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+};
+window.startFloatDrag = (ev, k, id) => {
+  if (ev.target.closest('button')) return;
+  ev.preventDefault();
+  const d = devices.find(x=>x.key===k); const w = d.windows.find(x=>x.id===id); if (!w) return;
+  const sx = ev.clientX, sy = ev.clientY, ox = w.x, oy = w.y;
+  const move = (e) => {
+    w.x = Math.max(4, Math.min(d.w - w.w - 4, ox + (e.clientX - sx)));
+    w.y = Math.max(4, Math.min(d.h - 90, oy + (e.clientY - sy)));
+    renderDisplays();
+  };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+};
+window.startFloatResize = (ev, k, id) => {
+  ev.stopPropagation(); ev.preventDefault();
+  const d = devices.find(x=>x.key===k); const w = d.windows.find(x=>x.id===id); if (!w) return;
+  const sx = ev.clientX, sy = ev.clientY, ow = w.w, oh = w.h;
+  const move = (e) => {
+    w.w = Math.max(210, Math.min(d.w - w.x - 4, ow + (e.clientX - sx)));
+    w.h = Math.max(150, Math.min(d.h - w.y - 40, oh + (e.clientY - sy)));
+    renderDisplays();
+  };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+};
+
+// =========================================================================
+// 2. MAIN JOURNEY WALKTHROUGH
+// =========================================================================
+const WT_STEPS = [
+  { t:'Desktop holds every app', sub:'Tap Claude Code on the Desktop', why:'No app drawer and no mandatory project first. Core apps, agent-built apps (Atlas Foundry), and a clean Workbench folder live directly on the desktop.' },
+  { t:'Choose or create project folder', sub:'Pick or create ~/Projects/tally-app', why:'AI apps launch into a real Orion window and immediately ask where on Orion (C:) to work — eliminating silent project guessing.' },
+  { t:'Agent works with full device context', sub:'Claude Code edits files in ~/Projects/tally-app', why:'The header keeps provider, model, folder path, and non-wrapping status visible, with a 1-tap Chat / Terminal switch.' },
+  { t:'Pinned pending approval', sub:'Click "Allow once" on npx expo install', why:'Solving the 2 Dec Honor Play defect: unanswered approvals stay pinned right above the composer so streaming replies never push them out of view.' },
+  { t:'Open Preview beside Claude Code', sub:'Use Window Layout → Open beside', why:'Any two apps can be paired from the window layout button. The paired split automatically registers as one combined entry in the Edge Taskbar.' },
+  { t:'Resize split divider', sub:'Drag the split handle between panes', why:'Touching the 14dp handle smoothly resizes the split (snapping at 30/50/70%), and Keyboard Up collapses the partner to a 42dp strip without flipping orientation.' },
+  { t:'Minimise & restore combo from Edge Taskbar', sub:'Minimise pair, open edge card, tap combo tile', why:'Minimising keeps work alive and collapses the pair into one saved split tile in the thin movable Edge Taskbar until closed or separated.' },
+  { t:'Launch finished app from Desktop', sub:'Tap newly built Tally icon on Desktop', why:'Apps built by agents register with real names and icons right on the Orion Desktop, ready for 1-tap launch.' },
+];
+let wtStep = 0; let wtIme = false; let wtSplit = 0.54; let wtBarOpen = false; let wtMinimised = false; let wtApproved = false; let wtMenu = false; let wtToast = null;
+
+function renderWalkthrough() {
+  document.getElementById('wt-steps').innerHTML = WT_STEPS.map((s,i)=>`
+    <button class="step-card ${i===wtStep?'active':i<wtStep?'done':''}" onclick="setWtStep(${i})">
+      <span class="step-num">${i<wtStep?'✓':i+1}</span>
+      <div><div style="font-size:13.5px;font-weight:700;">${s.t}</div><div style="font-size:12px;color:rgba(235,235,245,0.68);margin-top:2px;">${s.sub}</div></div>
+    </button>`).join('');
+  document.getElementById('wt-rationale').textContent = WT_STEPS[wtStep].why;
+
+  const scr = document.getElementById('wt-screen');
+  const statusBar = `<div class="android-status"><span>10:45</span><span class="android-status-icons">${svg('wifi',12)} 82%</span></div>`;
+  let body = '';
+
+  if (wtStep===0 || wtStep===7) {
+    const list = wtStep===7 ? [...APPS.slice(0,16), { id:'tally', label:'Tally', grad:'#30D158,#1F9D43', icon:'tally', ink:'#fff' }, ...APPS.slice(16)] : APPS;
+    body = `
+      <div class="phone-top-bar">
+        <span class="drive-pill">${svg('files',14,'#64B5FF')} Orion (C:)</span>
+        <span class="ask-pill"><span class="studio-orb" style="width:16px;height:16px;"></span>Ask Orion…</span>
+        <span class="icon-pill-btn">${svg('search',15)}</span>
+      </div>
+      <div class="desktop-scroll">
+        <div class="desktop-grid">
+          ${list.map(a=>`<button class="app-tile" onclick="${a.id==='claude'&&wtStep===0?'setWtStep(1)':a.id==='tally'&&wtStep===7?'wtToast=\'Launched Tally (built by Claude Code) in Orion window!\';renderWalkthrough()':''}">${appSquircle(a)}<span class="app-label">${a.label}</span></button>`).join('')}
+        </div>
+      </div>`;
+  } else if (wtStep===1) {
+    body = `<div class="windows-layer"><div class="orion-window mode-max active">
+      <div class="win-titlebar">
+        <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+        <div class="win-title">Claude Code — Choose folder</div>
+      </div>
+      <div class="win-body" style="padding:14px;gap:12px;overflow-y:auto;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          ${appSquircle(APPS[3],'sm')}
+          <div><div style="font-size:17px;font-weight:700;">Where should Claude Code work?</div><div style="font-size:12px;color:rgba(235,235,245,0.68);">Choose or create a folder on Orion (C:)</div></div>
+        </div>
+        <div class="sec-h"><span>Create New Project</span></div>
+        <div style="display:flex;gap:8px;">
+          <input value="tally-app" style="flex:1;background:#1C1C1E;border-radius:10px;padding:10px;font-size:13px;border:0.5px solid rgba(255,255,255,0.12);" />
+          <button class="btn primary" onclick="setWtStep(2)">Create ~/Projects/tally-app</button>
+        </div>
+        <div class="sec-h"><span>Recent Folders</span></div>
+        <div class="card">
+          <button class="row-item" onclick="setWtStep(2)">${svg('files',18,'#64B5FF')}<div><div style="font-weight:600;">Atlas Foundry</div><div class="mono" style="font-size:11px;color:rgba(235,235,245,0.65);">~/Projects/Atlas Foundry</div></div></button>
+          <div class="row-div"></div>
+          <button class="row-item" onclick="setWtStep(2)">${svg('files',18,'#64B5FF')}<div><div style="font-weight:600;">Orion (C:) Root</div><div class="mono" style="font-size:11px;color:rgba(235,235,245,0.65);">/root</div></div></button>
+        </div>
+      </div>
+    </div></div>`;
+  } else if (wtStep===2 || wtStep===3) {
+    const showApproval = wtStep===3 && !wtApproved;
+    const menuHtml = wtMenu ? `
+      <div class="ctx-menu" style="right:8px;top:38px;">
+        <button class="ctx-item" onclick="wtMenu=false;setWtStep(4)"><span>Open Preview beside…</span><span>⊞</span></button>
+        <button class="ctx-item" onclick="wtMenu=false;setWtStep(4)"><span>Open Build &amp; Run beside…</span><span>⊞</span></button>
+        <div style="height:0.5px;background:rgba(255,255,255,0.12);margin:3px 6px;"></div>
+        <button class="ctx-item"><span>Floating window</span><span>❐</span></button>
+        <button class="ctx-item"><span>Minimise</span><span>−</span></button>
+      </div>` : '';
+    body = `<div class="windows-layer"><div class="orion-window mode-max active">
+      <div class="win-titlebar">
+        <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+        <div class="win-title">Claude Code — tally-app</div>
+        <span class="win-status-pill ${showApproval?'needs':'running'}">${statusGlyph(showApproval?'needs':'running',11)} ${showApproval?'Needs OK':'Working'}</span>
+        ${wtStep===3?`<button class="win-btn" onclick="wtMenu=!wtMenu;renderWalkthrough()">${svg('split',14)}</button>`:''}
+        <button class="btn primary" style="min-height:26px;padding:3px 9px;font-size:11px;" onclick="wtMenu=false;setWtStep(${wtStep===2?3:4})">${wtStep===2?'Next: Approval →':'Open beside →'}</button>
+      </div>
+      ${menuHtml}
+      <div class="win-body">
+        <div style="padding:7px 10px;border-bottom:0.5px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;font-size:11.5px;color:rgba(235,235,245,0.72);">
+          <span>Magic7 Pro · ~/Projects/tally-app · Haiku</span><span>Chat | Terminal</span>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:13px;">
+          <div style="align-self:flex-end;background:#006CE0;padding:8px 12px;border-radius:16px;max-width:85%;">Build a Tally habit tracker with Expo notifications and desktop icon.</div>
+          <div class="card" style="padding:10px;">
+            <div class="sec-h" style="padding:0 0 6px;">PLAN · 2 OF 3</div>
+            <div style="color:#30D158;">✓ Scaffold Expo app in ~/Projects/tally-app</div>
+            <div style="color:#30D158;">✓ Add habit streak &amp; Today screen</div>
+            <div>${statusGlyph('running',11)} Install expo-notifications &amp; preview</div>
+          </div>
+          ${wtStep===3 ? `<div style="color:rgba(235,235,245,0.8);">New log messages continue streaming below while the unanswered approval stays locked above the composer…</div>` : ''}
+        </div>
+        ${showApproval ? `
+          <div class="approval-dock">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:12px;font-weight:700;color:#FFB340;display:flex;align-items:center;gap:6px;">${statusGlyph('needs',13)} Pinned Approval · Needs your OK</span>
+              <span style="font-size:11px;color:rgba(235,235,245,0.6);">Cannot scroll away</span>
+            </div>
+            <div class="mono" style="font-size:11.5px;background:#000;padding:7px 9px;border-radius:8px;">npx expo install expo-notifications</div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn primary" style="flex:1;" onclick="wtApproved=true;setWtStep(4);">Allow once</button>
+              <button class="btn">Deny</button>
+            </div>
+          </div>` : ''}
+        <div class="composer-row"><div class="composer-input">Message Claude Code…</div><div class="send-circle">${svg('send',16,'#fff')}</div></div>
+      </div>
+    </div></div>`;
+  } else if (wtStep>=4 && wtStep<=6) {
+    if (wtStep===6 && wtMinimised) {
+      body = `
+        <div class="phone-top-bar">
+          <span class="drive-pill">${svg('files',14,'#64B5FF')} Orion (C:)</span>
+          <span class="ask-pill"><span class="studio-orb" style="width:16px;height:16px;"></span>Both panes minimised — open taskbar</span>
+        </div>
+        <div class="desktop-scroll"><div class="desktop-grid">${APPS.slice(0,12).map(a=>`<div class="app-tile">${appSquircle(a)}<span class="app-label">${a.label}</span></div>`).join('')}</div></div>
+        ${wtBarOpen ? `
+          <div class="taskbar-scrim" onclick="wtBarOpen=false;renderWalkthrough()"></div>
+          <div class="taskbar-drawer right">
+            <div style="font-size:13px;font-weight:700;">Edge Taskbar · Saved Split Combo</div>
+            <button class="row-item" style="background:rgba(10,132,255,0.22);border:1px solid #64B5FF;border-radius:12px;" onclick="wtMinimised=false;wtBarOpen=false;setWtStep(7)">
+              <div style="display:flex;gap:3px;">${appSquircle(APPS[3],'xs')}${appSquircle(APPS[9],'xs')}</div>
+              <div style="flex:1;"><div style="font-size:12.5px;font-weight:700;">Claude + Preview · Tally</div><div style="font-size:11px;color:#64B5FF;">Tap to restore pair (${Math.round(wtSplit*100)}/${Math.round((1-wtSplit)*100)})</div></div>
+            </button>
+          </div>` : `
+          <div class="edge-card-hit right" onclick="wtBarOpen=true;renderWalkthrough()"><div class="edge-pill"><span class="edge-att-dot">1</span></div></div>`}`;
+    } else {
+      const topPct = Math.round(wtSplit*100);
+      body = `<div class="windows-layer">
+        <div class="orion-window mode-split active" style="top:0;left:0;right:0;height:${wtIme?100:topPct}%;">
+          <div class="win-titlebar">
+            <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><button class="tl-hit" onclick="wtMinimised=true;wtBarOpen=true;setWtStep(6)"><span class="tl-dot tl-min"></span></button><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+            <div class="win-title">Claude Code — tally-app</div>
+            <span class="win-status-pill running">${statusGlyph('running',11)} Ready</span>
+            <button class="btn primary" style="min-height:26px;padding:3px 9px;font-size:11px;" onclick="if(${wtStep}===4)setWtStep(5);else if(${wtStep}===5){wtMinimised=true;wtBarOpen=true;setWtStep(6);}else setWtStep(7);">${wtStep===4?'Next: Drag split →':wtStep===5?'Minimise pair →':'Finish &amp; Desktop →'}</button>
+          </div>
+          <div class="win-body" style="padding:10px;font-size:12.5px;justify-content:space-between;">
+            <div><strong>Claude Code</strong> built <span class="mono">Tally</span> and started preview on <span class="mono">:8081</span>.</div>
+            ${wtIme ? `<div class="keybar"><div class="keybar-row"><span class="keycap">@ File</span><span class="keycap">/ Cmd</span><span class="keycap" style="margin-left:auto;" onclick="wtIme=false;renderWalkthrough()">Hide ⌄</span></div></div><div class="mock-ime" style="height:120px;"><div class="ime-row">${'qwertyuiop'.split('').map(k=>`<span class="ime-k">${k}</span>`).join('')}</div><div class="ime-row"><span class="ime-k" style="flex:3">space</span><span class="ime-k" style="background:#006CE0">Send</span></div></div>` : `<div class="composer-row" style="padding:0;"><div class="composer-input">Message Claude Code…</div><div class="send-circle">${svg('send',15,'#fff')}</div></div>`}
+          </div>
+        </div>
+        ${!wtIme ? `
+          <div class="split-divider horiz" style="top:${topPct}%" onmousedown="startWtSplit(event)"><div class="split-grip"></div></div>
+          <div class="orion-window mode-split" style="top:${topPct}%;left:0;right:0;bottom:0;">
+            <div class="win-titlebar">
+              <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+              <div class="win-title">Preview · Tally (localhost:8081)</div>
+              <span class="win-status-pill" style="color:#30D158;">Split ${100-topPct}%</span>
+            </div>
+            <div class="win-body" style="background:#F2F2F7;color:#000;padding:12px;gap:8px;">
+              <div style="font-size:18px;font-weight:700;">Today</div>
+              <div style="background:#fff;padding:10px;border-radius:12px;"><strong>Read 20 pages</strong><br/><span style="font-size:12px;color:#666;">Done · 12-day streak</span></div>
+              <div style="background:#fff;padding:10px;border-radius:12px;"><strong>Evening reminder</strong><br/><span style="font-size:12px;color:#666;">8:00 PM</span></div>
+            </div>
+          </div>` : ''}
+      </div>`;
+    }
+  }
+  const toastEl = wtToast ? `<div class="orion-toast">${wtToast}</div>` : '';
+  scr.innerHTML = `${statusBar}<div class="os-stage">${body}${toastEl}</div>`;
+}
+window.setWtStep = (i) => { wtStep=i; wtToast=null; renderWalkthrough(); };
+window.startWtSplit = (ev) => {
+  ev.preventDefault();
+  const os = document.querySelector('#wt-screen .os-stage'); const rect = os.getBoundingClientRect();
+  const move = (e) => {
+    let r = (e.clientY - rect.top)/rect.height;
+    r = Math.min(0.72, Math.max(0.28, r));
+    if (Math.abs(r-0.5)<0.03) r=0.5;
+    wtSplit = r; wtStep = Math.max(wtStep, 5); renderWalkthrough();
+  };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+};
+document.getElementById('wt-reset').onclick = () => { wtStep=0; wtIme=false; wtMinimised=false; wtApproved=false; wtBarOpen=false; wtMenu=false; wtToast=null; wtSplit=0.54; renderWalkthrough(); };
+document.getElementById('wt-ime').onclick = () => { wtIme=!wtIme; renderWalkthrough(); };
+
+// =========================================================================
+// 3. ONE-HAND TRIAGE & 33 WINDOWS
+// =========================================================================
+const ALL_33 = [
+  { id:'b14', app:'build', title:'Build #14', proj:'tally-app', state:'failed', sum:'mergeReleaseResources: drawable/ic_notify not found', age:'2 min' },
+  { id:'c4', app:'claude', title:'Claude 4', proj:'tally-app', state:'needs', sum:'Wants to run: npx expo install expo-notifications', age:'4 min' },
+  { id:'x7', app:'codex', title:'Codex 7', proj:'scribe-ai', state:'needs', sum:'Should embeddings cache live in ~/.cache/scribe?', age:'11 min' },
+  { id:'pt', app:'browser', title:'Preview · Tally', proj:'tally-app', state:'running', sum:'localhost:8081 · Scrolled to Evening reminder', age:'You were here' },
+  { id:'c1', app:'claude', title:'Claude 1', proj:'tally-app', state:'running', sum:'Writing tests for streak calculation', age:'6 min' },
+  { id:'c2', app:'claude', title:'Claude 2', proj:'scribe-ai', state:'running', sum:'Chunker overlap boundary fix', age:'9 min' },
+  { id:'c3', app:'claude', title:'Claude 3', proj:'tally-app', state:'finished', sum:'Dark mode palette tokens', age:'20 min' },
+  { id:'c5', app:'claude', title:'Claude 5', proj:'Atlas Foundry', state:'running', sum:'Exporting Godot PCK bundle', age:'14 min' },
+  { id:'c6', app:'claude', title:'Claude 6', proj:'tally-app', state:'running', sum:'Refactoring storage to SQLite', age:'31 min' },
+  { id:'c7', app:'claude', title:'Claude 7', proj:'orion-notes', state:'finished', sum:'Meson ARM64 build pass', age:'42 min' },
+  { id:'c8', app:'claude', title:'Claude 8', proj:'scribe-ai', state:'running', sum:'Pydantic v2 migration', age:'17 min' },
+  { id:'c9', app:'claude', title:'Claude 9', proj:'Atlas Foundry', state:'finished', sum:'Route undo/redo checks pass', age:'1 h' },
+  { id:'c10', app:'claude', title:'Claude 10', proj:'orion-notes', state:'running', sum:'GTK4 shortcut bar', age:'8 min' },
+  ...Array.from({length:9},(_,i)=>({ id:'cx'+(i+1), app:'codex', title:`Codex ${i===6?10:i+1}`, proj:i%2?'tally-app':'scribe-ai', state:i%4===0?'finished':'running', sum:`Task ${i+1} · editing module`, age:`${i+3} min` })),
+  ...Array.from({length:10},(_,i)=>({ id:'br'+(i+1), app:'browser', title:['Expo Docs','GitHub PR #12','MDN Notifications','Android Logcat','Local :5173','Local :8000','Godot 4.4 API','SQLite Bench','Rust Book','Tailwind Ref'][i], proj:i<4?'tally-app':'scribe-ai', state:'finished', sum:'Browser tab', age:'Tab' })),
+  { id:'pv2', app:'build', title:'Metro Server :8081', proj:'tally-app', state:'running', sum:'Bundler serving 3 clients', age:'Job' },
+];
+let trState = 'preview'; let trQuery = ''; let trFilter = 'All'; let trReturnSaved = false; let trToast = null;
+
+const TR_STEPS = [
+  { key:'preview', t:'1. Testing Preview · Tally (33 open)', sub:'Tap the edge taskbar card (badge 3)' },
+  { key:'bar', t:'2. Open Edge Taskbar', sub:'Attention items & grouped stacks (Claude 10, Codex 10, Browser 10)' },
+  { key:'activity', t:'3. Activity Sheet', sub:'Answer Codex 7 inline or tap "Open log beside Claude 4"' },
+  { key:'triage_split', t:'4. Failed Build beside Claude 4 + Return Point', sub:'Inspect error beside pinned approval; tap ↩ Tally to return' },
+  { key:'switcher33', t:'5. Find 1 Window Among 33', sub:'Search titles/logs or filter by Needs you / Failed / Claude 10' },
+];
+
+function renderTriage() {
+  document.getElementById('tr-steps').innerHTML = TR_STEPS.map((s,i)=>`
+    <button class="step-card ${trState===s.key?'active':''}" onclick="trState='${s.key}';if('${s.key}'==='triage_split')trReturnSaved=true;trToast=null;renderTriage();">
+      <span class="step-num">${i+1}</span>
+      <div><div style="font-size:13.5px;font-weight:700;">${s.t}</div><div style="font-size:12px;color:rgba(235,235,245,0.68);margin-top:2px;">${s.sub}</div></div>
+    </button>`).join('');
+
+  document.getElementById('tr-status-note').innerHTML = trReturnSaved
+    ? `<strong>Return Point active:</strong> <span class="mono" style="color:#64B5FF">Preview · Tally @ Evening reminder (8:00 PM)</span>. One tap on <strong>↩ Tally</strong> restores exact window + scroll.`
+    : `You are currently inside <strong>Preview · Tally</strong> (scrolled to Evening reminder). <strong>3</strong> items need attention across <strong>33</strong> open windows.`;
+
+  const scr = document.getElementById('tr-screen');
+  const statusBar = `<div class="android-status"><span>10:48</span><span class="android-status-icons">${svg('wifi',12)} 78%</span></div>`;
+  let content = '';
+
+  if (trState==='preview' || trState==='bar' || trState==='activity') {
+    content = `<div class="windows-layer"><div class="orion-window mode-max active">
+      <div class="win-titlebar">
+        <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+        <div class="win-title">Preview · Tally — localhost:8081</div>
+        <button class="win-btn" onclick="trState='switcher33';renderTriage()">33 win</button>
+      </div>
+      <div class="win-body" style="background:#F2F2F7;color:#000;padding:14px;gap:10px;">
+        <div style="font-size:22px;font-weight:800;">Today</div>
+        <div style="background:#fff;padding:12px;border-radius:14px;"><strong>Read 20 pages</strong><div style="font-size:12px;color:#666;">Done · 12-day streak</div></div>
+        <div style="background:#fff;padding:12px;border-radius:14px;border:2px solid #006CE0;"><strong>Evening reminder</strong><div style="font-size:12px;color:#006CE0;font-weight:600;">8:00 PM · Exact test scroll position</div></div>
+        <div style="background:#fff;padding:12px;border-radius:14px;"><strong>Morning hydration</strong><div style="font-size:12px;color:#666;">7:30 AM</div></div>
+      </div>
+    </div></div>`;
+    if (trState==='preview') {
+      content += `<div class="edge-card-hit right" onclick="trState='bar';renderTriage()"><div class="edge-pill"><span class="edge-att-dot">3</span></div></div>`;
+    } else if (trState==='bar') {
+      content += `<div class="taskbar-scrim" onclick="trState='preview';renderTriage()"></div>
+        <div class="taskbar-drawer right">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Edge Taskbar · 33 Open</strong><button class="pill-sm primary" onclick="trState='switcher33';renderTriage()">All 33 →</button></div>
+          <button class="row-item" style="background:rgba(255,69,58,0.16);border:1px solid rgba(255,69,58,0.65);border-radius:12px;" onclick="trState='activity';renderTriage()">
+            ${statusGlyph('failed',16)}
+            <div style="flex:1;"><div style="font-size:12.5px;font-weight:700;">3 items need attention</div><div style="font-size:11px;color:#FF6961;">Build #14 failed · Claude 4 &amp; Codex 7 waiting</div></div>
+          </button>
+          <div class="sec-h"><span>Grouped Stacks (33 items)</span></div>
+          <div class="card-2" style="padding:6px;display:flex;flex-direction:column;gap:4px;">
+            <button class="row-item" onclick="trFilter='Claude Code';trState='switcher33';renderTriage()">${appSquircle(APPS[3],'xs')}<span style="flex:1;font-weight:600;">Claude Code</span><span class="chip-tag">10</span></button>
+            <button class="row-item" onclick="trFilter='Codex';trState='switcher33';renderTriage()">${appSquircle(APPS[4],'xs')}<span style="flex:1;font-weight:600;">Codex</span><span class="chip-tag">10</span></button>
+            <button class="row-item" onclick="trFilter='Browser';trState='switcher33';renderTriage()">${appSquircle(APPS[9],'xs')}<span style="flex:1;font-weight:600;">Browser Tabs</span><span class="chip-tag">10</span></button>
+            <button class="row-item" onclick="trFilter='All';trState='switcher33';renderTriage()">${appSquircle(APPS[11],'xs')}<span style="flex:1;font-weight:600;">Build &amp; Preview</span><span class="chip-tag">3</span></button>
+          </div>
+        </div>`;
+    } else if (trState==='activity') {
+      content += `<div class="taskbar-scrim"></div>
+        <div class="taskbar-drawer bottom" style="max-height:84%;padding:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong style="font-size:18px;">Activity</strong> <span style="font-size:12px;color:rgba(235,235,245,0.65);">6 running · 33 windows</span></div>
+            <button class="pill-sm" onclick="trState='preview';renderTriage()">Close</button>
+          </div>
+          <div class="card-2" style="padding:11px;border:1.5px solid rgba(255,69,58,0.65);display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;align-items:center;gap:8px;">${statusGlyph('failed',16)}<div><strong>Build #14 failed</strong><div style="font-size:11.5px;color:rgba(235,235,245,0.68);">tally-app · Android release · 2 min ago</div></div></div>
+            <div class="mono" style="font-size:11px;background:#141416;padding:7px;border-radius:8px;color:#FF6961;">:app:mergeReleaseResources FAILED — drawable/ic_notify not found</div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn primary" style="flex:1;min-height:32px;font-size:12px;" onclick="trReturnSaved=true;trState='triage_split';renderTriage()">Open log beside Claude 4</button>
+              <button class="btn" style="min-height:32px;font-size:12px;">Re-run</button>
+            </div>
+          </div>
+          <div class="card-2" style="padding:11px;border:1px solid rgba(255,159,10,0.55);display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;align-items:center;gap:8px;">${statusGlyph('needs',16)}<div><strong>Claude 4 wants to run a command</strong><div style="font-size:11.5px;color:rgba(235,235,245,0.68);">tally-app · 4 min ago</div></div></div>
+            <div class="mono" style="font-size:11px;background:#141416;padding:6px;border-radius:8px;">npx expo install expo-notifications</div>
+            <div style="display:flex;gap:8px;"><button class="btn primary" style="min-height:30px;font-size:11.5px;">Allow once</button><button class="btn" style="min-height:30px;font-size:11.5px;">Deny</button></div>
+          </div>
+          <div class="card-2" style="padding:11px;border:1px solid rgba(255,159,10,0.55);display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;gap:8px;">${statusGlyph('needs',16)}<div><strong>Codex 7 asked a question</strong><div style="font-size:11.5px;color:rgba(235,235,245,0.68);">scribe-ai · 11 min ago</div></div></div>
+            <div style="display:flex;gap:6px;"><button class="btn" style="min-height:28px;font-size:11px;" onclick="trToast='Answered Codex 7: Use ~/.cache/scribe';renderTriage()">~/.cache</button><button class="btn primary" style="min-height:28px;font-size:11px;" onclick="trToast='Answered Codex 7: Use Project folder';renderTriage()">Project folder</button></div>
+          </div>
+        </div>`;
+    }
+  } else if (trState==='triage_split') {
+    content = `<div class="windows-layer">
+      <div class="orion-window mode-split" style="top:0;left:0;right:0;height:48%;">
+        <div class="win-titlebar">
+          <button class="return-pill" onclick="trReturnSaved=false;trState='preview';trToast='Restored Preview · Tally @ Evening reminder';renderTriage()">${svg('ret',12,'#64B5FF')} Tally</button>
+          <div class="win-title">Build #14 — tally-app</div>
+          <span class="win-status-pill failed">${statusGlyph('failed',11)} Exit 1</span>
+        </div>
+        <div class="win-body" style="padding:9px;gap:6px;">
+          <div class="mono" style="flex:1;background:#141416;padding:8px;border-radius:10px;font-size:11px;line-height:1.5;">
+            &gt; Task :app:mergeReleaseResources <span style="color:#FF6961">FAILED</span><br/>
+            <span style="display:block;background:rgba(10,132,255,0.25);padding:3px 5px;border-radius:5px;margin:3px 0;">ERROR: AndroidManifest.xml:31: resource drawable/ic_notify not found</span>
+            BUILD FAILED in 1m 52s
+          </div>
+          <button class="btn tinted" style="min-height:32px;font-size:12px;" onclick="trToast='Sent 2 error lines to Claude 4 below';renderTriage()">2 lines selected · Send to Claude 4</button>
+        </div>
+      </div>
+      <div class="split-divider horiz" style="top:48%;"><div class="split-grip"></div></div>
+      <div class="orion-window mode-split active" style="top:48%;left:0;right:0;bottom:0;">
+        <div class="win-titlebar">
+          <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span></div>
+          <div class="win-title">Claude 4 — tally-app</div>
+          <span class="win-status-pill needs">${statusGlyph('needs',11)} Needs OK</span>
+        </div>
+        <div class="win-body">
+          <div style="flex:1;padding:8px;font-size:12px;overflow:auto;">I've added the reminder hook. Next I need <span class="mono">expo-notifications</span> installed.</div>
+          <div class="approval-dock">
+            <div style="font-size:11.5px;font-weight:700;color:#FFB340;">${statusGlyph('needs',12)} Pinned: npx expo install expo-notifications</div>
+            <div style="display:flex;gap:6px;"><button class="btn primary" style="flex:1;min-height:28px;font-size:11.5px;" onclick="trToast='Approved command for Claude 4';renderTriage()">Allow once</button><button class="btn" style="min-height:28px;font-size:11.5px;">Deny</button></div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  } else if (trState==='switcher33') {
+    const q = trQuery.trim().toLowerCase();
+    const list = ALL_33.filter(w => {
+      const fOk = trFilter==='All' || (trFilter==='Needs you'&&w.state==='needs') || (trFilter==='Failed'&&w.state==='failed') || (trFilter==='Running'&&w.state==='running') || (trFilter==='Claude Code'&&w.app==='claude') || (trFilter==='Codex'&&w.app==='codex') || (trFilter==='Browser'&&w.app==='browser');
+      const qOk = !q || w.title.toLowerCase().includes(q) || w.proj.toLowerCase().includes(q) || w.sum.toLowerCase().includes(q);
+      return fOk && qOk;
+    });
+    const byProj = {}; list.forEach(w => { (byProj[w.proj]=byProj[w.proj]||[]).push(w); });
+    content = `<div style="position:absolute;inset:0;background:#000;display:flex;flex-direction:column;">
+      <div style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:0.5px solid rgba(255,255,255,0.1);">
+        <div><div style="font-size:20px;font-weight:800;">Windows</div><div style="font-size:11.5px;color:rgba(235,235,245,0.68);">33 open · 14 running · 2 need you · 1 failed</div></div>
+        <button class="btn" onclick="trState='preview';renderTriage()">Done</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:12px;">
+        ${Object.entries(byProj).map(([p,items])=>`
+          <div>
+            <div class="sec-h"><span>${p}</span><span>${items.length}</span></div>
+            <div class="switcher-grid">
+              ${items.map(w=>`
+                <button class="win-card ${w.state==='needs'?'needs':w.state==='failed'?'failed':''}" onclick="trState='${w.id==='b14'||w.id==='c4'?'triage_split':'preview'}';if('${w.id}'==='b14'||'${w.id}'==='c4')trReturnSaved=true;renderTriage()">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    ${appSquircle(APPS.find(a=>a.id===w.app)||APPS[0],'xs')}
+                    <span style="flex:1;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.title}</span>
+                    ${statusGlyph(w.state,13)}
+                  </div>
+                  <div style="font-size:11px;color:rgba(235,235,245,0.72);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${w.sum}</div>
+                  <div style="font-size:10.5px;color:rgba(235,235,245,0.5);margin-top:auto;">${w.age}</div>
+                </button>`).join('')}
+            </div>
+          </div>`).join('') || '<div style="padding:24px;text-align:center;color:rgba(235,235,245,0.6);">No windows match.</div>'}
+      </div>
+      <div style="background:#1C1C1E;border-top:0.5px solid rgba(255,255,255,0.1);padding:8px 10px;display:flex;flex-direction:column;gap:7px;">
+        <div style="display:flex;gap:5px;overflow-x:auto;">
+          ${['All','Needs you','Failed','Running','Claude Code','Codex','Browser'].map(f=>`<button class="state-pill ${trFilter===f?'active':''}" style="padding:4px 10px;font-size:11px;flex-shrink:0;" onclick="trFilter='${f}';renderTriage()">${f}</button>`).join('')}
+        </div>
+        <input placeholder="Search 33 windows, files, URLs, logs…" value="${trQuery}" oninput="trQuery=this.value;renderTriage()" style="background:#2C2C2E;border-radius:10px;padding:8px 12px;font-size:13px;border:0;" />
+      </div>
+    </div>`;
+  }
+  const toastEl = trToast ? `<div class="orion-toast">${trToast}</div>` : '';
+  scr.innerHTML = `${statusBar}<div class="os-stage">${content}${toastEl}</div>`;
+}
+document.getElementById('tr-reset').onclick = () => { trState='preview'; trReturnSaved=false; trFilter='All'; trQuery=''; trToast=null; renderTriage(); };
+document.getElementById('tr-jump-33').onclick = () => { trState='switcher33'; trToast=null; renderTriage(); };
+
+// =========================================================================
+// 4. FULL SCREEN MAP & TAILORED MOCKUPS (20 CORE SURFACES)
+// =========================================================================
+const SCREENS = [
+  { id:'desktop', name:'Desktop & Icons', sub:'Root workstation canvas — zero app drawer',
+    device:'4 cols on Honor Play (solid) & Magic7 (glass); 6 cols + widgets on wide/Monitor. Workbench tools tidy in folder.',
+    compose:'OrionDesktop() in Desktop.kt; LinuxDesktopApps; optional Widgets toggle.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:auto;">
+        <div class="phone-top-bar" style="padding:0;">
+          <span class="drive-pill">${svg('files',14,'#64B5FF')} Orion (C:)</span>
+          <span class="ask-pill"><span class="studio-orb" style="width:15px;height:15px;"></span>Ask Orion…</span>
+          <span class="icon-pill-btn">${svg('search',14)}</span>
+        </div>
+        <div class="recovery-banner" style="margin:0;"><span>5 stopped when Orion closed</span><div class="recovery-actions"><button class="pill-sm primary">Restart 3</button><button class="pill-sm">Dismiss</button></div></div>
+        <div class="desktop-grid">${APPS.slice(0,16).map(a=>`<div class="app-tile">${appSquircle(a)}<span class="app-label">${a.label}</span></div>`).join('')}</div>
+      </div>`,
+    states:{
+      Normal:'All 16 Orion apps + Atlas Foundry & Blender + Workbench · 16 folder + compact 1-line recovery banner.',
+      Loading:'Top inline banner: "Preparing Ubuntu 24.04 ARM64 runtime…" while icons remain browsable.',
+      Empty:'First boot before creating projects: shows starter card ("Create a project or ask Orion").',
+      Error:'"Ubuntu Linux setup failed" card with diagnostic summary, Retry, and Open log.',
+      Unavailable:'Honor Play (API 28): hardware blur disabled -> crisp solid #222226 surfaces automatically.'
+    }
+  },
+  { id:'taskbar', name:'Edge Taskbar (4 Edges)', sub:'Thin auto-hiding movable card on Left / Right / Top / Bottom',
+    device:'8×64dp pill card on phones; pinned floating Dock toggleable on Monitors. Drag snaps to nearest edge.',
+    compose:'EdgeBar() in Desktop.kt + GlassSurface() from OrionGlass.kt.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div class="card-2" style="padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Taskbar (Right Edge)</strong><span class="chip-tag">Drag to move</span></div>
+          <div style="display:flex;gap:6px;"><button class="btn" style="flex:1;min-height:30px;">Search</button><button class="btn" style="flex:1;min-height:30px;">Desktop</button><button class="btn primary" style="min-height:30px;">All 33</button></div>
+          <div class="row-item" style="background:rgba(10,132,255,0.18);border-radius:10px;"><span>Claude + Build #14 (Split)</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <button class="btn primary" style="min-height:30px;font-size:11px;">Wi-Fi · On</button><button class="btn" style="min-height:30px;font-size:11px;">BT · Off</button>
+          </div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Collapsed pill shows attention badge; open drawer shows Search, Desktop, Split Combos, Grouped Windows, Quick Toggles.',
+      Loading:'Spinning blue ring on active jobs inside taskbar rows.',
+      Empty:'No open windows: shows Search, Desktop, Pinned Apps, and Quick Toggles cleanly.',
+      Error:'Red attention pill when a build or background job fails.',
+      Unavailable:'Android 17 (Magic7 Pro): Wi-Fi/BT direct toggle opens Android inline system panel cleanly.'
+    }
+  },
+  { id:'spotlight', name:'Spotlight Search', sub:'One search for apps, windows, drive folders, files, actions & Ask Orion',
+    device:'Centered floating glass modal on Monitor (Meta+Space); top/bottom sheet on phones.',
+    compose:'Spotlight() in Desktop.kt extended with open Windows + drive file matches + Ask Orion.',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:auto;">
+        <input value="streak" readonly style="background:#2C2C2E;border-radius:12px;padding:10px 12px;font-size:14px;border:1px solid #0A84FF;" />
+        <div class="sec-h"><span>Open Windows</span></div>
+        <div class="card"><div class="row-item">${appSquircle(APPS[2],'xs')}<div style="flex:1;"><strong>streak.ts — tally-app</strong><div style="font-size:11px;color:#64B5FF;">Editor · Focus</div></div></div></div>
+        <div class="sec-h"><span>Files on Orion (C:)</span></div>
+        <div class="card"><div class="row-item">${svg('editor',16,'#A7A6FF')}<span class="mono">~/Projects/tally-app/lib/streak.ts</span></div></div>
+        <button class="btn tinted" style="justify-content:flex-start;">Ask Orion: "Find all streak tests"</button>
+      </div>`,
+    states:{
+      Normal:'Groups Open Windows, Apps, Folders on Orion (C:), Files, Actions, and "Ask Orion: <query>".',
+      Loading:'Spinner next to "Searching file contents in ~/Projects…".',
+      Empty:'Shows Recent Folders & Quick Actions before typing.',
+      Error:'"No items match query" with direct "Ask Orion instead" CTA.',
+      Unavailable:'Content grep unavailable while Ubuntu PRoot is still starting (name search still works).'
+    }
+  },
+  { id:'assistant', name:'System Assistant ("Ask Orion")', sub:'OS-level AI agent that controls windows, files, settings & builds apps',
+    device:'Selectable model from any signed-in agent; previews destructive actions and supports Undo.',
+    compose:'Planned R8 orion-os MCP server over ACP session/new.',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:9px;flex:1;overflow:auto;">
+        <div style="align-self:flex-end;background:#006CE0;padding:8px 12px;border-radius:14px;font-size:12.5px;">Put screenshots in scribe-ai/design and open Terminal beside Files.</div>
+        <div class="card" style="padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;"><span>${statusGlyph('finished',12)} Moved 6 screenshots</span><button class="pill-sm">Undo</button></div>
+          <div style="display:flex;justify-content:space-between;"><span>${statusGlyph('finished',12)} Split Files + Terminal</span><span style="color:#64B5FF;">Show</span></div>
+        </div>
+        <div class="approval-dock" style="margin:0;">
+          <div style="color:#FFB340;font-weight:700;font-size:12px;">${statusGlyph('needs',12)} Needs your OK · Move 14 build caches to Trash (2.3 GB)</div>
+          <div style="display:flex;gap:8px;"><button class="btn primary" style="flex:1;">Move to Trash</button><button class="btn">Not now</button></div>
+        </div>
+        <div style="margin-top:auto;font-size:11px;color:rgba(235,235,245,0.6);text-align:center;">Model: Antigravity · Hydrogen · Low</div>
+      </div>`,
+    states:{
+      Normal:'Model badge, executed steps with Undo pill, and "Needs your OK" confirmation card.',
+      Loading:'Streaming plan progress ("Moving 6 screenshots to scribe-ai/design…").',
+      Empty:'Suggestions: "Organise files", "Open Build beside Claude", "Make me a focus timer app".',
+      Error:'"Could not delete locked file — 0 files modified" with Rollback info.',
+      Unavailable:'No agent signed in yet -> prompts to sign in or configure Orion Agent API key.'
+    }
+  },
+  { id:'switcher', name:'33-Window Switcher', sub:'Instant search & project/app grouping across 33+ open windows & tabs',
+    device:'2 columns on portrait phones, 3 on landscape, 4 on external monitor; bottom search for 1-hand thumb reach.',
+    compose:'Revived & wired ShellOverview.kt + WorkNotifications.OVERVIEW + KeyBar switcher.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="font-size:11.5px;color:rgba(235,235,245,0.68);">33 open · 14 running · 2 need you · 1 failed</div>
+        <div class="switcher-grid">
+          <div class="win-card failed"><div style="display:flex;justify-content:space-between;"><strong>Build #14</strong>${statusGlyph('failed',12)}</div><span style="font-size:11px;color:#FF6961;">ic_notify missing</span></div>
+          <div class="win-card needs"><div style="display:flex;justify-content:space-between;"><strong>Claude 4</strong>${statusGlyph('needs',12)}</div><span style="font-size:11px;color:#FFB340;">npx expo install</span></div>
+          <div class="win-card"><div style="display:flex;justify-content:space-between;"><strong>Preview</strong>${statusGlyph('running',12)}</div><span style="font-size:11px;">:8081 · Tally</span></div>
+          <div class="win-card"><div style="display:flex;justify-content:space-between;"><strong>Codex 7</strong>${statusGlyph('needs',12)}</div><span style="font-size:11px;">scribe-ai</span></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Project-grouped cards sorted Attention first (Failed red, Needs you amber) + log-text search.',
+      Loading:'Debounced transcript log search indicator.',
+      Empty:'"All windows are closed" with "Open an app" CTA.',
+      Error:'Highlights failed build/job windows at top with "Open log beside agent".',
+      Unavailable:'Background job without active UI view sits in "Background" group until reopened or stopped.'
+    }
+  },
+  { id:'folderpicker', name:'AI Folder Picker', sub:'Every AI app chooses or creates its Orion (C:) folder on launch',
+    device:'Single-column list inside window on phones; two-column recent + drive browser on Monitor.',
+    compose:'FolderPicker() in ShellWorkspace.kt + WorkspaceViewModel.driveFolders().',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:auto;">
+        <div style="font-size:16px;font-weight:700;">Where should Codex work?</div>
+        <div style="display:flex;gap:6px;"><input value="new-tool" readonly style="flex:1;background:#1C1C1E;padding:8px 10px;border-radius:10px;border:0;"/><button class="btn primary">Create</button></div>
+        <div class="card"><div class="row-item">${svg('files',16,'#64B5FF')}<span>~/Projects/Atlas Foundry</span></div><div class="row-div"></div><div class="row-item">${svg('files',16,'#64B5FF')}<span>~/Projects/tally-app</span></div></div>
+      </div>`,
+    states:{
+      Normal:'Create ~/Projects/<name>, Recent folders, Orion (C:) tree, and Earlier legacy projects.',
+      Loading:'"Reading folders on Orion (C:)…".',
+      Empty:'Fresh drive: highlights "Create your first project" input field.',
+      Error:'"Choose a valid folder name (no leading dot or slash)".',
+      Unavailable:'Ubuntu drive preparing -> inline Setup progress + Retry.'
+    }
+  },
+  { id:'agentchat', name:'Agent Chat & Approvals', sub:'Native structured chat with pinned pending approvals & CLI switch',
+    device:'Pinned approval dock above composer; standard prose keyboard + @ / Attach KeyBar; header status never wraps.',
+    compose:'AgentChatWindow() in ChatWindow.kt + AcpChat/CodexAppChat/ClaudeCliChat.',
+    normalHtml: () => `
+      <div style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+        <div style="padding:8px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:12px;">
+          <div style="align-self:flex-end;background:#006CE0;padding:7px 11px;border-radius:14px;">Fix notification icon build error.</div>
+          <div class="card" style="padding:8px;"><span class="mono">Edit android/app/src/main/res/drawable</span> <span style="color:#30D158">+1</span></div>
+        </div>
+        <div class="approval-dock"><div style="color:#FFB340;font-weight:700;font-size:11.5px;">${statusGlyph('needs',12)} Pinned: npx expo install</div><div style="display:flex;gap:6px;"><button class="btn primary" style="flex:1;min-height:28px;">Allow once</button><button class="btn" style="min-height:28px;">Deny</button></div></div>
+        <div class="composer-row"><div class="composer-input">Message Claude Code…</div><div class="send-circle">${svg('send',15,'#fff')}</div></div>
+      </div>`,
+    states:{
+      Normal:'Plan card, tool diff chips (+24 -3), Chat|Terminal toggle, pinned "Allow once / Deny" card.',
+      Loading:'Connecting indicator + "Starting Claude Code in ~/Projects/tally-app…".',
+      Empty:'Provider monogram + "What should <Agent> work on?" + device awareness badge.',
+      Error:'"Session ended (exit 1)" with Retry and "Open in Terminal" fallback.',
+      Unavailable:'CLI not installed or not signed in -> inline guided "Install & Sign In" setup card.'
+    }
+  },
+  { id:'accounts', name:'Agent Accounts & Orion Agent', sub:'Provider sign-ins, independent updates & custom API model harness',
+    device:'List cards on phones; split provider list + model editor on Monitor.',
+    compose:'AgentSetupSheet / AgentSignInSheet in ToolWindows.kt + new OrionAgent settings panel.',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div class="card">
+          <div class="row-item"><strong style="flex:1;">Claude Code 2.4.1</strong><span style="color:#30D158;font-size:11.5px;">Signed in</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><strong style="flex:1;">Codex 0.173</strong><button class="pill-sm primary">Update</button></div>
+          <div class="row-div"></div>
+          <div class="row-item"><strong style="flex:1;">Grok Build 0.9.4</strong><button class="pill-sm">Sign in</button></div>
+        </div>
+        <div class="sec-h"><span>Orion Agent (Custom APIs · Keystore)</span></div>
+        <div class="card"><div class="row-item"><span style="flex:1;">Anthropic / OpenAI Endpoint</span><span class="mono" style="font-size:11px;color:#64B5FF;">••••4f2a</span></div></div>
+      </div>`,
+    states:{
+      Normal:'Claude Code, Codex, Antigravity, Gemini, Grok versions + auto-update + Orion Agent Keystore keys.',
+      Loading:'"Checking installed CLI versions and update status…".',
+      Empty:'Orion Agent: "No custom API provider added yet" + "+ Add endpoint".',
+      Error:'"Sign-in expired or cancelled — start a fresh device code".',
+      Unavailable:'Antigravity credentials stored opaquely -> "Managed by agy CLI — open terminal to verify".'
+    }
+  },
+  { id:'files', name:'Files (Orion Drive C:)', sub:'Ubuntu Nautilus-grade explorer with places, multi-select, Trash & Export',
+    device:'Collapsible places chips on phones; persistent places sidebar on wide/Monitor; "Open folder in…" menu.',
+    compose:'FilesWindow() in ToolWindows.kt upgraded with places, multi-select, Trash & Android share/export.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="display:flex;gap:5px;overflow-x:auto;"><span class="chip-tag" style="background:#006CE0;">Orion (C:)</span><span class="chip-tag">Projects</span><span class="chip-tag">Documents</span><span class="chip-tag">Trash</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;"><span class="mono" style="font-size:11.5px;color:#64B5FF;">~/Projects/tally-app</span><button class="pill-sm primary">Open in…</button></div>
+        <div class="card">
+          <div class="row-item">${svg('files',16,'#64B5FF')}<span style="flex:1;">app</span><span style="color:#FFB340;font-size:11px;">2 changed</span></div>
+          <div class="row-div"></div>
+          <div class="row-item">${svg('editor',16,'#A7A6FF')}<span class="mono" style="flex:1;">reminders.tsx</span><span class="mono" style="color:#FFB340;">M</span></div>
+          <div class="row-div"></div>
+          <div class="row-item">${svg('editor',16,'#30D158')}<span class="mono" style="flex:1;">ic_notify.png</span><span class="mono" style="color:#30D158;">A</span></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Breadcrumbs (Orion C: / Projects / tally-app), Git status letters, Grid/List, Open in Terminal/Editor/Agent.',
+      Loading:'"Scanning 420 items in node_modules…".',
+      Empty:'"This folder is empty" with New file, New folder, and Import from phone buttons.',
+      Error:'"Cannot preview binary file (12.4 MB) — Export or open in Terminal".',
+      Unavailable:'Phone shared storage (/sdcard) hidden from PRoot by Android -> "Import / Export via Android picker".'
+    }
+  },
+  { id:'newproject', name:'New Project', sub:'Empty, Starter template, Clone HTTPS Git repo, or Describe with AI',
+    device:'Clean sheet/dialog validating folder path live under ~/Projects/<name>.',
+    compose:'NewProjectDialog() unified to create ~/Projects/<name> on Orion Drive.',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;">
+        <input value="habit-sync" readonly style="background:#1C1C1E;padding:10px;border-radius:10px;border:0;" />
+        <div class="mono" style="font-size:11px;color:#64B5FF;">Creates ~/Projects/habit-sync</div>
+        <div class="card">
+          <div class="row-item"><strong style="flex:1;">Starter: Expo React Native</strong><span style="color:#30D158;">Selected</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><span>Clone HTTPS Git repo</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><span>Empty folder + git init</span></div>
+        </div>
+        <button class="btn primary" style="margin-top:auto;">Create Project</button>
+      </div>`,
+    states:{
+      Normal:'Name input, path preview, starter options, optional Git init toggle.',
+      Loading:'Live git clone progress terminal output.',
+      Empty:'Validation prompt until valid project name is entered.',
+      Error:'"HTTPS clone failed (check URL or network) — use Terminal for SSH clones".',
+      Unavailable:'SSH key clone marked "Use Terminal git clone" (GIT_TERMINAL_PROMPT=0 in UI).'
+    }
+  },
+  { id:'editor', name:'Code Editor', sub:'Decoupled multi-tab editor with agent diff gutter & Find/Replace',
+    device:'Word wrap ON on portrait phones; OFF on wide/Monitor; Editor KeyBar with Tab/Undo/Redo/symbols.',
+    compose:'Decoupled EditorWindow() in ToolWindows.kt + OrionKeyBar(Editor).',
+    normalHtml: () => `
+      <div style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+        <div style="display:flex;gap:6px;padding:7px 10px;background:#141416;font-size:11.5px;">
+          <span style="background:#2C2C2E;padding:4px 9px;border-radius:7px;font-weight:600;">streak.ts</span>
+          <span style="padding:4px 9px;color:rgba(235,235,245,0.6);">app.json</span>
+          <button class="pill-sm primary" style="margin-left:auto;">Save</button>
+        </div>
+        <div class="mono" style="padding:10px;font-size:11.5px;line-height:1.6;flex:1;">
+          <div>12 export function streakDays(log) {</div>
+          <div style="border-left:3px solid #5E5CE6;padding-left:6px;background:rgba(94,92,230,0.14);">13   const today = localDate();</div>
+          <div style="border-left:3px solid #30D158;padding-left:6px;background:rgba(48,209,88,0.12);">14   return count;</div>
+          <div>15 }</div>
+        </div>
+        <div class="keybar"><div class="keybar-row"><span class="keycap">Tab</span><span class="keycap">Undo</span><span class="keycap">(</span><span class="keycap">)</span><span class="keycap">=</span><span class="keycap">Ask Agent</span></div></div>
+      </div>`,
+    states:{
+      Normal:'Tabs, line numbers, purple agent-change margin bars, green user bars, Save pill, "Ask Agent" selection.',
+      Loading:'"Loading file (840 KB)…".',
+      Empty:'"No file open — Pick a file from Files or create one".',
+      Error:'"File modified externally on disk — Reload or Save copy".',
+      Unavailable:'Files > 1 MB or binary disabled in Editor -> "Open in Terminal / Export".'
+    }
+  },
+  { id:'terminal', name:'Terminal', sub:'In-window tabs, Command Blocks / Raw PTY & pinned Enter KeyBar',
+    device:'Scrollable extra keys row with Enter & Hide KB always pinned; opens at ~ or in any Files folder.',
+    compose:'TerminalWindow() + Termux TerminalView + OrionKeyBar(Terminal).',
+    normalHtml: () => `
+      <div style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+        <div style="display:flex;gap:6px;padding:7px 8px;"><span class="chip-tag" style="background:#006CE0;">bash ~</span><span class="chip-tag">uvicorn :8000</span><span class="chip-tag">+</span></div>
+        <div style="flex:1;padding:8px;display:flex;flex-direction:column;gap:8px;overflow:auto;">
+          <div class="card" style="padding:9px;border-color:rgba(255,69,58,0.5);">
+            <div class="mono" style="font-size:11px;color:#FF6961;">$ pytest -q  ·  exit 1 (3.7s)</div>
+            <div style="margin-top:6px;display:flex;gap:6px;"><button class="pill-sm primary">Send to Agent</button><button class="pill-sm">Re-run</button></div>
+          </div>
+          <div class="mono" style="font-size:11.5px;color:#30D158;">~/Projects/scribe-ai main $ _</div>
+        </div>
+        <div class="keybar">
+          <div class="keybar-row"><span class="keycap pin">↩ Tally</span><span class="keycap">--lf</span><span class="keycap" style="margin-left:auto;">Enter ↵</span></div>
+          <div class="keybar-row"><span class="keycap">Esc</span><span class="keycap">Tab</span><span class="keycap">Ctrl</span><span class="keycap">Alt</span><span class="keycap">↑</span><span class="keycap">↓</span><span class="keycap">|</span><span class="keycap">~</span></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Tabs (bash, uvicorn, ssh), folded command blocks + "Send error to agent", sticky Ctrl/Alt + pinned Enter.',
+      Loading:'"Starting Ubuntu 24.04 shell…".',
+      Empty:'Clean prompt ~/Projects/tally-app main $.',
+      Error:'Red-outlined failed command block + "Send to Claude Code" & "Re-run".',
+      Unavailable:'PRoot unsupported on x86 Android emulator -> falls back cleanly with Android shell notice.'
+    }
+  },
+  { id:'git', name:'Git & Diff Review', sub:'Stage, Commit, Pull/Push, stacked Diff Hunks & Agent worktree merges',
+    device:'Stacked hunks on phones; side-by-side option on Monitor; clear Commit / Push labels.',
+    compose:'GitWindow() wiring previously unused ProjectState.gitDiff into DiffReview cards.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;"><span class="mono" style="font-size:12px;">main · ↑1 to push</span><button class="pill-sm primary">Push 1</button></div>
+        <div class="card">
+          <div class="row-item"><input type="checkbox" checked/><span class="mono" style="flex:1;">chunker.py</span><span style="color:#30D158;">+4</span><span style="color:#FF6961;">-1</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><input type="checkbox" checked/><span class="mono" style="flex:1;">test_chunker.py</span><span style="color:#30D158;">+6</span></div>
+        </div>
+        <button class="btn primary">Commit 2 Staged Files</button>
+        <div class="sec-h"><span>Agent Branches</span></div>
+        <div class="card"><div class="row-item"><span style="flex:1;" class="mono">codex/overlap (14 pass)</span><button class="pill-sm primary">Merge</button></div></div>
+      </div>`,
+    states:{
+      Normal:'Changes checkboxes, AI commit suggestion, inline diff hunks (Keep / Revert / Note), Agent branches.',
+      Loading:'Running batched GIT_SNAPSHOT…',
+      Empty:'"Working tree clean — edits you and agents make appear here."',
+      Error:'Merge conflict cards ("Use main / Use agent / Ask agent") or HTTPS auth failure.',
+      Unavailable:'Folder has no .git -> shows "Not a Git repository" + 1-tap "Initialize Git" button.'
+    }
+  },
+  { id:'buildrun', name:'Build & Run + Device Test', sub:'Linux ARM64, Android APK, Remote x86 PC & Android split-screen Test Session',
+    device:'Shows adaptive worker/RAM budget; during APK testing enters Android split-screen Test Session with filtered logcat.',
+    compose:'BuildWindow() + GradleBuildRunner/OfflineAndroidBuilder + DeviceTest session.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div class="card">
+          <div class="row-item"><div style="flex:1;"><strong>Android APK · This phone</strong><div style="font-size:11px;color:#30D158;">app-debug.apk ready</div></div><button class="pill-sm primary">Install &amp; Test</button></div>
+          <div class="row-div"></div>
+          <div class="row-item"><div style="flex:1;"><strong>Linux ARM64 · This phone</strong><div style="font-size:11px;color:rgba(235,235,245,0.65);">meson compile</div></div><button class="pill-sm">Run</button></div>
+          <div class="row-div"></div>
+          <div class="row-item"><div style="flex:1;"><strong>build-box · x86_64 SSH</strong><div style="font-size:11px;color:#30D158;">Online</div></div><button class="pill-sm">Send</button></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Targets (ARM64 phone, Android APK, Remote x86 PC), live log, "Open log beside Agent", Install/Launch APK.',
+      Loading:'Building APK (4 workers · 1536 MB heap budget) with live progress.',
+      Empty:'"Set a Build or Run command" or detected starter defaults.',
+      Error:'Failed build card highlighting AAPT/compiler error + "Open log beside Claude 4".',
+      Unavailable:'"Allow install from unknown sources" prompt if permission missing; Remote PC shows Offline.'
+    }
+  },
+  { id:'browser', name:'Browser & Previews', sub:'Multi-tab WebView grouped by project + localhost Console strip',
+    device:'Thumb-zone bottom bar on phone; classic top toolbar on Monitor; handles 10+ tabs grouped by project.',
+    compose:'PreviewWindow() + PreviewPages WebView cache.',
+    normalHtml: () => `
+      <div style="display:flex;flex-direction:column;flex:1;">
+        <div style="flex:1;background:#F2F2F7;color:#000;padding:12px;">
+          <div style="font-size:18px;font-weight:800;margin-bottom:8px;">Tally Preview</div>
+          <div style="background:#fff;padding:10px;border-radius:10px;">Read 20 pages · 12-day streak</div>
+        </div>
+        <div style="padding:7px 8px;background:#1C1C1E;display:flex;align-items:center;gap:6px;">
+          <span class="mono" style="flex:1;background:#2C2C2E;padding:6px 10px;border-radius:10px;font-size:12px;">http://localhost:8081</span>
+          <span class="chip-tag">10 tabs</span>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Project-grouped tab pill, URL bar, Back/Forward/Reload, local server console strip, "Open in Android".',
+      Loading:'3dp blue progress bar across top of pane for all URLs.',
+      Empty:'Quick chips for active local servers (:8081, :5173, :8000) & agent docs.',
+      Error:'"Local server not responding on :8081" or WebView renderer stopped -> Reload button.',
+      Unavailable:'External HTTP blocked by security policy -> "HTTPS or localhost only — Open in Android Browser".'
+    }
+  },
+  { id:'linuxapps', name:'Linux Apps & VMs', sub:'Graphical X11/TigerVNC apps (Blender, Atlas Foundry) & QEMU VMs',
+    device:'Guest framebuffer dynamically resizes to window bounds; docked touch/orbit/right-click bar.',
+    compose:'DesktopViewer() + RfbDesktopResize + LinuxDesktopApps + LinuxVm.',
+    normalHtml: () => `
+      <div style="display:flex;flex-direction:column;flex:1;background:#0F1E18;padding:10px;justify-content:space-between;">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#67E8A8;"><strong>ATLAS FOUNDRY · X11</strong><span>800×832</span></div>
+        <div style="flex:1;border:1px solid rgba(103,232,168,0.25);border-radius:10px;margin:8px 0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,0.75);font-size:12px;">Interactive Godot Expedition Map Viewport</div>
+        <div style="display:flex;gap:5px;"><button class="pill-sm">Keys</button><button class="pill-sm">Right click</button><button class="pill-sm">Orbit</button><button class="pill-sm">+</button><button class="pill-sm">−</button></div>
+      </div>`,
+    states:{
+      Normal:'Live X11 app (Atlas Foundry / Blender) with crisp pointer, Orbit, Right-click, Scroll, Keys controls.',
+      Loading:'"Starting X11 display & TigerVNC socket…".',
+      Empty:'"No graphical Linux apps installed — Browse App Store or ask an agent to build one".',
+      Error:'"Display socket closed unexpectedly — Restart app".',
+      Unavailable:'Software OpenGL (llvmpipe) notice on Honor Play; custom Debian disk size check explanation.'
+    }
+  },
+  { id:'store', name:'App Store', sub:'Coding agents, Linux packages/GUI apps & session-aware updates',
+    device:'Tabbed catalog (Discover, AI Agents, Linux, Updates) in a real Orion window.',
+    compose:'Upgrades Desktop overlay "store" into full tabbed window backed by AgentInstaller & apt.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="display:flex;gap:6px;"><span class="chip-tag" style="background:#006CE0;">Discover</span><span class="chip-tag">Agents</span><span class="chip-tag">Linux</span><span class="chip-tag">Updates 2</span></div>
+        <div class="card">
+          <div class="row-item"><div style="flex:1;"><strong>Codex CLI</strong><div style="font-size:11px;color:rgba(235,235,245,0.65);">0.173 ready · waits for 1 session</div></div><button class="pill-sm primary">Update</button></div>
+          <div class="row-div"></div>
+          <div class="row-item"><div style="flex:1;"><strong>Blender 4.0.2</strong><div style="font-size:11px;color:#30D158;">Installed · Desktop icon</div></div><button class="pill-sm">Open</button></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Installed versions, "Update (waits for 1 running session)", popular Linux apps (Blender, GIMP, Code-OSS).',
+      Loading:'Updating apt & npm package metadata…',
+      Empty:'Updates tab: "All agents and packages are up to date".',
+      Error:'"Package install failed — rolled back safely, see log".',
+      Unavailable:'Update button paused with caption "Waiting for active Claude Code session to finish".'
+    }
+  },
+  { id:'activity', name:'Activity & Notifications', sub:'Unified Attention queue (Needs you / Failed / Running / Finished)',
+    device:'Accessible from taskbar bell, Desktop Activity icon, or Android notifications.',
+    compose:'ActivitySheet() + WorkNotifications.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div style="display:flex;gap:6px;"><span class="chip-tag" style="background:#006CE0;">Attention 3</span><span class="chip-tag">Running 6</span><span class="chip-tag">Finished 4</span></div>
+        <div class="card" style="padding:10px;border-color:#FF453A88;"><strong style="color:#FF6961;">Build #14 failed</strong><div style="margin-top:6px;"><button class="pill-sm primary">Open log beside Claude 4</button></div></div>
+        <div class="card" style="padding:10px;border-color:#FF9F0A88;"><strong style="color:#FFB340;">Claude 4 needs OK</strong><div style="margin-top:6px;display:flex;gap:6px;"><button class="pill-sm primary">Allow once</button><button class="pill-sm">Deny</button></div></div>
+      </div>`,
+    states:{
+      Normal:'Inline Allow once / Deny / Reply, "Open log beside <Agent>", persistent Return Point footer.',
+      Loading:'Streaming live job summary updates.',
+      Empty:'"Nothing needs you right now — 0 unresolved items".',
+      Error:'Failed jobs highlighted in red with Re-run and Open log.',
+      Unavailable:'Android notifications blocked -> banner with direct link to Android Notification Settings.'
+    }
+  },
+  { id:'windowchrome', name:'Window Chrome & Splits', sub:'Traffic lights, Layout menu, Floating drag/resize & Saved Split Pairs',
+    device:'44dp touch hits on traffic lights; draggable resize corner on floating; keyboard-up collapses partner pane.',
+    compose:'WindowFrame() + DesktopSplitHandle() in Desktop.kt.',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;position:relative;">
+        <div class="card" style="padding:10px;">
+          <div style="font-weight:700;margin-bottom:6px;">Window Layout Menu</div>
+          <div class="row-item"><span>Full screen</span><span style="margin-left:auto;">⤢</span></div>
+          <div class="row-item"><span>Floating window (drag &amp; resize)</span><span style="margin-left:auto;">❐</span></div>
+          <div class="row-item" style="background:#006CE0;border-radius:8px;"><span>Open another app beside…</span><span style="margin-left:auto;">⊞</span></div>
+          <div class="row-item"><span>Minimise (keeps running)</span><span style="margin-left:auto;">−</span></div>
+          <div class="row-item" style="color:#FF6961;"><span>Close window (keeps job)</span><span style="margin-left:auto;">×</span></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Active focus border, red/yellow/green controls, non-wrapping status pill, Layout & More menus.',
+      Loading:'Window animates smoothly via graphicsLayer without resizing guest VNC/WebView mid-transition.',
+      Empty:'Minimised windows tuck cleanly into Edge Taskbar while preserving scroll & state.',
+      Error:'Off-screen floating windows after rotation automatically clamp back inside safe DesktopArea.',
+      Unavailable:'On narrow < 150dp split panes, traffic lights collapse into Layout menu to keep title legible.'
+    }
+  },
+  { id:'widgets', name:'Widgets (Secondary)', sub:'Optional work-tracking widgets: Agents, Builds, Servers, System, To-do',
+    device:'Docked left rail on Monitor; optional collapsible strip below icons on Magic7 Pro; hidden by default on Honor Play.',
+    compose:'Optional Desktop Widgets section in Desktop.kt (reusing OS-Widgets layouts).',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div class="widget-card"><div class="sec-h" style="padding:0 0 6px;">Agents · 3 Active</div><div>${statusGlyph('running',11)} Antigravity · tests 3/4</div><div style="margin-top:4px;">${statusGlyph('needs',11)} Claude 4 · Needs OK</div></div>
+        <div class="widget-row">
+          <div class="widget-card"><div class="sec-h" style="padding:0 0 4px;">System</div><strong>34% CPU</strong><div>1.8 / 12 GB</div></div>
+          <div class="widget-card"><div class="sec-h" style="padding:0 0 4px;">Servers</div><div class="mono" style="color:#30D158;">:8081 tally</div><div class="mono" style="color:#30D158;">:8000 api</div></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Live glanceable telemetry for active agents, builds, localhost ports, CPU/RAM, and To-dos.',
+      Loading:'Sampling Linux /proc and memory telemetry…',
+      Empty:'Actionable prompt ("Start a dev server or agent to track it here") instead of blank card.',
+      Error:'"Could not read guest server status — check Ubuntu runtime".',
+      Unavailable:'Thermal throttling status unavailable below Android 10 (API 29); CPU/RAM still shown.'
+    }
+  },
+  { id:'recovery', name:'Recovery', sub:'Compact startup summary when Android stopped background sessions',
+    device:'1-line banner on Desktop that expands on demand; never blocks Desktop launch with a wall of cards.',
+    compose:'DesktopIcons() banner + ShellRecovery() in ShellActivity.kt.',
+    normalHtml: () => `
+      <div style="padding:12px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:auto;">
+        <div style="font-size:16px;font-weight:800;">5 sessions stopped when Orion closed</div>
+        <div class="card">
+          <div class="row-item">${statusGlyph('interrupted',14)}<div style="flex:1;"><strong>Claude 4 · tally-app</strong></div><button class="pill-sm primary">Restart</button></div>
+          <div class="row-div"></div>
+          <div class="row-item">${statusGlyph('interrupted',14)}<div style="flex:1;"><strong>Metro :8081</strong></div><button class="pill-sm primary">Restart</button></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:auto;"><button class="btn" style="flex:1;">Dismiss all</button><button class="btn primary" style="flex:1;">Restart safe (3)</button></div>
+      </div>`,
+    states:{
+      Normal:'Lists interrupted agents, servers & builds separately; "Restart safe" skips auto-re-running builds without asking.',
+      Loading:'Restoring saved PTY transcripts and chat histories…',
+      Empty:'Hidden automatically once all interrupted sessions are restarted or dismissed.',
+      Error:'"Build #14 failed to restart — view previous log".',
+      Unavailable:'Custom arbitrary terminal commands cannot auto-replay secrets; prompts manual re-entry.'
+    }
+  },
+  { id:'settings', name:'Control Center & Settings', sub:'Quick toggles, Displays & Desk Mode, Battery, Storage, Assistant & About',
+    device:'Inline quick toggles in Edge Taskbar; full categorized Settings window with search.',
+    compose:'ControlCenter() + ShellSettings() + BackgroundLimitsSettings().',
+    normalHtml: () => `
+      <div style="padding:10px;display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;">
+        <div class="card">
+          <div class="row-item"><span style="flex:1;">Display &amp; Desk Mode</span><span style="color:#64B5FF;">Desk 125%</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><span style="flex:1;">System Assistant</span><span style="color:rgba(235,235,245,0.65);">Antigravity · Hydrogen</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><span style="flex:1;">Keep CPU Awake</span><span style="color:#30D158;">On</span></div>
+          <div class="row-div"></div>
+          <div class="row-item"><span style="flex:1;">Orion Drive (C:)</span><span style="color:rgba(235,235,245,0.65);">21 GB free</span></div>
+        </div>
+      </div>`,
+    states:{
+      Normal:'Displays & Desk (Mirror / Desk 100-175% / 2nd Screen), Assistant, Agents, Battery/WakeLock, Linux, About.',
+      Loading:'"Checking Android phantom-process & battery optimization status…".',
+      Empty:'Search filter empty state.',
+      Error:'"Could not toggle Torch (camera in use by another app)".',
+      Unavailable:'"Separate second screen: Not supported on current mirroring settings" (dimmed); Phantom monitor N/A on Android 9.'
+    }
+  }
+];
+
+let smId = 'desktop'; let smState = 'Normal';
+function renderScreenMap() {
+  document.getElementById('sm-nav').innerHTML = SCREENS.map(s=>`
+    <button class="screen-nav-btn ${s.id===smId?'active':''}" onclick="smId='${s.id}';smState='Normal';renderScreenMap()">
+      <span>${s.name}</span><span style="opacity:0.7;font-size:11px;">5 states</span>
+    </button>`).join('');
+  const scr = SCREENS.find(s=>s.id===smId);
+  document.getElementById('sm-title').textContent = scr.name;
+  document.getElementById('sm-subtitle').textContent = scr.sub;
+  document.getElementById('sm-states').innerHTML = ['Normal','Loading','Empty','Error','Unavailable'].map(st=>`
+    <button class="state-pill ${smState===st?'active':''}" onclick="smState='${st}';renderScreenMap()">${st}</button>`).join('');
+  document.getElementById('sm-state-desc').textContent = scr.states[smState];
+  document.getElementById('sm-device-notes').textContent = scr.device;
+  document.getElementById('sm-compose-notes').textContent = scr.compose;
+
+  const badgeCol = smState==='Normal'?'#30D158':smState==='Loading'?'#0A84FF':smState==='Empty'?'#8E8E93':smState==='Error'?'#FF453A':'#FF9F0A';
+  const bodyHtml = smState==='Normal' ? scr.normalHtml() : `
+    <div style="padding:14px;display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:17px;font-weight:800;">${scr.name}</div>
+        <span class="chip-tag" style="border-color:${badgeCol};color:${badgeCol};">${smState}</span>
+      </div>
+      <div class="card" style="padding:14px;border-color:${badgeCol}55;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;">
+          ${smState==='Loading'?statusGlyph('running',16):smState==='Error'?statusGlyph('failed',16):smState==='Unavailable'?statusGlyph('needs',16):statusGlyph('finished',16)}
+          <span>${smState} State</span>
+        </div>
+        <div style="font-size:13px;line-height:1.5;color:rgba(235,235,245,0.9);">${scr.states[smState]}</div>
+        ${smState==='Error'?`<div style="display:flex;gap:8px;"><button class="btn primary">Retry</button><button class="btn">View Log</button></div>`:''}
+        ${smState==='Empty'?`<button class="btn primary" style="align-self:flex-start;">Primary Action</button>`:''}
+        ${smState==='Unavailable'?`<button class="btn tinted" style="align-self:flex-start;">Open System Alternative</button>`:''}
+      </div>
+    </div>`;
+
+  document.getElementById('sm-preview').innerHTML = `
+    <div class="android-status"><span>10:50</span><span class="android-status-icons">${svg('wifi',12)} 80%</span></div>
+    <div class="os-stage">
+      <div class="windows-layer"><div class="orion-window mode-max active">
+        <div class="win-titlebar">
+          <div class="traffic-lights"><span class="tl-hit"><span class="tl-dot tl-close"></span></span><span class="tl-hit"><span class="tl-dot tl-min"></span></span><span class="tl-hit"><span class="tl-dot tl-max"></span></span></div>
+          <div class="win-title">${scr.name}</div>
+          <span class="win-status-pill">${smState}</span>
+        </div>
+        <div class="win-body">${bodyHtml}</div>
+      </div></div>
+      <div class="edge-card-hit right"><div class="edge-pill"></div></div>
+    </div>`;
+}
+
+document.querySelectorAll('.studio-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.studio-tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const target = btn.dataset.tab;
+    ['displays','walkthrough','triage','screenmap'].forEach(t => {
+      document.getElementById('tab-'+t).classList.toggle('hidden', t!==target);
+    });
+  });
+});
+
+renderDisplays();
+renderWalkthrough();
+renderTriage();
+renderScreenMap();
+</script>
+</body>
+</html>

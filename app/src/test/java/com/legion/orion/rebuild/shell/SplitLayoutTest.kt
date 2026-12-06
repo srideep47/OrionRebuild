@@ -31,4 +31,16 @@ class SplitLayoutTest {
         assertTrue(closed.splitPanes().isEmpty())
         assertNull(closed.withSplit(listOf("a", "b"), .5f).split)
     }
+
+    @Test fun batchClosingPreservesBackgroundJobsAndClearsSplits() {
+        val split = state.withSplit(listOf("a", "b"), .5f)
+        val afterClose = split.closeWindows(setOf("a", "c"))
+        assertEquals(2, afterClose.windows.size)
+        val closedJobWindow = afterClose.windows.first { it.id == "a" }
+        assertFalse(closedJobWindow.open)
+        assertEquals(listOf("live"), closedJobWindow.jobIds)
+        assertNull(afterClose.windows.find { it.id == "c" })
+        assertNull(afterClose.split)
+        assertEquals("b", afterClose.activeId)
+    }
 }

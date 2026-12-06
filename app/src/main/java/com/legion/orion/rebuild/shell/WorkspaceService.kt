@@ -9,7 +9,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.ServiceCompat
-import com.legion.orion.rebuild.ui.theme.OrionJobState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,14 +42,14 @@ class WorkspaceService : Service() {
         observer?.cancel()
         observer = scope.launch {
             store.state.map { state ->
-                state.jobs.filter { it.active } to state.keepCpuAwake
-            }.distinctUntilChanged().collect { (jobs, enabled) ->
+                state.jobs.filter { it.active } to state.requiresWakeLock
+            }.distinctUntilChanged().collect { (jobs, needsWakeLock) ->
                 if (jobs.isEmpty()) {
                     setCpuAwake(false)
                     if (stopSelfResult(lastStart)) stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
                     showForegroundJobs(jobs)
-                    setCpuAwake(enabled && jobs.any { it.state == OrionJobState.Running })
+                    setCpuAwake(needsWakeLock)
                 }
             }
         }

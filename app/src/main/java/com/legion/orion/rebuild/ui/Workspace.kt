@@ -82,12 +82,12 @@ internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter,
     OrionSheet("New project", onDismiss, showTitle = false) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Cancel", Modifier.clickable(role = Role.Button, onClick = onDismiss).padding(vertical = 8.dp),
-                style = OrionType.body.copy(fontSize = 17.sp), color = OrionColors.accent)
+                style = OrionType.body.copy(fontSize = 17.sp), color = OrionColors.accentText)
             Text("New project", Modifier.weight(1f), style = OrionType.rowTitle.copy(fontSize = 17.sp),
                 color = OrionColors.label, textAlign = TextAlign.Center)
             Text(if (clone) "Clone" else "Create", Modifier.clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create)
                 .padding(vertical = 8.dp), style = OrionType.rowTitle.copy(fontSize = 17.sp),
-                color = if (name.isNotBlank()) OrionColors.accent else OrionColors.secondaryLabel)
+                color = if (name.isNotBlank()) OrionColors.accentText else OrionColors.secondaryLabel)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!clone) {
@@ -130,7 +130,7 @@ internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter,
         }
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (name.isNotBlank()) OrionColors.accent else OrionColors.surface2)
+            .background(if (name.isNotBlank()) OrionColors.accentFill else OrionColors.surface2)
             .clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create), contentAlignment = Alignment.Center) {
             Text(if (clone) "Clone project" else "Create project", style = OrionType.rowTitle.copy(fontSize = 17.sp),
                 color = if (name.isNotBlank()) OrionColors.label else OrionColors.secondaryLabel)
@@ -174,9 +174,17 @@ internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modi
             val nav = LocalWindowNav.current
             val host = LocalView.current
             if (keys && keyboard) {
-                KeyBar(OrionKeyTool.Terminal, nav?.title ?: "Terminal", onSwitchWindow = { nav?.overview?.invoke() },
-                    onHide = { hideKeyboard(host) }, onKey = { view?.sendKey(it.key, it.ctrl, it.alt) }, modifiers = modifiers,
-                    windowIcon = { Icon(OrionIcons.Terminal, null, Modifier.size(16.dp), tint = OrionColors.label) })
+                KeyBar(
+                    tool = OrionKeyTool.Terminal,
+                    windowTitle = nav?.title ?: "Terminal",
+                    onSwitchWindow = { nav?.overview?.invoke() },
+                    onHide = { hideKeyboard(host) },
+                    onKey = { view?.sendKey(it.key, it.ctrl, it.alt) },
+                    returnTitle = nav?.returnTitle,
+                    onReturn = { nav?.onReturn?.invoke() },
+                    modifiers = modifiers,
+                    windowIcon = { Icon(OrionIcons.Terminal, null, Modifier.size(16.dp), tint = OrionColors.label) },
+                )
             } else if (keys) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

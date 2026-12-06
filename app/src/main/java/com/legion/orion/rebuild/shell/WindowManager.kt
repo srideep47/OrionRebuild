@@ -40,22 +40,22 @@ class WindowManager internal constructor(private val store: ShellStore) {
         s.focusWindow(swipeOrder[next], false)
     }
 
-    fun close(id: String) = store.change { s ->
-        val window = s.windows.find { it.id == id && it.open } ?: return@change s
-        swipeOrder = emptyList()
-        val remaining = if (window.jobIds.isEmpty()) s.windows.filterNot { it.id == id }
-            else s.windows.map { if (it.id == id) it.copy(open = false, pinned = false) else it }
-        val partner = s.split?.windowIds?.takeIf { id in it }?.firstOrNull { other ->
-            other != id && remaining.any { it.id == other && it.open }
-        }
-        val nextId = if (s.activeId == id) partner ?: remaining.firstOrNull { it.open }?.id else s.activeId
-        val split = s.split?.let { layout ->
-            val ids = layout.windowIds.filterNot { it == id }
-            if (ids.size < 2) null else layout.copy(windowIds = ids)
-        }
-        // Closing is not navigation: Overview and other open surfaces stay where they are.
-        s.copy(windows = remaining, activeId = nextId, split = split,
-            returnPoint = s.returnPoint?.takeUnless { it.windowId == id })
+    fun close(id: String) = closeMany(setOf(id))
+
+    fun closeMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        store.change { s -> closeWindowsInState(s, ids) }
+    }
+
+    fun closeAll(exceptIds: Set<String> = emptySet()) = store.change { s ->
+        val toClose = s.windows.filter { it.open && it.id !in exceptIds }.mapTo(mutableSetOf()) { it.id }
+        if (toClose.isEmpty()) s else closeWindowsInState(s, toClose)
+    }
+
+    private fun closeWindowsInState(s: ShellState, ids: Set<String>): ShellState {
+        val next = s.closeWindows(ids)
+        if (next !== s) swipeOrder = emptyList()
+        return next
     }
 
     fun pin(id: String) = store.change { s ->
@@ -116,6 +116,12 @@ class WindowManager internal constructor(private val store: ShellStore) {
     }
 
     fun dismissRecovery() = store.change { it.copy(recoveryPending = false) }
+    fun dismissAllInterrupted() = store.change { s ->
+        s.copy(
+            recoveryPending = false,
+            jobs = s.jobs.map { if (it.state == OrionJobState.Interrupted) it.copy(seen = true) else it },
+        )
+    }
     internal fun requestOverview() = store.change {
         it.copy(overviewRequested = true, navigationVersion = it.navigationVersion + 1)
     }
@@ -146,6 +152,32 @@ private fun ShellState.focusWindow(id: String, jump: Boolean): ShellState {
 
 internal fun ShellState.updateWindow(id: String, change: (ShellWindow) -> ShellWindow): ShellState =
     copy(windows = windows.map { if (it.id == id) change(it) else it })
+
+internal fun ShellState.closeWindows(ids: Set<String>): ShellState {
+    val closable = windows.filter { it.id in ids && it.open }.mapTo(mutableSetOf()) { it.id }
+    if (closable.isEmpty()) return this
+    val remaining = windows.mapNotNull { w ->
+        when {
+            w.id !in closable -> w
+            w.jobIds.isEmpty() -> null
+            else -> w.copy(open = false, pinned = false)
+        }
+    }
+    val splitPartner = split?.windowIds?.takeIf { it.any { id -> id in closable } }?.firstOrNull { other ->
+        other !in closable && remaining.any { it.id == other && it.open }
+    }
+    val nextId = if (activeId in closable) splitPartner ?: remaining.firstOrNull { it.open }?.id else activeId
+    val nextSplit = split?.let { layout ->
+        val kept = layout.windowIds.filterNot { it in closable }
+        if (kept.size < 2) null else layout.copy(windowIds = kept)
+    }
+    return copy(
+        windows = remaining,
+        activeId = nextId,
+        split = nextSplit,
+        returnPoint = returnPoint?.takeUnless { it.windowId in closable },
+    )
+}
 
 internal fun ShellState.uniqueTitle(type: WindowType, projectId: String?, title: String, except: String? = null): String {
     val used = windows.filter { it.id != except && it.type == type && it.projectId == projectId }.map { it.title }.toSet()

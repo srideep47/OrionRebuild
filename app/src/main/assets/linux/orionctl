@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""Send a workspace request to the Orion process that started this shell."""
+
+import argparse
+import json
+import os
+import socket
+import sys
+import time
+
+
+def request(operation, reference=None, extra=None):
+    packet = {
+        "version": 1,
+        "scope": os.environ["ORION_HOST_SCOPE"],
+        "operation": operation,
+    }
+    if reference is not None:
+        packet["reference"] = reference
+    if extra:
+        packet.update(extra)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+        channel.settimeout(15)
+        channel.connect("\0" + os.environ["ORION_HOST_SOCKET"])
+        channel.sendall(json.dumps(packet).encode() + b"\n")
+        with channel.makefile("rb") as reply:
+            return json.loads(reply.readline(65536))
+
+
+def wait_for_job(job_id):
+    deadline = time.monotonic() + 900
+    previous = None
+    result = {}
+    while time.monotonic() < deadline:
+        result = request("jobs.status", job_id)
+        if not result.get("ok") or not result.get("active"):
+            break
+        summary = result.get("summary")
+        if summary and summary != previous:
+            print(summary, file=sys.stderr, flush=True)
+        previous = summary
+        time.sleep(1)
+    else:
+        result["waitExpired"] = True
+    return result
+
+
+def run_git_command(argv):
+    git_parser = argparse.ArgumentParser(prog="orionctl git", add_help=True)
+    git_parser.add_argument("--account", help="Git account ID, label, username, or email to use")
+    git_parser.add_argument("git_args", nargs=argparse.REMAINDER, help="Git subcommand and arguments")
+    ns = git_parser.parse_args(argv)
+    git_args = list(ns.git_args)
+    if git_args and git_args[0] == "--":
+        git_args = git_args[1:]
+    if not git_args:
+        print("Pass git arguments, e.g.: orionctl git push", file=sys.stderr)
+        return 1
+    extra = {"args": git_args}
+    if ns.account:
+        extra["account"] = ns.account
+    try:
+        result = request("git.exec", extra=extra)
+        if result.get("ok") and result.get("job"):
+            result = wait_for_job(result["job"])
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") and not result.get("waitExpired") and result.get("success", True) else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion git request failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "git":
+        return run_git_command(sys.argv[2:])
+
+    parser = argparse.ArgumentParser(
+        description="Run Android-side actions for the current Orion workspace. Start with capabilities."
+    )
+    parser.add_argument("operation", help="For example capabilities, android.build, git.accounts, git.use, or jobs.status")
+    parser.add_argument("reference", nargs="?", help="Job, artifact ID, or Git account when required")
+    parser.add_argument("--wait", action="store_true", help="Wait for a returned job and print its result")
+    args = parser.parse_args()
+    try:
+        result = request(args.operation, args.reference)
+        if args.wait and result.get("ok") and result.get("job"):
+            result = wait_for_job(result["job"])
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") and not result.get("waitExpired") and result.get("success", True) else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion workspace request failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,13 +6,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import com.legion.orion.rebuild.runtime.ShellResult
+import java.io.File
 import java.io.ByteArrayInputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.util.concurrent.CountDownLatch
 
 class CodexAppChatTest {
+    @get:Rule val folder = TemporaryFolder()
     private class Peer : Process() {
         private val toApp = PipedInputStream(65_536)
         private val fromApp = PipedInputStream(65_536)
@@ -33,19 +38,27 @@ class CodexAppChatTest {
         }
         fun write(json: String) { upstream.write((json + "\n").toByteArray()); upstream.flush() }
         fun reply(request: JSONObject, result: String) = write("""{"id":${request.getInt("id")},"result":$result}""")
-        fun connect() {
-            reply(receive("initialize"), "{}")
+        fun connect(sandbox: String = "readOnly", tools: Boolean = false) {
+            val init = receive("initialize")
+            if (tools) assertTrue(init.getJSONObject("params").getJSONObject("capabilities").getBoolean("experimentalApi"))
+            reply(init, "{}")
             receive("initialized")
             reply(receive("model/list"), """{"data":[{"model":"gpt-6.1-terra"}]}""")
             val start = receive("thread/start")
             assertEquals("gpt-6.1-terra", start.getJSONObject("params").getString("model"))
             assertEquals("user", start.getJSONObject("params").getString("approvalsReviewer"))
-            reply(start, """{"model":"gpt-6.1-terra","sandbox":{"type":"readOnly"},"thread":{"id":"local"}}""")
+            if (tools) {
+                assertEquals("workspace-write", start.getJSONObject("params").getString("sandbox"))
+                assertEquals(4, start.getJSONObject("params").getJSONArray("dynamicTools").length())
+            } else {
+                assertFalse(start.getJSONObject("params").has("sandbox"))
+            }
+            reply(start, """{"model":"gpt-6.1-terra","sandbox":{"type":"$sandbox"},"thread":{"id":"local"}}""")
         }
         fun notify(method: String, params: String) = write("""{"method":"$method","params":$params}""")
     }
 
-    private fun exercise(body: (Peer, CodexAppChat) -> Unit) {
+    private fun exercise(tools: OrionWorkspaceTools? = null, body: (Peer, CodexAppChat) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val peer = Peer()
         val events = object : ChatEvents {
@@ -54,7 +67,7 @@ class CodexAppChatTest {
             override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) {}
             override fun permissionSettled() {}
         }
-        val chat = CodexAppChat(scope, "/workspaces/test", { peer }, events)
+        val chat = CodexAppChat(scope, "/workspaces/test", { peer }, events, tools)
         try { chat.start(); body(peer, chat) } finally { chat.close(); scope.cancel() }
     }
 
@@ -62,6 +75,71 @@ class CodexAppChatTest {
         val deadline = System.nanoTime() + 3_000_000_000L
         while (!check() && System.nanoTime() < deadline) Thread.sleep(5)
         assertTrue(check())
+    }
+
+    @Test(timeout = 8_000) fun modelAndEffortUseTheProviderCatalogAndReachTheNextTurn() = exercise { peer, chat ->
+        peer.reply(peer.receive("initialize"), "{}")
+        peer.receive("initialized")
+        peer.reply(peer.receive("model/list"), """{"data":[{"model":"gpt-6.1-terra","displayName":"Terra"}],"nextCursor":"later"}""")
+        val nextPage = peer.receive("model/list")
+        assertEquals("later", nextPage.getJSONObject("params").getString("cursor"))
+        val secondPage = JSONObject("""
+            {"data":[{"model":"qa-model","displayName":"QA model","defaultReasoningEffort":"high",
+            "supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"low"}]}]}
+        """.trimIndent())
+        peer.reply(nextPage, secondPage.toString())
+        peer.reply(peer.receive("thread/start"), """{"model":"gpt-6.1-terra","sandbox":{"type":"readOnly"},"thread":{"id":"local"}}""")
+        awaitState { chat.state.value.settings.any { it.id == "model" } }
+        assertEquals("Terra", chat.state.value.model)
+        chat.setOption("model", "qa-model")
+        assertEquals("High", chat.state.value.effort)
+        chat.setOption("effort", "unavailable")
+        assertEquals("High", chat.state.value.effort)
+        chat.setOption("effort", "low")
+        chat.send("Check model settings")
+        val params = peer.receive("turn/start").getJSONObject("params")
+        assertEquals("qa-model", params.getString("model"))
+        assertEquals("low", params.getString("effort"))
+    }
+
+    @Test(timeout = 8_000) fun projectToolsWriteWithinScopeAndRunOnlyAfterOneTimeApproval() {
+        val root = folder.newFolder("project")
+        val tools = OrionWorkspaceTools(root) { argv -> ShellResult(0, argv.joinToString(" ")) }
+        exercise(tools) { peer, chat ->
+            peer.connect(sandbox = "workspaceWrite", tools = true)
+            chat.send("Test the project")
+            peer.reply(peer.receive("turn/start"), """{"turn":{"id":"t1"}}""")
+            fun call(id: String, name: String, args: String) = peer.write("""{"id":"$id","method":"item/tool/call","params":{"threadId":"local","turnId":"t1","tool":"$name","arguments":$args}}""")
+            call("write", OrionWorkspaceTools.WRITE, """{"path":"check.py","content":"print(42)"}""")
+            assertTrue(peer.receive().getJSONObject("result").getBoolean("success"))
+            assertEquals("print(42)", File(root, "check.py").readText())
+            call("escape", OrionWorkspaceTools.WRITE, """{"path":"../outside.py","content":"blocked"}""")
+            assertFalse(peer.receive().getJSONObject("result").getBoolean("success"))
+            assertFalse(File(root.parentFile, "outside.py").exists())
+
+            call("deny", OrionWorkspaceTools.EXECUTE, """{"argv":["python3","check.py"]}""")
+            awaitState { chat.state.value.items.filterIsInstance<PermissionItem>().any { it.chosen == null } }
+            chat.choose(chat.state.value.items.filterIsInstance<PermissionItem>().single().key, "decline")
+            assertFalse(peer.receive().getJSONObject("result").getBoolean("success"))
+            call("allow", OrionWorkspaceTools.EXECUTE, """{"argv":["python3","check.py"]}""")
+            awaitState { chat.state.value.items.filterIsInstance<PermissionItem>().any { it.chosen == null } }
+            chat.choose(chat.state.value.items.filterIsInstance<PermissionItem>().single { it.chosen == null }.key, "accept")
+            val ran = peer.receive().getJSONObject("result")
+            assertTrue(ran.getBoolean("success"))
+            assertTrue(ran.getJSONArray("contentItems").getJSONObject(0).getString("text").contains("python3 check.py"))
+        }
+    }
+
+    @Test(timeout = 8_000) fun workspaceToolsRespectReadOnlyThreads() {
+        val root = folder.newFolder("readonly")
+        exercise(OrionWorkspaceTools(root) { error("Read-only cannot run commands") }) { peer, chat ->
+            peer.connect(tools = true)
+            chat.send("Test read only")
+            peer.reply(peer.receive("turn/start"), """{"turn":{"id":"r1"}}""")
+            peer.write("""{"id":"write","method":"item/tool/call","params":{"threadId":"local","turnId":"r1","tool":"orion_write_file","arguments":{"path":"blocked.txt","content":"x"}}}""")
+            assertFalse(peer.receive().getJSONObject("result").getBoolean("success"))
+            assertFalse(File(root, "blocked.txt").exists())
+        }
     }
 
     @Test(timeout = 8_000) fun deltasFinalTextAndQueuedTurnsKeepTheirIdentity() = exercise { peer, chat ->
@@ -129,5 +207,29 @@ class CodexAppChatTest {
         awaitState { !chat.state.value.working }
         assertTrue(chat.state.value.connected)
         assertTrue(chat.state.value.items.filterIsInstance<ChatNotice>().any { it.error && it.text == "Provider is unavailable" })
+    }
+
+    @Test(timeout = 8_000) fun fullAccessExecutesWorkspaceCommandsWithoutPromptAndSendsNeverApprovalPolicy() {
+        val root = folder.newFolder("fullaccess")
+        val tools = OrionWorkspaceTools(root) { argv -> ShellResult(0, "ran:${argv.joinToString(" ")}") }
+        exercise(tools) { peer, chat ->
+            peer.connect(sandbox = "workspaceWrite", tools = true)
+            awaitState { chat.state.value.settings.any { it.id == "sandbox" } }
+            chat.setOption("sandbox", "dangerFullAccess")
+            assertEquals("dangerFullAccess", chat.state.value.settings.first { it.id == "sandbox" }.current)
+
+            chat.send("Run build check")
+            val turnStart = peer.receive("turn/start")
+            val params = turnStart.getJSONObject("params")
+            assertEquals("never", params.getString("approvalPolicy"))
+            assertEquals("dangerFullAccess", params.getJSONObject("sandboxPolicy").getString("type"))
+            peer.reply(turnStart, """{"turn":{"id":"t1"}}""")
+
+            peer.write("""{"id":"cmd1","method":"item/tool/call","params":{"threadId":"local","turnId":"t1","tool":"${OrionWorkspaceTools.EXECUTE}","arguments":{"argv":["echo","ok"]}}}""")
+            val ran = peer.receive().getJSONObject("result")
+            assertTrue(ran.getBoolean("success"))
+            assertTrue(ran.getJSONArray("contentItems").getJSONObject(0).getString("text").contains("ran:echo ok"))
+            assertTrue(chat.state.value.items.none { it is PermissionItem })
+        }
     }
 }

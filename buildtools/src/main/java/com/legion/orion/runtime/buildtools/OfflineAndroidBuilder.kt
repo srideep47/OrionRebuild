@@ -8,12 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Builds an Android starter with platform APIs and the installed ARM64 SDK. */
-class OfflineAndroidBuilder(private val tools: BuildToolchain) {
+class OfflineAndroidBuilder(private val tools: BuildToolchain, private val resources: BuildResources) {
     suspend fun build(project: File, output: File, log: (String) -> Unit): File = withContext(Dispatchers.IO) {
         val manifest = File(project, "app/src/main/AndroidManifest.xml")
         val sources = File(project, "app/src/main/java").walkTopDown()
             .filter { it.isFile && it.extension == "java" }.map { it.path }.toList()
-        val resources = File(project, "app/src/main/res")
+        val resourceDirectory = File(project, "app/src/main/res")
         val api = File(tools.androidSdk, "platforms/android-34/android.jar")
         val sdk = tools.buildToolsDir()
         val classes = File(output, "classes")
@@ -34,14 +34,16 @@ class OfflineAndroidBuilder(private val tools: BuildToolchain) {
         }
 
         fun java(vararg args: String) = listOf(
-            tools.javaBin.path, "-Xmx768m", "-XX:ActiveProcessorCount=4",
+            tools.javaBin.path,
+            "-Xmx${resources.jvmHeapMib.coerceAtMost(768)}m",
+            "-XX:ActiveProcessorCount=${resources.workers.coerceAtMost(4)}",
             "-Djava.io.tmpdir=${File(tools.root, "tmp").path}", "-Duser.home=${tools.root.path}",
         ) + args
 
         val linked = File(output, "linked.apk")
-        val resourceArgs = if (resources.isDirectory) {
+        val resourceArgs = if (resourceDirectory.isDirectory) {
             val compiled = File(output, "resources.zip")
-            stage("Compiling resources", listOf(tools.aapt2().path, "compile", "--dir", resources.path, "-o", compiled.path))
+            stage("Compiling resources", listOf(tools.aapt2().path, "compile", "--dir", resourceDirectory.path, "-o", compiled.path))
             listOf(compiled.path)
         } else emptyList()
         val generated = File(output, "generated").apply { mkdirs() }

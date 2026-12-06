@@ -1,6 +1,7 @@
 package com.legion.orion.rebuild.ui.theme
 
 import android.animation.ValueAnimator
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -26,11 +27,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -106,7 +106,7 @@ fun OrionSheet(
     val visibility = remember { Animatable(0f) }
     val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
     LaunchedEffect(closing) {
-        visibility.animateTo(if (closing) 0f else 1f, tween(220))
+        visibility.animateTo(if (closing) 0f else 1f, if (closing) OrionMotion.exit(190) else OrionMotion.enter(245))
         if (closing) latestDismiss()
     }
     Dialog(
@@ -117,6 +117,9 @@ fun OrionSheet(
         LaunchedEffect(window) {
             window?.setDimAmount(0f) // The scrim below owns the dim amount.
             window?.setWindowAnimations(0)
+            // Keep the dialog in place while Compose lays out the sheet within the IME insets.
+            @Suppress("DEPRECATION")
+            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         var height by remember { mutableIntStateOf(0) }
         var drag by remember { mutableFloatStateOf(0f) }
@@ -138,7 +141,8 @@ fun OrionSheet(
                 .clickable(remember { MutableInteractionSource() }, indication = null) { closing = true }
                 .semantics { contentDescription = "Dismiss $title" })
             Column(
-                modifier.align(Alignment.BottomCenter).fillMaxWidth().statusBarsPadding()
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+                    .widthIn(max = 720.dp).then(modifier).fillMaxWidth()
                     .onSizeChanged { height = it.height }
                     .graphicsLayer {
                         val fraction = visibility.value
@@ -159,7 +163,6 @@ fun OrionSheet(
                             if (drag >= height / 3f || velocity > velocityThreshold) closing = true else drag = 0f
                         },
                     )
-                    .navigationBarsPadding().imePadding()
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             ) {
                 Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
@@ -231,20 +234,27 @@ fun OrionContextMenu(
 ) {
     if (actions.isEmpty()) return
     val shape = RoundedCornerShape(if (compact) 10.dp else 16.dp)
-    Popup(popupPositionProvider = MenuPosition, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    val motion = rememberOverlayMotion(onDismiss)
+    Popup(popupPositionProvider = MenuPosition, onDismissRequest = { motion.dismiss() }, properties = PopupProperties(focusable = true)) {
         val focusManager = LocalFocusManager.current
         val firstItem = remember { FocusRequester() }
         val surface = if (compact) OrionColors.surface3.copy(alpha = .97f) else OrionColors.surface2.copy(alpha = .96f)
         Column(
-            modifier.width(if (compact) 262.dp else 300.dp).clip(shape)
+            modifier.width(if (compact) 262.dp else 300.dp).graphicsLayer {
+                alpha = motion.progress.value
+                translationY = -5.dp.toPx() * (1f - alpha)
+                scaleX = .985f + alpha * .015f
+                scaleY = scaleX
+            }.clip(shape)
                 .background(surface)
                 .then(if (compact) Modifier.border(.5.dp, Color.White.copy(alpha = .1f), shape).padding(5.dp) else Modifier)
                 .verticalScroll(rememberScrollState())
                 .semantics { paneTitle = "Actions" }
                 .onPreviewKeyEvent { event ->
+                    if (motion.closing) return@onPreviewKeyEvent true
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
-                        Key.Escape -> { onDismiss(); true }
+                        Key.Escape -> { motion.dismiss(); true }
                         Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Next)
                         Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Previous)
                         else -> false
@@ -283,9 +293,8 @@ fun OrionContextMenu(
                                 drawRect(dividerColor, Offset(0f, size.height - thickness), Size(size.width, thickness))
                             }
                         }
-                        .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
-                            onDismiss()
-                            action.onClick()
+                        .clickable(interactionSource = interaction, indication = null, enabled = !motion.closing, role = Role.Button) {
+                            motion.dismiss(action.onClick)
                         }
                         .padding(bottom = divider)
                         .padding(horizontal = if (compact) 10.dp else 16.dp),

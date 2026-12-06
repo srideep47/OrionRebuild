@@ -28,13 +28,17 @@ object OrionColors {
     val surface3 = Color(0xFF3A3A3C)
     val surface4 = Color(0xFF48484A)
     val segmentSelected = Color(0xFF636366)
-    val glassSolid = surface2
-    val glass = glassSolid.copy(alpha = 0.86f)
+    val glassSolid = Color(0xF5242427)
+    val glass = Color(0xD6242427)
     val separator = Color(0xFF545458).copy(alpha = 0.60f)
     val label = Color.White
-    val secondaryLabel = Color(0xFFEBEBF5).copy(alpha = 0.62f)
+    val secondaryLabel = Color(0xFFEBEBF5).copy(alpha = 0.68f)
 
+    /** Accessible filled blue button background (4.93:1 with white label). */
+    val accentFill = Color(0xFF006CE0)
+    /** Rings, progress indicators, active tracks and selection borders. */
     val accent = Color(0xFF0A84FF)
+    /** Accessible blue links and interactive text on dark cards (>= 6.85:1 on surface2). */
     val accentText = Color(0xFF64B5FF)
     val accentTint = accent.copy(alpha = 0.20f)
     val running = accent

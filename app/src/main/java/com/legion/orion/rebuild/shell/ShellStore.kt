@@ -82,6 +82,7 @@ class ShellStore private constructor(private val app: Application) {
     }
 
     fun setKeepCpuAwake(enabled: Boolean) = change { it.copy(keepCpuAwake = enabled) }
+    fun setKeepSessionsAwake(enabled: Boolean) = change { it.copy(keepSessionsAwake = enabled) }
 
     fun handleIntent(intent: Intent?) {
         when (intent?.action) {

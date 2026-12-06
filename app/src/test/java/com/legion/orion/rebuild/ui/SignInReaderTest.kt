@@ -28,6 +28,18 @@ class SignInReaderTest {
         assertEquals(listOf(link to null, link to "1A2B3C4D"), seen)
     }
 
+    @Test fun grokReadsXaiApprovalAndIgnoresTheCursorRoute() {
+        val seen = mutableListOf<Pair<String?, String?>>()
+        val reader = SignInReader(Agent.Grok) { url, code -> seen.add(url to code) }
+        reader.append("https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl\r\n".toByteArray())
+        assertTrue(seen.isEmpty())
+
+        val link = "https://auth.x.ai/device?user_code=ABCD-EFGH"
+        "Open this URL to sign in:\r\n  $link\r\nThen enter this code:\r\n  ABCD-EFGH\r\n".toByteArray()
+            .forEach { reader.append(byteArrayOf(it)) }
+        assertEquals(listOf(link to null, link to "ABCD-EFGH"), seen)
+    }
+
     @Test fun claudeReadsBrowserHandoffWithoutTreatingOAuthStateAsACode() {
         val link = "https://claude.ai/oauth/authorize?state=ABCD-12345"
         val seen = mutableListOf<Pair<String?, String?>>()

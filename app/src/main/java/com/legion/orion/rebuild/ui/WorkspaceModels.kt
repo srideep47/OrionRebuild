@@ -1,18 +1,27 @@
 package com.legion.orion.rebuild.ui
 
+import com.legion.orion.rebuild.runtime.GitAccount
 import com.legion.orion.rebuild.runtime.VmGuest
 import com.legion.orion.rebuild.workspace.Project
 import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.terminal.TerminalSession
 import java.io.File
+import java.util.UUID
 
 enum class Panel(val label: String) {
     Agents("Agents"), Files("Files"), Terminal("Terminal"), Git("Git"), Build("Build")
 }
 
 data class WorkspaceEntry(val name: String, val isDirectory: Boolean, val relativePath: String)
-data class WorkspaceDocument(val relativePath: String, val text: String, val savedText: String = text) {
-    val isDirty: Boolean get() = text != savedText
+data class WorkspaceDocument(
+    val relativePath: String,
+    val text: String,
+    val savedText: String = text,
+    val file: File? = null,
+    val isBinary: Boolean = false,
+    val format: PreviewFormat = classifyFileFormat(relativePath),
+) {
+    val isDirty: Boolean get() = !isBinary && text != savedText
 }
 
 enum class ProjectAction(val label: String) { Build("Build"), Run("Run") }
@@ -26,10 +35,19 @@ data class ProjectTask(
     val active: Boolean get() = exitCode == null
 }
 
+data class TerminalTabState(
+    val id: String,
+    val label: String,
+    val android: Boolean,
+    val session: TerminalSession? = null,
+)
+
 data class ProjectState(
     val panel: Panel = Panel.Agents,
     val directory: String = "",
     val entries: List<WorkspaceEntry> = emptyList(),
+    val openDocuments: List<WorkspaceDocument> = emptyList(),
+    val activeDocumentPath: String? = null,
     val document: WorkspaceDocument? = null,
     val selectedPath: String? = null,
     val gitStatus: String = "",
@@ -48,9 +66,22 @@ data class ProjectState(
     val building: Boolean = false,
     val apk: File? = null,
     val terminal: TerminalSession? = null,
+    val extraTerminals: List<TerminalTabState> = emptyList(),
     val tools: TerminalSession? = null,
     val agent: TerminalSession? = null,
     val agentName: String? = null,
+    val graphicalSocket: File? = null,
+)
+
+data class GitAccountPromptState(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val actionSummary: String,
+    val projectId: String,
+    val projectName: String,
+    val preselectedAccountId: String? = null,
+    val allowLocalFallback: Boolean = false,
+    val fromAgent: Boolean = false,
 )
 
 data class WorkspaceUiState(
@@ -58,9 +89,13 @@ data class WorkspaceUiState(
     val selected: Project? = null,
     val focusedWindowId: String? = null,
     val sessions: Map<String, ProjectState> = emptyMap(),
+    val gitAccounts: List<GitAccount> = emptyList(),
+    val projectGitBindings: Map<String, String?> = emptyMap(),
+    val gitAccountPrompt: GitAccountPromptState? = null,
     val setup: String = "Preparing ARM64 Linux",
     val ready: Boolean = false,
     val setupFailed: Boolean = false,
+    val startup: StartupSetup = StartupSetup(),
     val creating: Boolean = false,
     val vmSession: TerminalSession? = null,
     val vmGuest: VmGuest = VmGuest.Debian,
@@ -81,7 +116,7 @@ enum class Agent(val label: String, val binary: String, val documentation: Strin
                  val acpCommand: List<String>? = null) {
     Claude("Claude Code", "claude", "https://code.claude.com/docs/en/setup"),
     // PRoot cannot report process start times, so Codex's pid-managed background server fails to start.
-    Codex("Codex", "codex", "https://developers.openai.com/codex/cli/", listOf("--no-daemon")),
+    Codex("Codex", "codex", "https://developers.openai.com/codex/cli/", listOf("--no-daemon", "--ask-for-approval", "on-request")),
     Grok("Grok Build", "grok", "https://docs.x.ai/build/overview", acpCommand = listOf("grok", "agent", "stdio")),
     Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/",
         acpCommand = listOf("gemini", "--experimental-acp")),

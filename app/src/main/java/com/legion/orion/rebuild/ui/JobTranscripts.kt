@@ -23,6 +23,7 @@ internal class JobTranscripts(files: File) {
     }
 
     class Writer(private val file: File) : Closeable {
+        val id: String get() = file.name
         private var stream: FileOutputStream? = null
         private var size = 0
         private var disabled = false

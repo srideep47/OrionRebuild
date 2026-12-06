@@ -177,8 +177,8 @@ private fun NavigationKeys(
     height: Dp,
 ) {
     if (returnTitle != null) {
-        KeyButton(returnTitle, "Return to $returnTitle", onReturn, color = OrionColors.accent,
-            visualHeight = height, leading = { Icon(OrionIcons.ReturnKey, null, Modifier.size(16.dp), tint = OrionColors.accent) })
+        KeyButton(returnTitle, "Return to $returnTitle", onReturn, color = OrionColors.accentText,
+            visualHeight = height, leading = { Icon(OrionIcons.ReturnKey, null, Modifier.size(16.dp), tint = OrionColors.accentText) })
     }
     KeyButton(windowTitle, "Switch window, $windowTitle", onSwitchWindow, leading = windowIcon, visualHeight = height)
 }

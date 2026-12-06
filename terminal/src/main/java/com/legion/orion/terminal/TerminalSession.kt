@@ -180,6 +180,72 @@ class TerminalSession(
     }
 
     @Synchronized
+    fun outputSequence(): Long = outputEnd
+
+    /**
+     * Returns up to [maxLines] recent non-blank lines stripped of ANSI escape sequences for
+     * lightweight live window previews without attaching a full [TerminalView].
+     */
+    @Synchronized
+    fun liveScreenLines(maxLines: Int = 8): List<String> {
+        if (history.isEmpty() || maxLines <= 0) return emptyList()
+        val tailCap = 4096
+        val collected = ArrayList<ByteArray>()
+        var bytesCount = 0
+        val it = history.descendingIterator()
+        while (it.hasNext() && bytesCount < tailCap) {
+            val chunk = it.next()
+            collected.add(chunk)
+            bytesCount += chunk.size
+        }
+        val raw = ByteArray(bytesCount)
+        var offset = 0
+        for (i in collected.lastIndex downTo 0) {
+            val chunk = collected[i]
+            chunk.copyInto(raw, offset)
+            offset += chunk.size
+        }
+        val text = stripAnsiEscapes(String(raw, Charsets.UTF_8))
+        return text.lineSequence()
+            .map { it.trimEnd() }
+            .filter { it.isNotBlank() }
+            .toList()
+            .takeLast(maxLines)
+    }
+
+    private fun stripAnsiEscapes(input: String): String {
+        val sb = StringBuilder(input.length)
+        var i = 0
+        val n = input.length
+        while (i < n) {
+            val c = input[i]
+            if (c == '\u001B') {
+                i++
+                if (i < n && input[i] == '[') {
+                    i++
+                    while (i < n && input[i] !in '@'..'~') i++
+                    if (i < n) i++
+                } else if (i < n && input[i] == ']') {
+                    i++
+                    while (i < n && input[i] != '\u0007' && !(input[i] == '\u001B' && i + 1 < n && input[i + 1] == '\\')) i++
+                    if (i < n && input[i] == '\u0007') i++
+                    else if (i + 1 < n) i += 2
+                } else if (i < n) {
+                    i++
+                }
+            } else if (c == '\r') {
+                i++
+            } else if (c == '\n' || c >= ' ') {
+                sb.append(c)
+                i++
+            } else {
+                i++
+            }
+        }
+        return sb.toString()
+    }
+
+    @Synchronized
     override fun close() {
         closeRequested.set(true)
         PtyNative.wake(wakeFd)

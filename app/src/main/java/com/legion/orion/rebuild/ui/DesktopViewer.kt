@@ -34,11 +34,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.BufferedInputStream
@@ -51,15 +54,27 @@ import java.util.concurrent.ArrayBlockingQueue
 import kotlin.concurrent.thread
 
 @Composable
-internal fun DesktopViewer(socket: File, modifier: Modifier = Modifier) = key(socket) {
+internal fun DesktopViewer(
+    socket: File,
+    modifier: Modifier = Modifier,
+    name: String = "Ubuntu desktop",
+    showOrbit: Boolean = false,
+    resizeToView: Boolean = false,
+) = key(socket, resizeToView) {
     var display by remember { mutableStateOf<DesktopFramebufferView?>(null) }
-    var status by remember { mutableStateOf<String?>("Waiting for Ubuntu desktop") }
-    var rightClick by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>("Waiting for $name") }
+    var nextButton by remember { mutableIntStateOf(0) }
+    var controlsShown by remember { mutableStateOf(true) }
+    fun selectButton(button: Int) {
+        nextButton = if (nextButton == button) 0 else button
+        display?.nextPointerButton = nextButton
+    }
     Column(modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                 factory = { context ->
-                    DesktopFramebufferView(context, socket, { status = it }, { rightClick = false }).also { display = it }
+                    DesktopFramebufferView(context, socket, name, resizeToView, { status = it }, { nextButton = 0 })
+                        .also { display = it }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -74,17 +89,30 @@ internal fun DesktopViewer(socket: File, modifier: Modifier = Modifier) = key(so
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            // Floating-style controls from the Linux desktop design.
-            Spacer(Modifier.width(6.dp))
-            com.legion.orion.rebuild.ui.theme.PillButton("Keyboard", { display?.showKeyboard() }, enabled = status == null)
-            com.legion.orion.rebuild.ui.theme.PillButton(if (rightClick) "Tap to right-click" else "Right click", {
-                rightClick = !rightClick
-                display?.rightClickNext = rightClick
-            }, enabled = status == null,
-                style = if (rightClick) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
-            com.legion.orion.rebuild.ui.theme.PillButton("Scroll up", { display?.scroll(8) }, enabled = status == null)
-            com.legion.orion.rebuild.ui.theme.PillButton("Scroll down", { display?.scroll(16) }, enabled = status == null)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(4.dp))
+            com.legion.orion.rebuild.ui.theme.PillButton(if (controlsShown) "Hide controls" else "Controls",
+                { controlsShown = !controlsShown })
+            if (controlsShown) {
+                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "Keys" else "Keyboard", { display?.showKeyboard() },
+                    modifier = Modifier.semantics { contentDescription = "Keyboard" }, enabled = status == null)
+                com.legion.orion.rebuild.ui.theme.PillButton(if (nextButton == 4) "Tap to right-click" else "Right click",
+                    { selectButton(4) }, enabled = status == null,
+                    style = if (nextButton == 4) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
+                if (showOrbit) {
+                    com.legion.orion.rebuild.ui.theme.PillButton(if (nextButton == 2) "Drag to orbit" else "Orbit",
+                        { selectButton(2) }, enabled = status == null,
+                        style = if (nextButton == 2) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
+                }
+                val upLabel = if (showOrbit) "Zoom in" else "Scroll up"
+                val downLabel = if (showOrbit) "Zoom out" else "Scroll down"
+                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "+" else upLabel, { display?.scroll(8) },
+                    modifier = Modifier.semantics { contentDescription = upLabel }, enabled = status == null)
+                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "−" else downLabel, { display?.scroll(16) },
+                    modifier = Modifier.semantics { contentDescription = downLabel }, enabled = status == null)
+            }
         }
     }
 }
@@ -93,8 +121,10 @@ internal fun DesktopViewer(socket: File, modifier: Modifier = Modifier) = key(so
 private class DesktopFramebufferView(
     context: Context,
     path: File,
+    name: String,
+    private val resizeToView: Boolean,
     private val onStatus: (String?) -> Unit,
-    private val onRightClick: () -> Unit,
+    private val onPointerModeUsed: () -> Unit,
 ) : View(context) {
     private val path = path.canonicalFile.also {
         require(it.toPath().startsWith(context.filesDir.canonicalFile.toPath()))
@@ -109,13 +139,14 @@ private class DesktopFramebufferView(
     private var pointerY = 0
     private var buttons = 0
     private var lastMove = 0L
-    var rightClickNext = false
+    private val syncDesktopSize = Runnable { client?.viewportChanged(width, height) }
+    var nextPointerButton = 0
 
     init {
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true
-        contentDescription = "Ubuntu desktop display"
+        contentDescription = "$name display"
         setBackgroundColor(android.graphics.Color.BLACK)
     }
 
@@ -126,12 +157,23 @@ private class DesktopFramebufferView(
             path,
             { value -> post { if (client === connection) onStatus(value) } },
             ::postInvalidateOnAnimation,
+            resizeToView,
         )
         client = connection
+        connection.viewportChanged(width, height)
         connection.start()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (resizeToView) {
+            removeCallbacks(syncDesktopSize)
+            postDelayed(syncDesktopSize, 150)
+        }
+    }
+
     override fun onDetachedFromWindow() {
+        removeCallbacks(syncDesktopSize)
         client?.close()
         client = null
         pressedKeys.clear()
@@ -161,8 +203,9 @@ private class DesktopFramebufferView(
                 requestFocus()
                 locatePointer(event)
                 buttons = when {
-                    rightClickNext || event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> 4
+                    event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> 4
                     event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> 2
+                    nextPointerButton != 0 -> nextPointerButton
                     else -> 1
                 }
                 client?.pointer(pointerX, pointerY, buttons)
@@ -179,9 +222,9 @@ private class DesktopFramebufferView(
                 locatePointer(event)
                 client?.pointer(pointerX, pointerY, 0)
                 buttons = 0
-                if (rightClickNext) {
-                    rightClickNext = false
-                    onRightClick()
+                if (nextPointerButton != 0) {
+                    nextPointerButton = 0
+                    onPointerModeUsed()
                 }
                 if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
@@ -297,6 +340,7 @@ private class RfbConnection(
     private val path: File,
     private val status: (String?) -> Unit,
     private val invalidate: () -> Unit,
+    resizeToView: Boolean,
 ) {
     private val frameLock = Any()
     private var frame: Bitmap? = null
@@ -306,9 +350,14 @@ private class RfbConnection(
     private var socket: LocalSocket? = null
     @Volatile private var closed = false
     @Volatile private var outgoing: ArrayBlockingQueue<ByteArray>? = null
+    private val desktopResize = if (resizeToView) RfbDesktopResize { send(it) } else null
     private val reader = thread(start = false, isDaemon = true, name = "orion-desktop-reader", block = ::connect)
 
     fun start() = reader.start()
+
+    fun viewportChanged(width: Int, height: Int) {
+        desktopResize?.viewportChanged(width, height)
+    }
 
     fun close() {
         synchronized(connectionLock) { closed = true }
@@ -357,6 +406,7 @@ private class RfbConnection(
                 }
             } finally {
                 outgoing = null
+                desktopResize?.disconnected()
                 writer?.interrupt()
                 closeSocket(connection)
                 synchronized(connectionLock) { if (socket === connection) socket = null }
@@ -396,8 +446,9 @@ private class RfbConnection(
             repeat(3) { writeByte(0) }
             writeByte(2) // SetEncodings.
             writeByte(0)
-            writeShort(2)
+            writeShort(if (desktopResize != null) 3 else 2)
             writeInt(0) // Raw pixel rectangles.
+            if (desktopResize != null) writeInt(-308) // ExtendedDesktopSize and client resize requests.
             writeInt(-223) // DesktopSize resize notifications.
         })
     }
@@ -412,22 +463,24 @@ private class RfbConnection(
                     val rectangles = input.readUnsignedShort()
                     if (rectangles > 4096) throw IOException("Display update exceeds the rectangle limit")
                     var resized = false
+                    var pixelsReceived = false
                     repeat(rectangles) {
                         val x = input.readUnsignedShort()
                         val y = input.readUnsignedShort()
                         val w = input.readUnsignedShort()
                         val h = input.readUnsignedShort()
                         when (input.readInt()) {
-                            0 -> readRectangle(input, x, y, w, h)
-                            -223 -> {
-                                resize(w, h)
-                                resized = true
+                            0 -> {
+                                readRectangle(input, x, y, w, h)
+                                pixelsReceived = true
                             }
+                            -223 -> resized = resize(w, h) || resized
+                            -308 -> resized = readDesktopLayout(input, x, y, w, h) || resized
                             else -> throw IOException("Display sent an unsupported encoding")
                         }
                     }
                     invalidate()
-                    if (!displayed && rectangles > 0) {
+                    if (!displayed && pixelsReceived) {
                         status(null)
                         displayed = true
                     }
@@ -443,11 +496,33 @@ private class RfbConnection(
         }
     }
 
-    private fun resize(width: Int, height: Int) {
-        if (width !in 1..4096 || height !in 1..4096 || width * height > 4_194_304) {
+    private fun readDesktopLayout(input: DataInputStream, reason: Int, result: Int, width: Int, height: Int): Boolean {
+        val screens = input.readUnsignedByte()
+        input.discard(3)
+        val screen = if (screens == 1) {
+            val id = input.readInt()
+            input.discard(8) // Screen origin and dimensions.
+            RfbScreen(id, input.readInt())
+        } else {
+            input.discard(screens * 16)
+            null
+        }
+        val reply = reason == 1
+        val accepted = !reply || result == 0
+        val resized = accepted && resize(width, height)
+        desktopResize?.layoutReceived(DesktopResolution(width, height), screen, reply, accepted)
+        return resized
+    }
+
+    private fun resize(width: Int, height: Int): Boolean {
+        if (!DesktopResolution(width, height).supported) {
             throw IOException("Display resolution exceeds the viewer limit")
         }
-        synchronized(frameLock) { frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }
+        return synchronized(frameLock) {
+            if (frame?.width == width && frame?.height == height) return@synchronized false
+            frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            true
+        }
     }
 
     private fun readRectangle(input: DataInputStream, x: Int, y: Int, width: Int, height: Int) {

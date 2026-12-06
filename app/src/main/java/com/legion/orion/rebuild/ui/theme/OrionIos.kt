@@ -1,6 +1,8 @@
 package com.legion.orion.rebuild.ui.theme
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
@@ -28,9 +30,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -53,11 +56,14 @@ object PressHighlight : IndicationNodeFactory {
 }
 
 private class PressHighlightNode(private val source: InteractionSource) : androidx.compose.ui.Modifier.Node(), DrawModifierNode {
-    private var pressed = false
+    private val brightness = Animatable(0f)
 
     override fun onAttach() {
         coroutineScope.launch {
-            val active = mutableListOf<PressInteraction.Press>()
+            brightness.snapTo(0f)
+            val active = mutableSetOf<PressInteraction.Press>()
+            var pressed = false
+            var animation: Job? = null
             source.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> active += interaction
@@ -65,14 +71,23 @@ private class PressHighlightNode(private val source: InteractionSource) : androi
                     is PressInteraction.Cancel -> active -= interaction.press
                 }
                 val next = active.isNotEmpty()
-                if (next != pressed) { pressed = next; invalidateDraw() }
+                if (next != pressed) {
+                    pressed = next
+                    animation?.cancel()
+                    animation = launch {
+                        val alpha = if (next) .12f else 0f
+                        if (!ValueAnimator.areAnimatorsEnabled()) brightness.snapTo(alpha)
+                        else brightness.animateTo(alpha, if (next) OrionMotion.enter(75) else OrionMotion.exit(135))
+                    }
+                }
             }
         }
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (pressed) drawRect(Color.White.copy(alpha = .12f))
+        val alpha = brightness.value
+        if (alpha > 0f) drawRect(Color.White.copy(alpha = alpha))
     }
 }
 
@@ -96,8 +111,13 @@ fun OrionAlert(
     message: String? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.width(290.dp).shadow(24.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+    val motion = rememberOverlayMotion(onDismiss)
+    Dialog(onDismissRequest = { motion.dismiss() }) {
+        Column(Modifier.width(290.dp).graphicsLayer {
+            alpha = motion.progress.value
+            scaleX = .96f + alpha * .04f
+            scaleY = scaleX
+        }.shadow(24.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF2C2C2E))) {
             Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -112,12 +132,12 @@ fun OrionAlert(
             val side = actions.size == 2
             Hairline()
             if (side) Row(Modifier.fillMaxWidth().height(46.dp)) {
-                AlertButton(actions[0], Modifier.weight(1f).fillMaxHeight(), onDismiss)
+                AlertButton(actions[0], Modifier.weight(1f).fillMaxHeight(), motion)
                 Spacer(Modifier.width(.5.dp).fillMaxHeight().background(OrionColors.separator))
-                AlertButton(actions[1], Modifier.weight(1f).fillMaxHeight(), onDismiss)
+                AlertButton(actions[1], Modifier.weight(1f).fillMaxHeight(), motion)
             } else actions.forEachIndexed { i, action ->
                 if (i > 0) Hairline()
-                AlertButton(action, Modifier.fillMaxWidth().height(46.dp), onDismiss)
+                AlertButton(action, Modifier.fillMaxWidth().height(46.dp), motion)
             }
         }
     }
@@ -127,15 +147,15 @@ fun OrionAlert(
 private fun Hairline() = Spacer(Modifier.fillMaxWidth().height(.5.dp).background(OrionColors.separator))
 
 @Composable
-private fun AlertButton(action: AlertAction, modifier: Modifier, dismiss: () -> Unit) {
-    Box(modifier.clickable(enabled = action.enabled, role = Role.Button) { dismiss(); action.onClick() },
+private fun AlertButton(action: AlertAction, modifier: Modifier, motion: OverlayMotion) {
+    Box(modifier.clickable(enabled = action.enabled && !motion.closing, role = Role.Button) { motion.dismiss(action.onClick) },
         contentAlignment = Alignment.Center) {
         Text(action.label, style = OrionType.body.copy(fontSize = 17.sp,
             fontWeight = if (action.primary) FontWeight.SemiBold else FontWeight.Normal),
             color = when {
                 !action.enabled -> OrionColors.secondaryLabel
-                action.destructive -> OrionColors.failed
-                else -> OrionColors.accent
+                action.destructive -> OrionColors.failedText
+                else -> OrionColors.accentText
             })
     }
 }

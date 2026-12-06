@@ -16,7 +16,9 @@ internal data class SignInPlan(val kind: SignInKind, val command: String, val cr
 
 internal fun Agent.signInPlan(): SignInPlan = when (this) {
     Agent.Codex -> SignInPlan(SignInKind.DeviceCode, "exec codex login --device-auth", listOf("root/.codex/auth.json"))
-    Agent.Grok -> SignInPlan(SignInKind.DeviceCode, "exec grok login --device-auth", listOf("root/.grok/auth.json"))
+    // Keep Grok's device flow non-interactive while Orion reads and presents its browser handoff.
+    Agent.Grok -> SignInPlan(SignInKind.DeviceCode,
+        "set -o pipefail\ngrok login --device-auth </dev/null 2>&1 | cat", listOf("root/.grok/auth.json"))
     Agent.Claude -> SignInPlan(SignInKind.PasteCode, "exec claude auth login --claudeai",
         listOf("root/.claude/.credentials.json", "root/.claude/credentials.json"))
     Agent.Gemini -> SignInPlan(SignInKind.Interactive, "exec gemini", listOf("root/.gemini/oauth_creds.json"))
@@ -60,8 +62,8 @@ internal class SignInReader(private val agent: Agent, private val onChange: (url
             .replace(CSI, " ")
         val nextUrl = url ?: URL.findAll(plain).map { it.value.trimEnd('.', ',', ')', ']') }.firstOrNull(::isSignInUrl)
         val withoutUrls = plain.replace(URL, " ")
-        val nextCode = code ?: if (agent.signInPlan().kind == SignInKind.DeviceCode) {
-            CODE.find(withoutUrls)?.value ?: LABELED_CODE.find(withoutUrls)?.groupValues?.get(1)
+        val nextCode = if (agent.signInPlan().kind == SignInKind.DeviceCode) {
+            code ?: CODE.find(withoutUrls)?.value ?: LABELED_CODE.find(withoutUrls)?.groupValues?.get(1)
         } else null
         if (nextUrl != url || nextCode != code) {
             url = nextUrl
@@ -73,7 +75,7 @@ internal class SignInReader(private val agent: Agent, private val onChange: (url
     private fun isSignInUrl(value: String): Boolean {
         val uri = runCatching { URI(value) }.getOrNull() ?: return false
         val host = uri.host?.lowercase() ?: return false
-        if (uri.userInfo != null || host.startsWith("docs.") || host.startsWith("developers.")) return false
+        if (uri.scheme != "https" || uri.userInfo != null || host.startsWith("docs.") || host.startsWith("developers.")) return false
         val domains = when (agent) {
             Agent.Codex -> listOf("openai.com", "chatgpt.com")
             Agent.Grok -> listOf("x.ai", "grok.com", "x.com")

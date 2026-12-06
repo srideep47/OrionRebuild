@@ -1,6 +1,11 @@
 package com.legion.orion.rebuild.ui
 
+import androidx.compose.animation.animateColorAsState
+
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
@@ -22,6 +27,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -33,10 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -61,7 +70,12 @@ import com.legion.orion.rebuild.workspace.Project
 import com.legion.orion.terminal.TerminalSession
 
 /** What a tool window needs from the shell: its name for the key bar and a way to open Overview. */
-internal data class WindowNav(val title: String, val overview: () -> Unit)
+internal data class WindowNav(
+    val title: String,
+    val overview: () -> Unit,
+    val returnTitle: String? = null,
+    val onReturn: () -> Unit = {},
+)
 internal val LocalWindowNav = staticCompositionLocalOf<WindowNav?> { null }
 
 internal fun hideKeyboard(view: View) {
@@ -82,11 +96,11 @@ internal fun ToolTitle(
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    // In a v3 project the header names the project and the tab names the tool: keep only the detail and actions.
     if (LocalProjectFrame.current) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(subtitle?.takeIf { it.isNotBlank() } ?: "", Modifier.weight(1f),
+            leading?.invoke()
+            Text(subtitle?.takeIf { it.isNotBlank() } ?: title, Modifier.weight(1f),
                 style = if (monoSubtitle) OrionType.code.copy(fontSize = 13.sp, color = OrionColors.secondaryLabel)
                     else OrionType.secondary.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             trailing()
@@ -108,7 +122,8 @@ internal fun ToolTitle(
 
 @Composable
 internal fun ToolChip(label: String, onClick: () -> Unit, selected: Boolean = false, leading: (@Composable () -> Unit)? = null) {
-    Row(Modifier.height(36.dp).clip(OrionShapes.pill).background(if (selected) OrionColors.label else OrionColors.surface2)
+    val fill by animateColorAsState(if (selected) OrionColors.label else OrionColors.surface2, OrionMotion.move(155), label = "Tool selection")
+    Row(Modifier.height(36.dp).clip(OrionShapes.pill).background(fill)
         .clickable(role = Role.Button, onClick = onClick)
         .padding(start = if (leading != null) 6.dp else 14.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -119,19 +134,19 @@ internal fun ToolChip(label: String, onClick: () -> Unit, selected: Boolean = fa
 
 /** A rounded surface1 card that fills the window width, as used for lists and panes in the designs. */
 @Composable
-private fun Pane(modifier: Modifier = Modifier, color: Color = OrionColors.surface1, content: @Composable ColumnScope.() -> Unit) {
+internal fun Pane(modifier: Modifier = Modifier, color: Color = OrionColors.surface1, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(color), content = content)
 }
 
 @Composable
-private fun RowDivider(start: Int = 54) {
+internal fun RowDivider(start: Int = 54) {
     Spacer(Modifier.fillMaxWidth().padding(start = start.dp).height(.5.dp).background(OrionColors.separator))
 }
 
 @Composable
 private fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier, primary: Boolean, enabled: Boolean = true) {
     Box(modifier.height(52.dp).clip(RoundedCornerShape(18.dp))
-        .background(if (!enabled) OrionColors.surface2 else if (primary) OrionColors.accent else OrionColors.surface2)
+        .background(if (!enabled) OrionColors.surface2 else if (primary) OrionColors.accentFill else OrionColors.surface2)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, style = OrionType.rowTitle.copy(fontSize = 17.sp),
             color = if (enabled) OrionColors.label else OrionColors.secondaryLabel, maxLines = 1)
@@ -142,7 +157,7 @@ private fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier, pr
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
                         primary: Boolean, enabled: Boolean = true) {
     Box(Modifier.size(48.dp).clip(CircleShape)
-        .background(if (!enabled) OrionColors.surface2 else if (primary) OrionColors.accent else OrionColors.surface3)
+        .background(if (!enabled) OrionColors.surface2 else if (primary) OrionColors.accentFill else OrionColors.surface3)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) OrionColors.label else OrionColors.secondaryLabel)
@@ -211,14 +226,14 @@ internal fun parseNumstat(text: String): Map<String, Pair<Int, Int>> {
     return totals
 }
 
-private fun letterColor(letter: String) = when (letter) {
+internal fun letterColor(letter: String) = when (letter) {
     "A", "U" -> OrionColors.finished
     "D", "!" -> OrionColors.failed
     "R" -> OrionColors.accentText
     else -> OrionColors.needsYou
 }
 
-private fun fileBadge(name: String): Pair<String, Color> {
+internal fun fileBadge(name: String): Pair<String, Color> {
     val ext = name.substringAfterLast('.', "").lowercase()
     val color = when (ext) {
         "py", "js", "mjs", "cjs", "jsx" -> Color(0xFFFFD60A)
@@ -232,371 +247,91 @@ private fun fileBadge(name: String): Pair<String, Color> {
     return ext.take(3).ifEmpty { "·" } to color
 }
 
-// ---------------------------------------------------------------------------------------------
-// Files
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FilesWindow(state: ProjectState, model: WorkspaceViewModel, projects: List<Project>, projectId: String?) {
-    val origin = LocalActionWindow.current
-    if (state.document != null) {
-        EditorWindow(state, model, projects.nameOf(projectId))
-        return
-    }
-    val projectName = projects.nameOf(projectId)
-    var query by rememberSaveable { mutableStateOf("") }
-    var changedOnly by rememberSaveable { mutableStateOf(false) }
-    var addMenu by remember { mutableStateOf(false) }
-    var create by remember { mutableStateOf<String?>(null) }
-    var rename by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    var delete by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    var actionsFor by remember { mutableStateOf<String?>(null) }
-    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), { uris -> model.importFiles(uris, origin) })
-    LaunchedEffect(Unit) { if (state.gitStatus.isBlank()) model.refreshGit(origin = origin) }
-    val git = remember(state.gitStatus) { parseGitStatus(state.gitStatus) }
-    val changes = remember(git) { git.files.associateBy { it.path.trimEnd('/') } }
-    val openRoot = { changedOnly = false; model.openEntry(WorkspaceEntry(projectName, true, ""), origin = origin) }
-    Column(Modifier.fillMaxSize()) {
-        val launch = LocalLaunch.current
-        var openHere by remember { mutableStateOf(false) }
-        ToolTitle("Files", "~/" + listOfNotNull(projectId?.takeIf { it.startsWith("dir:") }?.removePrefix("dir:"),
-            state.directory.ifEmpty { null }).joinToString("/")) {
-            if (launch != null) Box {
-                ShellIcon(OrionIcons.Terminal, "Open this folder in an app", { openHere = true }, fill = Color.Transparent)
-                if (openHere) OrionContextMenu(buildList {
-                    add(OrionMenuAction("Open in Terminal", {
-                        openHere = false
-                        model.folderAt(projectId, state.directory)?.let { launch(WindowType.Terminal, it.id, null, false) }
-                    }, OrionIcons.Terminal, dividerAfter = true))
-                    listOf(Agent.Claude, Agent.Codex, Agent.Antigravity, Agent.Gemini, Agent.Grok).forEach { agent ->
-                        add(OrionMenuAction("Open with ${agent.label.removeSuffix(" CLI")}", {
-                            openHere = false
-                            model.folderAt(projectId, state.directory)?.let { launch(WindowType.Agent, it.id, agent.name, false) }
-                        }, OrionIcons.AgentTools))
-                    }
-                }, { openHere = false })
-            }
-            ShellIcon(OrionIcons.Reload, "Refresh", { model.refreshFiles(origin = origin); model.refreshGit(origin = origin) }, fill = Color.Transparent)
-            Box {
-                ShellIcon(OrionIcons.Add, "New file or folder", { addMenu = true }, fill = Color.Transparent)
-                if (addMenu) OrionContextMenu(listOf(
-                    OrionMenuAction("New file", { create = "New file" }, OrionIcons.Editor),
-                    OrionMenuAction("New folder", { create = "New folder" }, OrionIcons.Files),
-                    OrionMenuAction("Import from phone", { importFiles.launch(arrayOf("*/*")) }, OrionIcons.Download),
-                ), { addMenu = false })
-            }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToolChip(projectName, openRoot, selected = !changedOnly,
-                leading = { ProjectMark(projects, projectId, TileSize.Overview) })
-            ToolChip("Changed ${git.files.size}", { changedOnly = !changedOnly }, selected = changedOnly)
-            ToolChip("Phone storage", { importFiles.launch(arrayOf("*/*")) })
-        }
-        if (!changedOnly) {
-            val parts = state.directory.split('/').filter(String::isNotEmpty)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Crumb(projectName, parts.isEmpty(), openRoot)
-                parts.forEachIndexed { i, part ->
-                    Text("  /  ", style = OrionType.code.copy(color = OrionColors.secondaryLabel))
-                    Crumb(part, i == parts.lastIndex) { model.openEntry(WorkspaceEntry(part, true, parts.take(i + 1).joinToString("/")), origin = origin) }
-                }
-            }
-        } else Spacer(Modifier.height(8.dp))
-        val rows = if (changedOnly) git.files.map { WorkspaceEntry(it.path.trimEnd('/').substringAfterLast('/'), it.path.endsWith("/"), it.path.trimEnd('/')) }
-            else state.entries
-        val needle = query.trim()
-        val shown = rows.filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(OrionColors.surface1),
-            state = windowListState("files:" + state.directory, ready = state.entries.isNotEmpty())) {
-            if (shown.isEmpty()) item {
-                Text(when {
-                    needle.isNotEmpty() -> "Nothing here matches “$needle”."
-                    changedOnly -> "No changes. Edits you and your agents make appear here."
-                    else -> "This folder is empty."
-                }, Modifier.padding(18.dp), style = OrionType.secondary.copy(fontSize = 15.sp))
-            }
-            itemsIndexed(shown, key = { _, e -> e.relativePath }) { i, entry ->
-                Box {
-                    FileRow(entry, changes, showPath = changedOnly, open = { model.openEntry(entry, origin = origin) },
-                        actions = { actionsFor = entry.relativePath })
-                    if (actionsFor == entry.relativePath) OrionContextMenu(listOf(
-                        OrionMenuAction("Open", { model.openEntry(entry, origin = origin) }, OrionIcons.OpenWindow),
-                        OrionMenuAction("Rename", { rename = entry }, OrionIcons.Editor, dividerAfter = true),
-                        OrionMenuAction("Delete", { delete = entry }, OrionIcons.Delete, destructive = true),
-                    ), { actionsFor = null })
-                }
-                if (i < shown.lastIndex) RowDivider()
-            }
-        }
-        SearchBox(query, { query = it }, "Search names in $projectName",
-            Modifier.fillMaxWidth().padding(vertical = 6.dp))
-    }
-    create?.let { title ->
-        TextPrompt(title, "Name", "Create", { create = null }, code = true) {
-            create = null
-            model.newEntry(it, title == "New folder", origin = origin)
-        }
-    }
-    rename?.let { entry ->
-        TextPrompt("Rename ${entry.name}", "New name", "Rename", { rename = null }, code = true) {
-            rename = null
-            model.rename(entry, it, origin = origin)
-        }
-    }
-    delete?.let { entry ->
-        OrionAlert("Delete ${entry.name}?", { delete = null }, listOf(
-            AlertAction("Cancel", {}),
-            AlertAction("Delete", { model.delete(entry, origin = origin) }, destructive = true),
-        ), message = if (entry.isDirectory) "The folder and everything in it will be deleted." else "The file will be deleted.")
-    }
-}
-
-@Composable
-private fun Crumb(label: String, current: Boolean, onClick: () -> Unit) {
-    Text(label, Modifier.clickable(enabled = !current, role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
-        style = OrionType.code.copy(fontSize = 14.sp, color = if (current) OrionColors.label else OrionColors.accent), maxLines = 1)
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FileRow(entry: WorkspaceEntry, changes: Map<String, GitFile>, showPath: Boolean, open: () -> Unit, actions: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        .combinedClickable(role = Role.Button, onClick = open, onLongClickLabel = "File actions", onLongClick = actions)
-        .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (entry.isDirectory) {
-            Box(Modifier.width(28.dp)) { Icon(OrionIcons.Files, null, Modifier.size(22.dp), tint = Color(0xFF64B5FF)) }
-        } else {
-            val (label, color) = fileBadge(entry.name)
-            Text(label, Modifier.width(28.dp), style = OrionType.code.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = color, maxLines = 1)
-        }
-        Text(if (showPath) entry.relativePath else entry.name, Modifier.weight(1f),
-            style = if (entry.isDirectory) OrionType.body.copy(fontSize = 16.sp) else OrionType.code.copy(fontSize = 14.5.sp),
-            color = OrionColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (entry.isDirectory) {
-            val inside = changes.keys.count { it.startsWith(entry.relativePath + "/") }
-            if (inside > 0) Text("$inside changed", style = OrionType.secondary.copy(fontSize = 13.sp, color = OrionColors.needsYouText))
-            Text("›", style = OrionType.body.copy(fontSize = 22.sp, color = OrionColors.secondaryLabel))
-        } else changes[entry.relativePath]?.let { change ->
-            Text(change.letter, style = OrionType.code.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = letterColor(change.letter))
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Editor
-
-@Composable
-internal fun EditorWindow(state: ProjectState, model: WorkspaceViewModel, projectName: String) {
-    val origin = LocalActionWindow.current
-    val document = state.document ?: return
-    val view = LocalView.current
-    val nav = LocalWindowNav.current
-    var discard by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    val close: () -> Unit = { if (document.isDirty) discard = true else model.closeDocument(origin = origin) }
-    BackHandler(onBack = close)
-    var value by remember(document.relativePath) { mutableStateOf(TextFieldValue(document.text)) }
-    LaunchedEffect(document.text) {
-        if (value.text != document.text) {
-            val end = minOf(value.selection.end, document.text.length)
-            value = TextFieldValue(document.text, TextRange(end))
-        }
-    }
-    val history = remember(document.relativePath) { ArrayDeque<TextFieldValue>() }
-    fun change(next: TextFieldValue) {
-        if (next.text != value.text) {
-            history.addLast(value)
-            if (history.size > 200) history.removeFirst()
-            model.edit(next.text, origin = origin)
-        }
-        value = next
-    }
-    val keyboard = rememberKeyboardVisible()
-    val name = document.relativePath.substringAfterLast('/')
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.weight(1f)) {
-                Row(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(OrionColors.surface2)
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(name, Modifier.weight(1f, fill = false), style = OrionType.code.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                        color = OrionColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (document.isDirty) Box(Modifier.size(8.dp).background(OrionColors.label, CircleShape).semantics { contentDescription = "Unsaved" })
-                }
-            }
-            if (document.isDirty) PillButton("Save", { model.save(origin = origin) }, style = PillStyle.Primary)
-            Box {
-                ShellIcon(OrionIcons.More, "File actions", { menu = true }, fill = Color.Transparent)
-                if (menu) OrionContextMenu(listOf(
-                    OrionMenuAction("Save", { model.save(origin = origin) }, OrionIcons.Check),
-                    OrionMenuAction("Close file", close, OrionIcons.CloseWindow),
-                ), { menu = false })
-            }
-        }
-        Text((listOf(projectName) + document.relativePath.split('/')).joinToString(" / "),
-            Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            style = OrionType.code.copy(fontSize = 12.5.sp, color = OrionColors.secondaryLabel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
-            CodeEditor(value, ::change, document.relativePath)
-        }
-        if (keyboard) {
-            KeyBar(OrionKeyTool.Editor, nav?.title ?: name, onSwitchWindow = { nav?.overview?.invoke() },
-                onHide = { hideKeyboard(view) }, onKey = { stroke ->
-                    when (stroke.key) {
-                        "Undo" -> history.removeLastOrNull()?.let { previous -> value = previous; model.edit(previous.text, origin = origin) }
-                        "ArrowLeft" -> value = value.copy(selection = TextRange((value.selection.min - 1).coerceAtLeast(0)))
-                        "ArrowRight" -> value = value.copy(selection = TextRange((value.selection.max + 1).coerceAtMost(value.text.length)))
-                        else -> change(value.insert(if (stroke.key == "Tab") "    " else stroke.key))
-                    }
-                }, windowIcon = { Icon(OrionIcons.Editor, null, Modifier.size(16.dp), tint = OrionColors.label) })
-        } else {
-            val line = value.text.take(value.selection.start).count { it == '\n' } + 1
-            val column = value.selection.start - (value.text.lastIndexOf('\n', value.selection.start - 1) + 1) + 1
-            Text("Ln $line, Col $column · ${value.text.count { it == '\n' } + 1} lines", Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                style = OrionType.secondary.copy(fontSize = 12.sp))
-        }
-    }
-    if (discard) OrionAlert("Discard unsaved edits?", { discard = false }, listOf(
-        AlertAction("Keep editing", {}, primary = true),
-        AlertAction("Discard", { model.closeDocument(origin = origin) }, destructive = true),
-    ))
-}
-
-private fun TextFieldValue.insert(text: String): TextFieldValue {
-    val start = selection.min
-    val next = this.text.replaceRange(start, selection.max, text)
-    return TextFieldValue(next, TextRange(start + text.length))
-}
-
-/**
- * Code needs exact characters and no word suggestions. The password variation is the input type keyboards
- * reliably honour for that; the text itself stays visible because no visual mask is applied.
- */
-private val EditorKeyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
-    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
-
-/** Monospaced code with line numbers that stay aligned when long lines wrap. */
-@Composable
-private fun CodeEditor(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, path: String) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val highlight = remember(path) { SyntaxHighlight(path.substringAfterLast('.', "").lowercase()) }
-    val style = OrionType.code.copy(fontSize = 13.5.sp, lineHeight = 21.sp, color = OrionColors.label)
-    val density = LocalDensity.current
-    val text = value.text
-    val lines = remember(text) { text.count { it == '\n' } + 1 }
-    val gutter = (lines.toString().length * 9 + 14).dp
-    // The field fills at least the pane, so a tap below the last line still places the cursor.
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val paneHeight = maxHeight
-    Row(Modifier.fillMaxSize().verticalScroll(windowScrollState("editor:$path")).padding(start = 4.dp, top = 12.dp, bottom = 12.dp)) {
-        val result = layout
-        if (result != null && lines <= 5000 && result.layoutInput.text.length == text.length) {
-            Column(Modifier.width(gutter)) {
-                var start = 0
-                for (i in 1..lines) {
-                    val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
-                    val first = result.getLineForOffset(start)
-                    val last = result.getLineForOffset(end)
-                    val height = with(density) { (result.getLineBottom(last) - result.getLineTop(first)).toDp() }
-                    val current = value.selection.start in start..end
-                    Box(Modifier.fillMaxWidth().height(height).padding(end = 8.dp), contentAlignment = Alignment.TopEnd) {
-                        Text("$i", style = style.copy(color = if (current) OrionColors.label else OrionColors.secondaryLabel.copy(alpha = .45f)))
-                    }
-                    start = end + 1
-                }
-            }
-        } else Spacer(Modifier.width(gutter))
-        BasicTextField(value, onChange, Modifier.weight(1f).heightIn(min = paneHeight - 24.dp).padding(end = 12.dp), textStyle = style,
-            cursorBrush = SolidColor(OrionColors.accent), keyboardOptions = EditorKeyboard,
-            visualTransformation = highlight, onTextLayout = { layout = it })
-    }
-    }
-}
-
-/** Light, language-agnostic highlighting: comments, strings, numbers, keywords, types and calls. */
-private class SyntaxHighlight(private val ext: String) : VisualTransformation {
-    private val plain = ext in setOf("", "txt", "md", "log", "csv")
-    private val hashComments = ext in setOf("py", "sh", "bash", "yml", "yaml", "toml", "rb", "conf", "cfg", "mk", "dockerfile")
-    private val pattern = Regex(
-        (if (hashComments) "(#[^\\n]*)" else "(//[^\\n]*|/\\*[\\s\\S]*?\\*/)") +
-            "|(\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')" +
-            "|(@[A-Za-z_]\\w*)|(\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_]\\w*)")
-
-    override fun filter(text: AnnotatedString): TransformedText {
-        if (plain || text.length > 120_000) return TransformedText(text, OffsetMapping.Identity)
-        val source = text.text
-        val styled = buildAnnotatedString {
-            append(source)
-            for (match in pattern.findAll(source)) {
-                val range = match.range
-                val color = when {
-                    match.groups[1] != null -> OrionColors.comment
-                    match.groups[2] != null -> OrionColors.string
-                    match.groups[3] != null -> OrionColors.decorator
-                    match.groups[4] != null -> OrionColors.decorator
-                    else -> {
-                        val word = match.value
-                        when {
-                            word in keywords -> OrionColors.keyword
-                            word.first().isUpperCase() -> OrionColors.type
-                            source.getOrNull(range.last + 1) == '(' -> OrionColors.function
-                            else -> null
-                        }
-                    }
-                } ?: continue
-                addStyle(SpanStyle(color = color), range.first, range.last + 1)
-            }
-        }
-        return TransformedText(styled, OffsetMapping.Identity)
-    }
-
-    override fun equals(other: Any?) = other is SyntaxHighlight && other.ext == ext
-    override fun hashCode() = ext.hashCode()
-
-    private companion object {
-        val keywords = setOf(
-            "abstract", "and", "as", "async", "await", "break", "case", "catch", "class", "const", "continue", "data",
-            "def", "default", "del", "do", "elif", "else", "enum", "except", "export", "extends", "false", "False", "final",
-            "finally", "fn", "for", "from", "fun", "func", "function", "if", "impl", "implements", "import", "in", "interface",
-            "internal", "is", "lambda", "let", "match", "mut", "new", "None", "not", "null", "object", "or", "override",
-            "package", "pass", "private", "protected", "pub", "public", "raise", "return", "self", "static", "struct",
-            "super", "switch", "this", "throw", "true", "True", "try", "type", "typedef", "use", "val", "var", "void",
-            "when", "while", "with", "yield", "int", "char", "float", "double", "long", "bool", "boolean", "string", "include",
-            "then", "fi", "esac", "done", "echo", "local", "sizeof", "unsigned", "#include", "struct", "go", "defer",
-        )
-    }
-}
+// FilesWindow & EditorWindow live in ToolWindowsFilesEditor.kt so Files and multi-tab Editor run independently.
 
 // ---------------------------------------------------------------------------------------------
 // Terminal
 
 @Composable
-internal fun TerminalWindow(session: TerminalSession?, restart: () -> Unit, androidShell: () -> Unit) {
+internal fun TerminalWindow(
+    session: TerminalSession?,
+    restart: () -> Unit,
+    androidShell: () -> Unit,
+    extraTabs: List<TerminalTabState> = emptyList(),
+    onAddTab: ((Boolean) -> Unit)? = null,
+    onCloseTab: ((String) -> Unit)? = null,
+) {
     var menu by remember { mutableStateOf(false) }
+    var activeTabId by rememberSaveable { mutableStateOf("main") }
+    LaunchedEffect(extraTabs) {
+        if (activeTabId != "main" && extraTabs.none { it.id == activeTabId }) activeTabId = "main"
+    }
+    val activeSession = if (activeTabId == "main") session
+    else extraTabs.firstOrNull { it.id == activeTabId }?.session ?: session
+
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToolChip(if (session == null) "No shell" else "bash", {}, selected = session != null)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ToolChip(if (session == null) "No shell" else "bash", { activeTabId = "main" }, selected = activeTabId == "main")
+            extraTabs.forEachIndexed { idx, tab ->
+                Row(
+                    Modifier.height(36.dp).clip(OrionShapes.pill)
+                        .background(if (activeTabId == tab.id) OrionColors.label else OrionColors.surface2)
+                        .clickable { activeTabId = tab.id }
+                        .padding(start = 12.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "${tab.label} ${idx + 2}",
+                        style = OrionType.rowTitle.copy(fontSize = 13.5.sp),
+                        color = if (activeTabId == tab.id) Color.Black else OrionColors.label,
+                        maxLines = 1,
+                    )
+                    if (onCloseTab != null) {
+                        Box(
+                            Modifier.size(24.dp).clip(CircleShape).clickable {
+                                if (activeTabId == tab.id) activeTabId = "main"
+                                onCloseTab(tab.id)
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(OrionIcons.CloseWindow, "Close tab", Modifier.size(12.dp),
+                                tint = if (activeTabId == tab.id) Color.Black else OrionColors.secondaryLabel)
+                        }
+                    }
+                }
+            }
             Box {
                 ToolChip("+", { menu = true })
                 if (menu) OrionContextMenu(listOf(
-                    OrionMenuAction("New Linux shell here", restart, OrionIcons.Terminal),
-                    OrionMenuAction("Android shell here", androidShell, OrionIcons.Phone),
+                    OrionMenuAction("New Linux shell tab", {
+                        if (onAddTab != null && session != null) { onAddTab(false) } else restart()
+                    }, OrionIcons.Terminal),
+                    OrionMenuAction("New Android shell tab", {
+                        if (onAddTab != null && session != null) { onAddTab(true) } else androidShell()
+                    }, OrionIcons.Phone),
                 ), { menu = false })
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
-            if (session == null) {
-                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No shell is running in this window.", style = OrionType.secondary.copy(fontSize = 15.sp))
+            if (activeSession == null) {
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        if (activeTabId == "main") "No shell is running in this window." else "Starting shell tab…",
+                        style = OrionType.secondary.copy(fontSize = 15.sp),
+                    )
                     Spacer(Modifier.height(12.dp))
-                    PillButton("Start a shell", restart, style = PillStyle.Primary)
+                    if (activeTabId == "main") PillButton("Start a shell", restart, style = PillStyle.Primary)
                 }
-            } else TerminalContent(session, Modifier.fillMaxSize())
+            } else TerminalContent(activeSession, Modifier.fillMaxSize())
         }
     }
 }
@@ -606,15 +341,74 @@ internal fun TerminalWindow(session: TerminalSession?, restart: () -> Unit, andr
 // ---------------------------------------------------------------------------------------------
 // Git
 
+internal data class DiffHunk(val header: String, val lines: List<String>)
+internal data class DiffFile(val path: String, val hunks: List<DiffHunk>)
+
+internal fun parseUnifiedDiff(raw: String): List<DiffFile> {
+    if (raw.isBlank()) return emptyList()
+    val files = mutableListOf<DiffFile>()
+    var curPath: String? = null
+    var curHunks = mutableListOf<DiffHunk>()
+    var curHeader: String? = null
+    var curLines = mutableListOf<String>()
+    fun flushHunk() {
+        val h = curHeader ?: return
+        curHunks.add(DiffHunk(h, curLines.toList()))
+        curHeader = null
+        curLines = mutableListOf()
+    }
+    fun flushFile() {
+        flushHunk()
+        val p = curPath ?: return
+        files.add(DiffFile(p, curHunks.toList()))
+        curPath = null
+        curHunks = mutableListOf()
+    }
+    for (line in raw.lineSequence()) {
+        when {
+            line.startsWith("diff --git ") -> {
+                flushFile()
+                curPath = line.substringAfter(" b/", line.substringAfterLast(' '))
+            }
+            line.startsWith("+++ ") -> {
+                val p = line.removePrefix("+++ ").removePrefix("b/").trim()
+                if (p != "/dev/null") curPath = p
+            }
+            line.startsWith("@@") -> {
+                flushHunk()
+                curHeader = line
+            }
+            curHeader != null -> curLines.add(line)
+        }
+    }
+    flushFile()
+    return files
+}
+
 @Composable
 internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
     val origin = LocalActionWindow.current
+    val workspace by model.state.collectAsStateWithLifecycle()
+    val projectId = origin?.projectId ?: workspace.selected?.id.orEmpty()
+    val projectName = origin?.projectId?.let { id -> workspace.projects.firstOrNull { it.id == id }?.name }
+        ?: workspace.selected?.name ?: "Project"
+    val (pinnedAccount, accountSummary) = remember(workspace.gitAccounts, workspace.projectGitBindings, projectId) {
+        resolveProjectGitSummary(workspace.gitAccounts, workspace.projectGitBindings[projectId])
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var message by rememberSaveable { mutableStateOf("") }
+    var newBranchPrompt by remember { mutableStateOf(false) }
+    var revertTarget by remember { mutableStateOf<String?>(null) }
+    var reviewNoteFor by remember { mutableStateOf<String?>(null) }
+    var showAccountPicker by remember { mutableStateOf(false) }
+    var showAccountsManager by remember { mutableStateOf(false) }
+    var gitMenu by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { model.refreshGit(origin = origin) }
     val git = remember(state.gitStatus) { parseGitStatus(state.gitStatus) }
     val numbers = remember(state.gitNumstat) { parseNumstat(state.gitNumstat) }
+    val diffFiles = remember(state.gitDiff) { parseUnifiedDiff(state.gitDiff) }
     val busy = state.gitBusy
+    val isRepo = git.branch.isNotBlank() || state.gitStatus.isNotBlank() || state.gitLog.isNotBlank() || state.gitBranches.isNotBlank()
     val subtitle = listOfNotNull(
         git.branch.ifBlank { null },
         if (git.ahead > 0) "↑${git.ahead} to push" else null,
@@ -630,18 +424,94 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                     PillButton(if (git.ahead > 0) "Push ${git.ahead}" else "Push", { model.push(origin = origin) },
                         style = if (git.ahead > 0) PillStyle.Primary else PillStyle.Neutral, enabled = !busy)
                 } else ShellIcon(OrionIcons.Reload, "Refresh", { model.refreshGit(origin = origin) }, fill = Color.Transparent)
+                Box {
+                    ShellIcon(OrionIcons.More, "Git actions", { gitMenu = true }, fill = Color.Transparent)
+                    if (gitMenu) OrionContextMenu(
+                        buildList {
+                            add(OrionMenuAction("Switch project account…", { gitMenu = false; showAccountPicker = true }, OrionIcons.Git))
+                            add(OrionMenuAction("Manage & add Git accounts…", { gitMenu = false; showAccountsManager = true }, OrionIcons.Add, dividerAfter = true))
+                            if (isRepo) {
+                                add(OrionMenuAction("Fetch remotes", { gitMenu = false; model.fetch(origin = origin) }, OrionIcons.Reload))
+                                add(OrionMenuAction("Push with account…", { gitMenu = false; model.push(origin = origin, forceAccountPicker = true) }, OrionIcons.OpenWindow))
+                                add(OrionMenuAction("Pull with account…", { gitMenu = false; model.pull(origin = origin, forceAccountPicker = true) }, OrionIcons.Download))
+                                if (git.files.any { it.staged } && message.isNotBlank()) {
+                                    add(OrionMenuAction("Commit with account…", {
+                                        gitMenu = false
+                                        model.commit(message.trim(), origin = origin, forceAccountPicker = true)
+                                        message = ""
+                                    }, OrionIcons.Check))
+                                }
+                                add(OrionMenuAction("Refresh repository", { gitMenu = false; model.refreshGit(origin = origin) }, OrionIcons.Reload))
+                            }
+                        },
+                        onDismiss = { gitMenu = false },
+                        compact = true,
+                    )
+                }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    Modifier.clip(OrionShapes.pill).background(OrionColors.surface1)
+                        .border(.5.dp, Color.White.copy(alpha = .10f), OrionShapes.pill)
+                        .clickable(role = Role.Button) {
+                            if (workspace.gitAccounts.isEmpty()) showAccountsManager = true else showAccountPicker = true
+                        }
+                        .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    GitAccountAvatar(pinnedAccount, 20.dp)
+                    Text(
+                        accountSummary,
+                        style = OrionType.rowTitle.copy(fontSize = 12.5.sp, color = OrionColors.label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(OrionIcons.ChevronDown, null, Modifier.size(11.dp), tint = OrionColors.secondaryLabel)
+                }
+                Spacer(Modifier.weight(1f))
+                PillButton(
+                    if (workspace.gitAccounts.isEmpty()) "+ Sign in" else "Accounts (${workspace.gitAccounts.size})",
+                    { showAccountsManager = true },
+                    style = if (workspace.gitAccounts.isEmpty()) PillStyle.Tinted else PillStyle.Neutral,
+                )
             }
         }
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp), color = OrionColors.accent, trackColor = OrionColors.surface2) }
+        if (!isRepo && !busy) {
+            item {
+                Pane {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Not a Git repository", style = OrionType.rowTitle.copy(fontSize = 17.sp))
+                        Text("Initialize Git in this folder to track your edits and agent branches.", style = OrionType.secondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton("Initialize Git repository", { model.initGit(origin) }, style = PillStyle.Primary)
+                            PillButton("Git accounts", { showAccountsManager = true }, style = PillStyle.Tinted)
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
         item {
-            SegmentedControl(listOf("Changes", "History", "Branches"), tab, { tab = it }, trackColor = OrionColors.surface1, segmentHeight = 34.dp)
+            SegmentedControl(listOf("Changes", "Diff ${diffFiles.size}", "History", "Branches"), tab, { tab = it },
+                trackColor = OrionColors.surface1, segmentHeight = 34.dp)
         }
         when (tab) {
             0 -> {
                 val staged = git.files.count { it.staged }
                 item {
                     SectionHeader("Your edits on ${git.branch.ifBlank { "this branch" }}", trailing = {
-                        if (git.files.any { !it.staged }) ShellAction("Stage all") { model.stage(true, origin = origin) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (diffFiles.isNotEmpty()) ShellAction("Review diff") { tab = 1 }
+                            if (git.files.any { !it.staged }) ShellAction("Stage all") { model.stage(true, origin = origin) }
+                        }
                     })
                 }
                 item {
@@ -660,7 +530,6 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                                     cursorBrush = SolidColor(OrionColors.accent),
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences,
                                         imeAction = androidx.compose.ui.text.input.ImeAction.Send),
-                                    // The Commit button is under the keyboard while typing, so the keyboard's action key commits.
                                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = {
                                         if (!busy && staged > 0 && message.isNotBlank()) { model.commit(message.trim(), origin = origin); message = "" }
                                     }),
@@ -688,10 +557,12 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                     item {
                         Pane {
                             agentBranches.forEachIndexed { i, branch ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { model.checkoutBranch(branch, origin = origin) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     IconTile { Text(agentMonogram(branch.substringBefore('/').replaceFirstChar { it.uppercase() }), style = OrionType.rowTitle) }
                                     Text(branch, Modifier.weight(1f), style = OrionType.code.copy(fontSize = 14.sp), color = OrionColors.label, maxLines = 1)
+                                    Text("Switch", style = OrionType.secondary.copy(color = OrionColors.accentText))
                                 }
                                 if (i < agentBranches.lastIndex) RowDivider(70)
                             }
@@ -700,6 +571,49 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                 }
             }
             1 -> {
+                if (diffFiles.isEmpty()) item {
+                    Pane {
+                        Text(if (busy) "Loading diffs…" else "No line diffs right now.",
+                            Modifier.padding(18.dp), style = OrionType.secondary.copy(fontSize = 15.sp))
+                    }
+                }
+                diffFiles.forEach { df ->
+                    item(key = "diff-${df.path}") {
+                        Pane {
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(df.path, Modifier.weight(1f), style = OrionType.code.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    PillButton("Open", { model.openFileInEditor(df.path, origin, beside = true) })
+                                    PillButton("Note → Agent", { reviewNoteFor = df.path }, style = PillStyle.Tinted)
+                                    PillButton("Revert", { revertTarget = df.path }, style = PillStyle.Destructive)
+                                }
+                                RowDivider(0)
+                                df.hunks.forEach { hunk ->
+                                    Text(hunk.header, Modifier.fillMaxWidth().background(OrionColors.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
+                                        style = OrionType.code.copy(fontSize = 11.5.sp, color = OrionColors.accentText))
+                                    hunk.lines.take(80).forEach { line ->
+                                        val bg = when {
+                                            line.startsWith("+") -> OrionColors.diffAdded
+                                            line.startsWith("-") -> OrionColors.diffRemoved
+                                            else -> Color.Transparent
+                                        }
+                                        val fg = when {
+                                            line.startsWith("+") -> OrionColors.finished
+                                            line.startsWith("-") -> OrionColors.failedText
+                                            else -> OrionColors.secondaryLabel
+                                        }
+                                        Text(line, Modifier.fillMaxWidth().background(bg).padding(horizontal = 12.dp, vertical = 1.dp),
+                                            style = OrionType.code.copy(fontSize = 12.sp, color = fg))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            2 -> {
                 val commits = state.gitLog.lineSequence().filter(String::isNotBlank).map { it.split('\t') }.filter { it.size >= 4 }.toList()
                 item {
                     Pane {
@@ -720,17 +634,25 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
             else -> {
                 val branches = state.gitBranches.lineSequence().map { it.split('\t') }.filter { it.size >= 2 && it[1].isNotBlank() }.toList()
                 item {
+                    SectionHeader("Branches", trailing = {
+                        ShellAction("+ New branch") { newBranchPrompt = true }
+                    })
+                }
+                item {
                     Pane {
                         if (branches.isEmpty()) Text("No branches yet. Make a first commit to create one.", Modifier.padding(18.dp),
                             style = OrionType.secondary.copy(fontSize = 15.sp))
                         branches.forEachIndexed { i, parts ->
                             val current = parts[0].trim() == "*"
-                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .clickable(enabled = !current && !busy) { model.checkoutBranch(parts[1], origin = origin) }
+                                .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Icon(OrionIcons.Git, null, Modifier.size(18.dp), tint = if (current) OrionColors.accent else OrionColors.secondaryLabel)
                                 Text(parts[1], Modifier.weight(1f), style = OrionType.code.copy(fontSize = 14.5.sp), color = OrionColors.label, maxLines = 1)
                                 parts.getOrNull(2)?.takeIf(String::isNotBlank)?.let { Text(it, style = OrionType.secondary) }
-                                if (current) Text("current", style = OrionType.secondary.copy(color = OrionColors.accentText))
+                                Text(if (current) "current" else "Switch",
+                                    style = OrionType.secondary.copy(color = OrionColors.accentText, fontWeight = FontWeight.SemiBold))
                             }
                             if (i < branches.lastIndex) RowDivider(42)
                         }
@@ -738,6 +660,40 @@ internal fun GitWindow(state: ProjectState, model: WorkspaceViewModel) {
                 }
             }
         }
+    }
+    if (newBranchPrompt) TextPrompt("New branch", "Branch name", "Create & switch", { newBranchPrompt = false }, code = true) { name ->
+        newBranchPrompt = false
+        model.checkoutBranch(name, create = true, origin = origin)
+    }
+    revertTarget?.let { path ->
+        OrionAlert("Revert $path?", { revertTarget = null }, listOf(
+            AlertAction("Cancel", {}),
+            AlertAction("Revert file", { model.revertFile(path, origin) }, destructive = true),
+        ), message = "Discards uncommitted edits to this file.")
+    }
+    reviewNoteFor?.let { path ->
+        TextPrompt("Review note on $path", "Ask the agent to fix…", "Send to Agent", { reviewNoteFor = null }) { note ->
+            reviewNoteFor = null
+            model.handoffToAgent("Diff review note on `$path`:\n$note", origin)
+        }
+    }
+    if (showAccountPicker && projectId.isNotBlank()) {
+        ProjectGitAccountSheet(
+            projectId = projectId,
+            projectName = projectName,
+            state = workspace,
+            model = model,
+            onManageAccounts = { showAccountsManager = true },
+            onDismiss = { showAccountPicker = false },
+        )
+    }
+    if (showAccountsManager) {
+        GitAccountsManagerSheet(
+            state = workspace,
+            model = model,
+            projectId = projectId.takeIf { it.isNotBlank() },
+            onDismiss = { showAccountsManager = false },
+        )
     }
 }
 
@@ -749,7 +705,7 @@ private fun GitFileRow(file: GitFile, numbers: Pair<Int, Int>?, enabled: Boolean
         .semantics { contentDescription = "${file.path}, ${if (file.staged) "staged" else "not staged"}" }
         .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
-            .then(if (file.staged) Modifier.background(OrionColors.accent) else Modifier.border(2.dp, OrionColors.surface4, RoundedCornerShape(8.dp))),
+            .then(if (file.staged) Modifier.background(OrionColors.accentFill) else Modifier.border(2.dp, OrionColors.surface4, RoundedCornerShape(8.dp))),
             contentAlignment = Alignment.Center) {
             if (file.staged) Icon(OrionIcons.Check, null, Modifier.size(16.dp), tint = OrionColors.label)
         }
@@ -771,6 +727,10 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
     val origin = LocalActionWindow.current
     var stopping by remember { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var inspectedJob by remember { mutableStateOf<ShellJob?>(null) }
+    var remoteHost by rememberSaveable { mutableStateOf("x86-dev@192.168.1.50") }
+    var remotePrompt by remember { mutableStateOf(false) }
+    val launch = LocalLaunch.current
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) {
         if (it != null) model.exportApk(it, origin = origin)
     }
@@ -824,13 +784,39 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
                     if (state.apk != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton("Install", { model.install(origin = origin) })
-                        PillButton("Launch", { model.launchApk(origin = origin) })
+                        PillButton("Launch", { model.launchApk(origin = origin) }, style = PillStyle.Primary)
                         PillButton("Save APK", { export.launch(state.apk.name) })
+                        PillButton("Device logcat", {
+                            model.folderAt(window.projectId, "")?.let { proj ->
+                                launch?.invoke(WindowType.Terminal, proj.id, null, false)
+                                model.notice("In Terminal switch to + Android shell and run logcat")
+                            }
+                        })
                     }
+                }
+                RowDivider(0)
+                Row(Modifier.fillMaxWidth().clickable { remotePrompt = true }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile { Icon(OrionIcons.RemotePC, null, Modifier.size(22.dp), tint = OrionColors.label) }
+                    Column(Modifier.weight(1f)) {
+                        Text("Remote x86 PC", style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
+                        Text(remoteHost, style = OrionType.code.copy(fontSize = 13.sp, color = OrionColors.secondaryLabel), maxLines = 1)
+                    }
+                    PillButton("Configure", { remotePrompt = true })
                 }
             }
             if (task != null || state.building || state.buildLog.isNotBlank()) {
-                SectionHeader("Output")
+                SectionHeader("Output", trailing = {
+                    val errLines = remember(state.buildLog) {
+                        state.buildLog.lineSequence().filter { it.contains("error", true) || it.contains("failed", true) }.take(8).joinToString("\n")
+                    }
+                    if (errLines.isNotBlank() || (task?.exitCode != null && task.exitCode != 0)) {
+                        ShellAction("Send error to Agent") {
+                            val snippet = errLines.ifBlank { state.buildLog.takeLast(1200) }
+                            model.handoffToAgent("Build failed with:\n```\n$snippet\n```", origin)
+                        }
+                    }
+                })
                 Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
                     when {
                         task?.terminal != null -> TerminalContent(task.terminal, Modifier.fillMaxSize(), keys = task.active)
@@ -841,17 +827,19 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
                 }
             }
             if (recent.isNotEmpty()) {
-                SectionHeader("Recent")
+                SectionHeader("Recent builds · tap to inspect")
                 Pane {
                     recent.forEachIndexed { i, job ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clickable { inspectedJob = job }.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             StatusGlyph(job.state, size = 20.dp)
                             val seconds = ((job.updatedAt - job.startedAt) / 1000).coerceAtLeast(0)
                             val detail = if (job.state == OrionJobState.Failed) job.summary
                                 else if (seconds < 120) "$seconds s" else "${seconds / 60} min"
                             Text(listOf(job.title, detail).filter(String::isNotBlank).joinToString(" · "), Modifier.weight(1f),
-                                style = OrionType.body.copy(fontSize = 15.sp), color = OrionColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                style = OrionType.body.copy(fontSize = 15.sp,
+                                    color = if (job.state == OrionJobState.Failed) OrionColors.failedText else OrionColors.label),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(job.age(), style = OrionType.secondary)
                         }
                         if (i < recent.lastIndex) RowDivider(46)
@@ -865,6 +853,37 @@ internal fun BuildWindow(state: ProjectState, model: WorkspaceViewModel, store: 
             BigButton("Run on phone", { model.runProjectCommand(ProjectAction.Run, origin = origin) }, Modifier.weight(1.4f), primary = true,
                 enabled = idle && state.commands.run.isNotBlank())
         }
+    }
+    inspectedJob?.let { job ->
+        val rawLog = remember(job.id, job.updatedAt) { model.jobLog(job).takeLast(12_000) }
+        val errorExtract = remember(rawLog) {
+            rawLog.lineSequence().filter {
+                Regex("error|failed|exception|not found", RegexOption.IGNORE_CASE).containsMatchIn(it)
+            }.take(10).joinToString("\n").ifBlank { rawLog.lineSequence().toList().takeLast(10).joinToString("\n") }
+        }
+        OrionSheet(job.title, { inspectedJob = null }, subtitle = job.state.label) {
+            if (errorExtract.isNotBlank()) {
+                Text(errorExtract, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(OrionColors.surface2).padding(12.dp),
+                    style = OrionType.code.copy(fontSize = 12.5.sp,
+                        color = if (job.state == OrionJobState.Failed) OrionColors.failedText else OrionColors.label))
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Open log beside Agent", {
+                    inspectedJob = null
+                    model.handoffToAgent("${job.title} output:\n```\n$errorExtract\n```", origin)
+                }, style = PillStyle.Primary)
+                if (job.state == OrionJobState.Failed && job.restartable) {
+                    PillButton("Re-run", { inspectedJob = null; model.restartJob(job) })
+                }
+            }
+        }
+    }
+    if (remotePrompt) TextPrompt("Remote x86 PC target", "user@host", "Save target", { remotePrompt = false }, code = true) { target ->
+        remoteHost = target.trim()
+        remotePrompt = false
+        model.notice("Saved target $remoteHost — run ssh/rsync from Terminal when ready")
     }
     if (stopping) OrionAlert("Stop this command?", { stopping = false }, listOf(
         AlertAction("Cancel", {}),
@@ -896,14 +915,26 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
     val session = state.agent
     if (session != null) {
         val provider = Agent.entries.firstOrNull { it.name == window.ui["provider"] }
-        Column(Modifier.fillMaxSize()) {
-            if (provider != null && window.ui["setup"] != "true") Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.width(170.dp)) {
-                    SegmentedControl(listOf("Chat", "Terminal"), 1, { if (it == 0) model.switchAgentView(window, provider, chat = true) },
-                        trackColor = OrionColors.surface1, segmentHeight = 32.dp)
+        Column(Modifier.fillMaxSize().background(OrionColors.bg)) {
+            if (provider != null && window.ui["setup"] != "true") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ChatAgentBadge(provider, 26.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(provider.label.removeSuffix(" CLI"), style = OrionType.rowTitle.copy(fontSize = 14.sp), color = OrionColors.label, maxLines = 1)
+                        Text("Interactive CLI", style = OrionType.secondary.copy(fontSize = 11.5.sp), maxLines = 1)
+                    }
+                    Box(Modifier.width(156.dp)) {
+                        SegmentedControl(listOf("Chat", "Terminal"), 1, { if (it == 0) model.switchAgentView(window, provider, chat = true) },
+                            trackColor = OrionColors.surface2, segmentHeight = 32.dp)
+                    }
                 }
+                Spacer(Modifier.fillMaxWidth().height(.5.dp).background(OrionColors.separator))
             }
-            TerminalContent(session, Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1))
+            TerminalContent(session, Modifier.weight(1f).fillMaxWidth().background(OrionColors.surface1))
         }
         return
     }
@@ -930,10 +961,7 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             ToolTitle("Agents", counts) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(OrionColors.accent).clickable(role = Role.Button) { picker = true }
-                    .semantics { contentDescription = "New agent session" }, contentAlignment = Alignment.Center) {
-                    Icon(OrionIcons.Add, null, Modifier.size(24.dp), tint = OrionColors.label)
-                }
+                PillButton("New agent", { picker = true }, style = PillStyle.Primary)
             }
         }
         if (providers.size > 1) item {
@@ -985,15 +1013,23 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
             Text("The session starts in this window, inside the project's Linux workspace.", style = OrionType.secondary.copy(fontSize = 14.sp))
             Pane(color = OrionColors.surface2) {
                 Agent.entries.forEachIndexed { i, provider ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button) { picker = false; model.agent(provider, origin = origin) }
-                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IconTile { Text(agentMonogram(provider.name), style = OrionType.rowTitle.copy(fontWeight = FontWeight.Bold), color = OrionColors.label) }
-                        Column(Modifier.weight(1f)) {
-                            Text(provider.label, style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
-                            if (signedInState[provider] == true) Text("Saved sign-in", style = OrionType.secondary.copy(color = OrionColors.finished))
-                        }
-                        PillButton(if (signedInState[provider] == true) "Account" else "Set up", { picker = false; setup = provider }, style = PillStyle.Tinted)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .clickable(role = Role.Button) { picker = false; model.agent(provider, origin = origin) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChatAgentBadge(provider, 38.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(provider.label.removeSuffix(" CLI"), style = OrionType.rowTitle.copy(fontSize = 15.5.sp), color = OrionColors.label)
+                        Text(if (signedInState[provider] == true) "Signed in" else "Not signed in",
+                            style = OrionType.secondary.copy(fontSize = 12.5.sp,
+                                color = if (signedInState[provider] == true) OrionColors.finished else OrionColors.secondaryLabel))
                     }
+                    PillButton(if (signedInState[provider] == true) "Account" else "Set up", { picker = false; setup = provider },
+                        style = if (signedInState[provider] == true) PillStyle.Neutral else PillStyle.Tinted)
+                }
                     if (i < Agent.entries.lastIndex) RowDivider(68)
                 }
             }
@@ -1010,23 +1046,28 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
 
 /** Installation and sign-in are done by the provider's own CLI. Orion never sees the password. */
 @Composable
-private fun AgentSetupSheet(provider: Agent, model: WorkspaceViewModel, signedIn: Boolean?, dismiss: () -> Unit) {
+internal fun AgentSetupSheet(provider: Agent, model: WorkspaceViewModel, signedIn: Boolean?, dismiss: () -> Unit) {
     val origin = LocalActionWindow.current
+    val workspace by model.state.collectAsStateWithLifecycle()
+    val step = workspace.startup.agent(provider)
     OrionSheet("Set up ${provider.label}", dismiss, showTitle = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(OrionColors.surface3), contentAlignment = Alignment.Center) {
-                Text(agentMonogram(provider.name), style = OrionType.sheetTitle)
-            }
+            ChatAgentBadge(provider, 60.dp)
             Text("Set up ${provider.label}", style = OrionType.largeTitle)
-            Text("${provider.label} installs into Orion's Linux home and signs you in itself. Orion opens its page and passes the result back.",
+            Text("Orion prepares ${provider.label} automatically. You can connect your provider account here.",
                 style = OrionType.secondary.copy(fontSize = 15.sp))
             Pane(color = OrionColors.surface2) {
-                SetupStep(1, "Install or update", "Downloads the official ${provider.binary} command-line tool.") {
-                    PillButton("Install", { dismiss(); model.installAgent(provider, origin = origin) }, style = PillStyle.Primary)
+                SetupStep(1, if (step.phase == SetupPhase.Ready) "Installed" else step.phase.label, step.detail) {
+                    if (step.phase == SetupPhase.Ready) {
+                        PillButton("Update", { dismiss(); model.installAgent(provider, origin = origin) })
+                    } else if (!workspace.startup.running) {
+                        PillButton("Retry setup", model::prepare, style = PillStyle.Primary)
+                    }
                 }
                 RowDivider(56)
-                if (signedIn == true) SetupStep(2, "Saved sign-in", "${provider.label} has a saved sign-in in Orion's Linux home.") {
+                if (step.phase != SetupPhase.Ready) SetupStep(2, "Sign in", "Available after the tool is ready.") {}
+                else if (signedIn == true) SetupStep(2, "Saved sign-in", "${provider.label} has a saved sign-in in Orion's Linux home.") {
                     Column(horizontalAlignment = Alignment.End) {
                         PillButton("Start", { dismiss(); model.agent(provider, origin = origin) }, style = PillStyle.Primary)
                         PillButton("Sign in again", { dismiss(); model.startSignIn(provider, origin) }, style = PillStyle.Plain)
@@ -1045,7 +1086,7 @@ private fun AgentSetupSheet(provider: Agent, model: WorkspaceViewModel, signedIn
 @Composable
 private fun SetupStep(number: Int, title: String, detail: String, action: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(OrionColors.accent), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(OrionColors.accentFill), contentAlignment = Alignment.Center) {
             Text("$number", style = OrionType.rowTitle, color = OrionColors.label)
         }
         Column(Modifier.weight(1f)) {
@@ -1057,117 +1098,92 @@ private fun SetupStep(number: Int, title: String, detail: String, action: @Compo
 }
 
 
-/**
- * The AgentSignIn screen: the tool's own sign-in, shown natively. Device-code tools show a code to enter
- * on the provider's page; Claude Code asks for the code its page shows after approval.
- */
 @Composable
-private fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
+internal fun AgentSignInSheet(state: SignInState, model: WorkspaceViewModel) {
     val origin = LocalActionWindow.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val plan = remember(state.agent) { state.agent.signInPlan() }
+    val context = LocalContext.current
     var pasted by remember(state.attempt) { mutableStateOf("") }
-    var sent by rememberSaveable(state.attempt) { mutableStateOf(false) }
-    val open: () -> Unit = {
-        state.code?.let { code ->
-            val clip = android.content.ClipData.newPlainText("One-time sign-in code", code)
-            clip.description.extras = android.os.PersistableBundle().apply {
-                // The Android clipboard key is also safe on releases before its API 33 constant.
+    var feedback by remember(state.attempt) { mutableStateOf("") }
+    fun copy(label: String, value: String, confirmation: String) {
+        val clip = ClipData.newPlainText(label, value).apply {
+            description.extras = PersistableBundle().apply {
                 putBoolean("android.content.extra.IS_SENSITIVE", true)
             }
-            context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
         }
-        state.url?.let(model::openDocs)
-        Unit
+        feedback = try {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            confirmation
+        } catch (_: SecurityException) {
+            "Android couldn't copy this item."
+        }
+    }
+    val open: () -> Unit = {
+        feedback = if (model.openSignInPage(state.attempt)) "Finish signing in in your browser, then return to Orion."
+        else "Couldn't open the browser. Copy the link and open it manually."
     }
     OrionSheet("Sign in to ${state.agent.label}", { model.cancelSignIn() }, showTitle = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (state.phase == SignInPhase.SignedIn) "Done" else "Cancel",
-                    Modifier.clickable(role = Role.Button) { model.cancelSignIn() }.padding(vertical = 6.dp),
-                    style = OrionType.body.copy(fontSize = 17.sp), color = OrionColors.accent)
-                Spacer(Modifier.weight(1f))
-                Text(plan.command, style = OrionType.code.copy(fontSize = 12.sp, color = OrionColors.secondaryLabel), maxLines = 1)
-            }
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(OrionColors.surface3), contentAlignment = Alignment.Center) {
-                Text(agentMonogram(state.agent.name), style = OrionType.sheetTitle)
-            }
+            PillButton(if (state.phase == SignInPhase.SignedIn) "Done" else "Cancel", model::cancelSignIn,
+                Modifier.align(Alignment.Start), style = PillStyle.Plain)
+            ChatAgentBadge(state.agent, 52.dp)
             Text(if (state.phase == SignInPhase.SignedIn) "Signed in to ${state.agent.label}" else "Sign in to ${state.agent.label}",
                 style = OrionType.largeTitle, textAlign = TextAlign.Center)
-            Text("${state.agent.label} signs you in itself. Orion opens the page and never sees your password.",
-                style = OrionType.secondary.copy(fontSize = 15.sp), textAlign = TextAlign.Center)
-            Pane(color = OrionColors.surface2) {
-                val started = state.url != null || state.phase == SignInPhase.SignedIn
-                StepRow(done = started, number = 1, title = when {
-                    started -> "${state.agent.label} started sign-in"
-                    state.phase == SignInPhase.Failed -> "Sign-in stopped"
-                    else -> "Starting ${state.agent.label}…"
-                },
-                    detail = plan.command, mono = true, busy = state.url == null && state.phase == SignInPhase.Starting)
-                RowDivider(56)
-                when (plan.kind) {
-                    SignInKind.DeviceCode -> StepRow(done = state.phase == SignInPhase.SignedIn, number = 2,
-                        title = "Enter this code on the sign-in page", detail = "Use this phone or any other device.") {
-                        if (state.code != null) Text(state.code, Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black).padding(horizontal = 14.dp, vertical = 8.dp),
-                            style = OrionType.code.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = OrionColors.label))
-                        if (state.url != null) Text(state.url, Modifier.padding(top = 6.dp),
-                            style = OrionType.code.copy(fontSize = 12.sp, color = OrionColors.accentText), maxLines = 2)
-                    }
-                    else -> StepRow(done = state.phase == SignInPhase.SignedIn, number = 2,
-                        title = "Approve, then paste the code", detail = "The page shows a code after you approve.") {
-                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OrionField(pasted, { pasted = it; sent = false }, "Paste code", Modifier.weight(1f), mono = true, keyboard = CodeKeyboard,
-                                fill = OrionColors.surface1)
-                            PillButton(if (sent) "Sent" else "Send", {
-                                if (model.submitSignInCode(pasted)) { pasted = ""; sent = true }
-                            },
-                                style = PillStyle.Primary, enabled = pasted.isNotBlank() && state.phase == SignInPhase.Waiting)
-                        }
-                    }
-                }
-                RowDivider(56)
-                StepRow(done = state.phase == SignInPhase.SignedIn, number = 3,
-                    title = when (state.phase) {
-                        SignInPhase.SignedIn -> "Signed in"
-                        SignInPhase.Failed -> "Sign-in didn't finish"
-                        else -> "Waiting for you to approve…"
-                    },
-                    detail = if (state.phase == SignInPhase.Failed) state.message else "${state.agent.label} saves its own sign-in in Orion's Linux home.",
-                    busy = state.phase == SignInPhase.Waiting, failed = state.phase == SignInPhase.Failed)
-            }
             when (state.phase) {
+                SignInPhase.Starting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("Requesting a sign-in link…", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = OrionType.secondary)
+                }
                 SignInPhase.SignedIn -> BigButton("Start ${state.agent.label}", { model.cancelSignIn(); model.agent(state.agent, origin = origin) },
                     Modifier.fillMaxWidth(), primary = true)
-                SignInPhase.Failed -> BigButton("Try again", { model.startSignIn(state.agent, origin) }, Modifier.fillMaxWidth(), primary = true)
-                else -> BigButton(if (state.code != null) "Copy code and open sign-in page" else "Open sign-in page",
-                    open, Modifier.fillMaxWidth(), primary = true, enabled = state.url != null)
+                SignInPhase.Failed -> {
+                    Text(state.message, style = OrionType.secondary, textAlign = TextAlign.Center)
+                    BigButton("Try again", { model.startSignIn(state.agent, origin) }, Modifier.fillMaxWidth(), primary = true)
+                }
+                SignInPhase.Waiting -> state.url?.let { url ->
+                    val usesDeviceCode = state.agent.signInPlan().kind == SignInKind.DeviceCode
+                    val pasteCode = state.agent.signInPlan().kind == SignInKind.PasteCode
+                    Text(when {
+                        pasteCode -> "Open the page, approve sign-in, then paste the code it shows."
+                        usesDeviceCode -> "Open the page and enter or confirm your one-time code."
+                        else -> "Finish signing in in your browser, then return to Orion."
+                    }, style = OrionType.secondary, textAlign = TextAlign.Center)
+                    Pane(color = OrionColors.surface2) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Sign-in link", style = OrionType.rowTitle)
+                            Text(url.substringBefore('?').substringBefore('#'),
+                                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).padding(vertical = 5.dp),
+                                style = OrionType.code.copy(color = OrionColors.accentText))
+                            PillButton("Copy link", { copy("Sign-in link", url, "Sign-in link copied.") }, style = PillStyle.Tinted)
+                            if (usesDeviceCode) state.code?.let { code ->
+                                Text("One-time code", style = OrionType.rowTitle)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(code, Modifier.weight(1f), style = OrionType.code.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold))
+                                    PillButton("Copy code", { copy("One-time sign-in code", code, "Code copied.") }, style = PillStyle.Tinted)
+                                }
+                            }
+                        }
+                    }
+                    val codeToCopy = state.code?.takeIf { usesDeviceCode }
+                    BigButton(if (codeToCopy == null) "Open sign-in page" else "Copy code and open page", {
+                        codeToCopy?.let { copy("One-time sign-in code", it, "Code copied.") }
+                        open()
+                    }, Modifier.fillMaxWidth(), primary = true)
+                    if (pasteCode) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OrionField(pasted, { pasted = it }, "Paste code", Modifier.weight(1f), mono = true, keyboard = CodeKeyboard,
+                                fill = OrionColors.surface1)
+                            PillButton("Send", {
+                                if (model.submitSignInCode(pasted)) { pasted = ""; feedback = "Code sent. Waiting for confirmation." }
+                            }, style = PillStyle.Primary, enabled = pasted.isNotBlank())
+                        }
+                    }
+                    if (feedback.isNotBlank()) {
+                        Text(feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = OrionType.secondary,
+                            textAlign = TextAlign.Center)
+                    }
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun StepRow(done: Boolean, number: Int, title: String, detail: String, mono: Boolean = false, busy: Boolean = false,
-                    failed: Boolean = false, extra: @Composable ColumnScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(when {
-            failed -> OrionColors.failed
-            done -> OrionColors.finished
-            else -> OrionColors.accent
-        }), contentAlignment = Alignment.Center) {
-            when {
-                done -> Icon(OrionIcons.Check, null, Modifier.size(16.dp), tint = OrionColors.label)
-                busy -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = OrionColors.label, strokeWidth = 2.dp)
-                else -> Text(if (failed) "!" else "$number", style = OrionType.rowTitle, color = OrionColors.label)
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = OrionType.rowTitle.copy(fontSize = 16.sp), color = OrionColors.label)
-            Text(detail, style = if (mono) OrionType.code.copy(fontSize = 13.sp, color = OrionColors.secondaryLabel)
-                else OrionType.secondary.copy(fontSize = 13.5.sp))
-            extra()
         }
     }
 }

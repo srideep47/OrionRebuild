@@ -54,14 +54,25 @@ class ToolchainInstaller(
             // cannot satisfy its installation sentinel on a later retry.
             currentCoroutineContext().ensureActive()
             val sentinel = File(toolchain.root, c.sentinel)
-            if (sentinel.exists()) { onProgress("${c.name}: already installed"); continue }
+            val incomplete = File(toolchain.root, "${c.sentinel}.installing")
+            if (sentinel.isFile && !incomplete.exists()) { onProgress("${c.name}: already installed"); continue }
             onProgress("${c.name}: installing…")
             val dest = File(toolchain.root, c.extractInto).apply { mkdirs() }
-            runCatching { extractFrom(c.source, dest, onProgress) }
-                .onFailure { onProgress("${c.name}: FAILED — ${it.message}") }
-                .onSuccess { onProgress("${c.name}: installed") }
+            incomplete.parentFile?.mkdirs()
+            incomplete.writeText("")
+            try {
+                extractFrom(c.source, dest, onProgress)
+                check(sentinel.isFile) { "The archive did not contain ${c.sentinel}." }
+                check(incomplete.delete()) { "Could not finish installing ${c.name}." }
+                onProgress("${c.name}: installed")
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                onProgress("${c.name}: failed — ${error.message}")
+            }
         }
-        toolchain.status()
+        val status = toolchain.status()
+        val incomplete = components.filter { File(toolchain.root, "${it.sentinel}.installing").exists() }
+        if (incomplete.isEmpty()) status else BuildToolchain.Status(false, status.missing + incomplete.map { it.name })
     }
 
     /** Opens a bundled asset (`asset:path`), an http(s) URL, or a local file path as a stream. */

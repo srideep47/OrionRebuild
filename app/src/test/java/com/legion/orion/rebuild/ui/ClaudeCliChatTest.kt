@@ -132,6 +132,21 @@ class ClaudeCliChatTest {
             assertTrue(done.items.filterIsInstance<ChatNotice>().any { it.text == "Stopped" })
             assertEquals(listOf("first","second"), done.items.filterIsInstance<UserMessage>().map { it.text })
             assertTrue(done.connected)
+
+            chat.setOption("permissions", "bypassPermissions")
+            val permReq = server.frame()
+            assertEquals("set_permission_mode", permReq.getJSONObject("request").getString("subtype"))
+            assertEquals("bypassPermissions", permReq.getJSONObject("request").getString("mode"))
+            server.emit("""{"type":"control_response","response":{"request_id":"${permReq.getString("request_id")}","subtype":"success","response":{}}}""")
+            withTimeout(4_000) { chat.state.first { !it.configuring } }
+
+            chat.send("auto turn")
+            server.frame()
+            server.emit("""{"type":"control_request","request_id":"auto1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}""")
+            val autoResp = server.frame().getJSONObject("response")
+            assertEquals("auto1", autoResp.getString("request_id"))
+            assertEquals("allow", autoResp.getJSONObject("response").getString("behavior"))
+            assertTrue(chat.state.value.items.filterIsInstance<PermissionItem>().none { it.key == "permission-auto1" })
         } finally { chat.close() }
     }
 }

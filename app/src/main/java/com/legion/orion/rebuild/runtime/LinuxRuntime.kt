@@ -19,11 +19,15 @@ import java.io.File
 import java.io.IOException
 import java.util.zip.GZIPInputStream
 
-class LinuxRuntime(private val context: Context) {
+class LinuxRuntime(
+    private val context: Context,
+    private val bridgeEnvironment: (File) -> List<String> = { emptyList() },
+) {
     private val runtime = File(context.filesDir, "linux-v1")
     private val guest = File(runtime, "ubuntu")
     private val mutex = Mutex()
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    val hasNetwork: Boolean get() = connectivity.activeNetwork != null
 
     suspend fun prepare(onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -60,6 +64,13 @@ class LinuxRuntime(private val context: Context) {
                 }
             }
             File(guest, "root/.hushlogin").createNewFile()
+            val command = File(guest, "usr/local/bin/orionctl")
+            val launcher = context.assets.open("linux/orionctl").bufferedReader().use { it.readText() }
+            if (!command.isFile || command.readText() != launcher) {
+                command.parentFile?.mkdirs()
+                command.writeText(launcher)
+            }
+            command.setExecutable(true, false)
             connectivity.getLinkProperties(connectivity.activeNetwork)?.let { updateDns(it) }
             // Agents read this to learn the phone, the Linux limits and how Orion builds and previews.
             runCatching { AgentGuide(context, guest).write() }.onFailure { Log.w("OrionLinux", "Could not write the agent guide", it) }
@@ -71,6 +82,16 @@ class LinuxRuntime(private val context: Context) {
         val shell = command ?: listOf("/bin/bash", "--rcfile", "/etc/orion-bashrc", "-i").also { writePromptFile() }
         return TerminalSession(arguments(project, shell), hostEnvironment(), project, record)
     }
+
+    /** A launcher can exit after it prints the URL while its server keeps running under PRoot. */
+    internal fun webApp(project: File, command: List<String>, record: (ByteArray) -> Unit): TerminalSession =
+        TerminalSession(arguments(project, command, killOnExit = false), hostEnvironment(), project, record)
+
+    private val x11Session by lazy { context.assets.open("linux/orion-x11-session.sh").bufferedReader().use { it.readText() } }
+
+    internal fun graphicalApp(project: File, guestSocket: String, geometry: String, command: List<String>,
+                              record: (ByteArray) -> Unit): TerminalSession =
+        terminal(project, listOf("/bin/bash", "-c", x11Session, "orion-x11", guestSocket, geometry) + command, record)
 
     /**
      * Orion's interactive prompt: the folder relative to the project and the Git branch, e.g. `~/src main $`.
@@ -176,16 +197,16 @@ class LinuxRuntime(private val context: Context) {
         }
     }
 
-    private fun arguments(project: File, command: List<String>): List<String> {
+    private fun arguments(project: File, command: List<String>, killOnExit: Boolean = true): List<String> {
         val onDrive = drivePath(project)
         val workspace = onDrive ?: "/workspaces/${project.name}"
         File(guest, workspace.removePrefix("/")).mkdirs()
         // Folders on the Orion drive are already inside Linux; only older projects need bind mounts.
         val binds = if (onDrive != null) emptyList() else listOf(
             "-b", "${project.absolutePath}:$workspace", "-b", "${project.absolutePath}:/workspace")
-        return listOf(
-            File(runtime, "proot").absolutePath,
-            "--kill-on-exit", "--link2symlink", "-0", "-r", guest.absolutePath,
+        val proot = listOfNotNull(File(runtime, "proot").absolutePath, "--kill-on-exit".takeIf { killOnExit })
+        return proot + listOf(
+            "--link2symlink", "-0", "-r", guest.absolutePath,
             "-b", "/dev",
             "-b", "/proc",
             "-b", "/sys",
@@ -195,7 +216,7 @@ class LinuxRuntime(private val context: Context) {
             "HOME=/root", "USER=root", "TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8",
             "PATH=/root/.local/bin:/root/.local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "TMPDIR=/tmp", "ORION_WORKSPACE=$workspace", "PS1=\\w \\$ ", "BROWSER=/usr/local/bin/orion-open",
-        ) + command
+        ) + bridgeEnvironment(project) + command
     }
 
     private fun hostEnvironment() = System.getenv() + mapOf(
@@ -206,7 +227,7 @@ class LinuxRuntime(private val context: Context) {
     )
 
     /** A terminal can outlive the Wi-Fi, VPN or mobile network it was launched on. */
-    suspend fun watchDns() = withContext(Dispatchers.IO) {
+    suspend fun watchDns(onNetworkReady: () -> Unit = {}) = withContext(Dispatchers.IO) {
         callbackFlow {
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
@@ -222,6 +243,7 @@ class LinuxRuntime(private val context: Context) {
             }
             awaitClose { connectivity.unregisterNetworkCallback(callback) }
         }.conflate().collect { (network, properties) ->
+            if (network != connectivity.activeNetwork) return@collect
             mutex.withLock {
                 if (network == connectivity.activeNetwork && File(runtime, ".ready").isFile) {
                     try {
@@ -231,6 +253,7 @@ class LinuxRuntime(private val context: Context) {
                     }
                 }
             }
+            onNetworkReady()
         }
     }
 

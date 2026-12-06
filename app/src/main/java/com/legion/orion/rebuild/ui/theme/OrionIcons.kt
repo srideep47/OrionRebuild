@@ -438,10 +438,60 @@ object OrionIcons {
         }
     }
 
+    val Forward: ImageVector by lazy {
+        glyph("Forward") {
+            stroke("M9 5l7 7-7 7", 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Copy: ImageVector by lazy {
+        glyph("Copy") {
+            stroke(box(8f, 8f, 12f, 13f, 2f), 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            stroke("M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Redo: ImageVector by lazy {
+        glyph("Redo") {
+            stroke("M15 14l5-5-5-5", 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            stroke("M20 9H9a5 5 0 0 0 0 10h3", 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Archive: ImageVector by lazy {
+        glyph("Archive") {
+            stroke(box(3f, 4f, 18f, 4f, 1.5f), 1.8f, join = StrokeJoin.Round)
+            stroke("M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8", 1.8f, join = StrokeJoin.Round)
+            stroke("M10 12h4", 1.8f, cap = StrokeCap.Round)
+        }
+    }
+
+    val Find: ImageVector by lazy {
+        glyph("Find") {
+            stroke(circle(10.5f, 10.5f, 6.5f), 1.8f)
+            stroke("M19.5 19.5l-4.2-4.2", 1.8f, cap = StrokeCap.Round)
+        }
+    }
+
+    val Swap: ImageVector by lazy {
+        glyph("Swap") {
+            stroke("M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val WorkbenchFolder: ImageVector by lazy {
+        glyph("WorkbenchFolder") {
+            stroke(box(3.5f, 3.5f, 7.5f, 7.5f, 2f), 1.7f)
+            stroke(box(13f, 3.5f, 7.5f, 7.5f, 2f), 1.7f)
+            stroke(box(3.5f, 13f, 7.5f, 7.5f, 2f), 1.7f)
+            stroke(box(13f, 13f, 7.5f, 7.5f, 2f), 1.7f)
+        }
+    }
+
     val catalog: Map<String, ImageVector> by lazy {
         listOf(
-            Dictate, StopSession, Overview, Add, Return, Back, Reload,
-            Phone, Play, Monitor, Pointer, Search, More, Check,
+            Dictate, StopSession, Overview, Add, Return, Back, Forward, Reload,
+            Phone, Play, Monitor, Pointer, Search, More, Check, Copy, Redo, Archive, Find, Swap, WorkbenchFolder,
             Share, Files, Download, Delete, SelectFiles, Settings, Browser,
             Git, Send, Attach, ChevronDown, Editor, Build, LinuxDesktop,
             RemotePC, Recover, Appearance, Shelf, Keyboard, AgentTools, Notifications,

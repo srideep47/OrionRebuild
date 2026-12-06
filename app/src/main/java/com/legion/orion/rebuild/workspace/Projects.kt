@@ -2,6 +2,8 @@ package com.legion.orion.rebuild.workspace
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import android.system.Os
 import org.json.JSONArray
@@ -130,6 +132,143 @@ class Projects(private val context: Context) {
         }
     }
 
+    fun copyEntry(project: Project, relative: String, targetDir: String) {
+        val source = entry(project, relative)
+        val destParent = resolve(project, targetDir)
+        check(destParent.isDirectory) { "Destination is not a folder." }
+        if (source.isDirectory) {
+            check(!destParent.canonicalFile.toPath().startsWith(source.canonicalFile.toPath())) {
+                "Cannot copy a folder inside itself."
+            }
+        }
+        val dest = uniqueDest(destParent, source.name)
+        Files.walk(source.toPath()).use { paths ->
+            paths.forEach { src ->
+                val rel = source.toPath().relativize(src).toString()
+                if (rel.split('/', '\\').contains(".git")) return@forEach
+                val out = dest.toPath().resolve(rel)
+                if (Files.isDirectory(src)) Files.createDirectories(out)
+                else {
+                    Files.createDirectories(out.parent)
+                    Files.copy(src, out)
+                }
+            }
+        }
+    }
+
+    fun moveEntry(project: Project, relative: String, targetDir: String) {
+        val source = entry(project, relative)
+        val destParent = resolve(project, targetDir)
+        check(destParent.isDirectory) { "Destination is not a folder." }
+        if (source.isDirectory) {
+            check(!destParent.canonicalFile.toPath().startsWith(source.canonicalFile.toPath())) {
+                "Cannot move a folder inside itself."
+            }
+        }
+        val dest = uniqueDest(destParent, source.name)
+        Files.move(source.toPath(), dest.toPath())
+    }
+
+    fun moveToTrash(project: Project, relative: String): String {
+        val source = entry(project, relative)
+        val trashDir = File(project.root, TRASH_DIR).apply { mkdirs() }
+        val stamped = "${System.currentTimeMillis()}_${source.name}"
+        val dest = uniqueDest(trashDir, stamped)
+        Files.move(source.toPath(), dest.toPath())
+        return stamped
+    }
+
+    fun listTrash(project: Project): List<String> {
+        val trashDir = File(project.root, TRASH_DIR)
+        if (!trashDir.isDirectory) return emptyList()
+        return trashDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.map { it.name }
+    }
+
+    fun restoreFromTrash(project: Project, trashName: String, targetDir: String) {
+        val trashDir = File(project.root, TRASH_DIR).canonicalFile
+        val source = File(trashDir, entryName(trashName)).canonicalFile
+        require(source.toPath().startsWith(trashDir.toPath()) && source.exists()) { "Trash item missing." }
+        val origName = trashName.substringAfter('_', trashName)
+        val destParent = resolve(project, targetDir)
+        val dest = uniqueDest(destParent, origName)
+        Files.move(source.toPath(), dest.toPath())
+    }
+
+    fun compressEntry(project: Project, relative: String): String {
+        val source = entry(project, relative)
+        val parent = requireNotNull(source.parentFile) { "Invalid path parent." }
+        val zipFile = uniqueDest(parent, "${source.name}.zip")
+        val base = parent.toPath()
+        ZipOutputStream(zipFile.outputStream().buffered()).use { archive ->
+            Files.walk(source.toPath()).use { paths ->
+                paths.filter {
+                    Files.isRegularFile(it, NOFOLLOW_LINKS) && base.relativize(it).none { part -> part.toString() == ".git" }
+                }.forEach { file ->
+                    archive.putNextEntry(ZipEntry(base.relativize(file).toString().replace('\\', '/')))
+                    Files.newInputStream(file).use { input -> input.copyTo(archive, 64 * 1024) }
+                    archive.closeEntry()
+                }
+            }
+        }
+        return zipFile.name
+    }
+
+    fun extractArchive(project: Project, relative: String): String {
+        val archiveFile = entry(project, relative)
+        check(archiveFile.isFile) { "Archive not found." }
+        val parent = requireNotNull(archiveFile.parentFile) { "Invalid path parent." }
+        val targetName = archiveFile.nameWithoutExtension.ifBlank { "extracted" }
+        val destDir = uniqueDest(parent, targetName).apply { mkdirs() }
+        val destRoot = destDir.canonicalFile.toPath()
+        ZipInputStream(archiveFile.inputStream().buffered()).use { zip ->
+            while (true) {
+                val item = zip.nextEntry ?: break
+                val target = destRoot.resolve(item.name).normalize()
+                require(target.startsWith(destRoot) && '\\' !in item.name) { "Archive contains invalid path." }
+                if (target == destRoot || destRoot.relativize(target).any { it.toString() == ".git" }) continue
+                if (item.isDirectory) Files.createDirectories(target)
+                else {
+                    Files.createDirectories(target.parent)
+                    target.toFile().outputStream().use { out -> zip.copyTo(out, 64 * 1024) }
+                }
+            }
+        }
+        return destDir.name
+    }
+
+    fun exportFile(project: Project, relative: String, uri: Uri) {
+        val file = resolve(project, relative)
+        check(file.isFile) { "Only files can be exported individually; compress folders to .zip first." }
+        val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("Could not open export destination.")
+        output.use { out -> file.inputStream().use { input -> input.copyTo(out, 64 * 1024) } }
+    }
+
+    fun isLikelyText(project: Project, relative: String): Boolean {
+        val file = resolve(project, relative)
+        if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) || file.length() > 1024 * 1024) return false
+        val probeSize = minOf(file.length(), 4096L).toInt()
+        val buf = ByteArray(probeSize)
+        file.inputStream().use { it.read(buf) }
+        return 0.toByte() !in buf
+    }
+
+    private fun uniqueDest(parent: File, desiredName: String): File {
+        var candidate = File(parent, desiredName)
+        if (!Files.exists(candidate.toPath(), NOFOLLOW_LINKS)) return candidate
+        val stem = desiredName.substringBeforeLast('.', desiredName)
+        val ext = if ('.' in desiredName && !desiredName.startsWith('.')) "." + desiredName.substringAfterLast('.') else ""
+        var idx = 2
+        while (true) {
+            candidate = File(parent, "$stem ($idx)$ext")
+            if (!Files.exists(candidate.toPath(), NOFOLLOW_LINKS)) return candidate
+            idx++
+        }
+    }
+
+    companion object {
+        const val TRASH_DIR = ".orion-trash"
+    }
+
     private fun entry(project: Project, relative: String): File {
         val base = resolve(project, relative.substringBeforeLast('/', ""))
         return File(base, entryName(relative.substringAfterLast('/')))
@@ -151,6 +290,62 @@ class Projects(private val context: Context) {
             temporary.delete()
         }
         return label
+    }
+
+    suspend fun importFolder(project: Project, directory: String, tree: Uri): String {
+        val operation = currentCoroutineContext()
+        val resolver = context.contentResolver
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val source = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+        val name = entryName(displayName(source))
+        val parent = resolve(project, directory)
+        val destination = File(parent, name)
+        check(!Files.exists(destination.toPath(), NOFOLLOW_LINKS)) { "$name already exists." }
+        val staging = Files.createTempDirectory(parent.toPath(), ".orion-folder-").toFile()
+        val ancestors = mutableSetOf<String>()
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val buffer = ByteArray(64 * 1024)
+        fun copyChildren(id: String, folder: File, depth: Int) {
+            operation.ensureActive()
+            check(depth < 128 && ancestors.add(id)) { "The selected folder contains a repeated or deeply nested directory." }
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            val entries = resolver.query(children, columns, null, null, null)?.use { items ->
+                buildList<Triple<String, String, String>> {
+                    while (items.moveToNext()) add(Triple(items.getString(0), items.getString(1), items.getString(2)))
+                }
+            } ?: error("Could not open a folder in $name.")
+            for ((childId, label, mime) in entries) {
+                operation.ensureActive()
+                if (label.trim() == ".git") continue
+                val output = File(folder, entryName(label))
+                if (mime == Document.MIME_TYPE_DIR) {
+                    check(output.mkdir()) { "Duplicate directory: $label" }
+                    copyChildren(childId, output, depth + 1)
+                } else {
+                    check(output.createNewFile()) { "Duplicate file: $label" }
+                    val document = DocumentsContract.buildDocumentUriUsingTree(tree, childId)
+                    resolver.openInputStream(document)?.use { input ->
+                        output.outputStream().use { out ->
+                            while (true) {
+                                operation.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                out.write(buffer, 0, count)
+                            }
+                        }
+                    } ?: error("Could not read $label.")
+                }
+            }
+            ancestors.remove(id)
+        }
+        try {
+            copyChildren(rootId, staging, 0)
+            operation.ensureActive()
+            Files.move(staging.toPath(), destination.toPath())
+        } finally {
+            staging.deleteRecursively()
+        }
+        return name
     }
 
     suspend fun importArchive(uri: Uri, initialize: suspend (Project) -> Unit): Project {

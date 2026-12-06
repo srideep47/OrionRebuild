@@ -1,9 +1,25 @@
 package com.legion.orion.rebuild.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentChatTurnTest {
+    @Test fun editingAndPromotingQueuedMessagesKeepsTheirIdentityAndOtherMessages() {
+        val first = UserMessage("first", "Same text", queued = true)
+        val second = UserMessage("second", "Same text", queued = true)
+        val third = UserMessage("third", "Later", queued = true)
+        val queue = ArrayDeque(listOf(first, second, third))
+
+        assertNull(queue.editQueuedMessage("unknown", "Ignored"))
+        assertNull(queue.editQueuedMessage(second.key, "  "))
+        assertEquals(second.copy(text = "Revised"), queue.editQueuedMessage(second.key, " Revised "))
+        assertFalse(queue.moveQueuedMessageFirst("unknown"))
+        assertTrue(queue.moveQueuedMessageFirst(second.key))
+        assertEquals(listOf(second.copy(text = "Revised"), first, third), queue.toList())
+    }
     @Test fun queuedPromptStartsBelowThePreviousReply() {
         val first = UserMessage("1", "Make a file")
         val queued = UserMessage("2", "Remember its name", queued = true)

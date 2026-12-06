@@ -9,7 +9,6 @@ data class BuildResult(
     val success: Boolean,
     val apk: File?,
     val exitCode: Int,
-    val log: String,
 )
 
 /**
@@ -18,7 +17,7 @@ data class BuildResult(
  * in gradle-wrapper.properties on first build. We do NOT spawn an external `gradle` binary. The
  * daemon is disabled — a single foreground build avoids a long-lived JVM competing with the LLM.
  */
-class GradleBuildRunner(private val toolchain: BuildToolchain) {
+class GradleBuildRunner(private val toolchain: BuildToolchain, private val resources: BuildResources) {
 
     /**
      * Runs `gradle <tasks>` in [projectDir], streaming each merged stdout/stderr line to [onLog].
@@ -52,19 +51,14 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
         // (Verified on-device: without these the build dies before the first task.)
         val homeDir = toolchain.root.apply { mkdirs() }
         val tmpDir = File(toolchain.root, "tmp").apply { mkdirs() }
-        val cpuWorkers = Runtime.getRuntime().availableProcessors().coerceIn(1, 16)
-        val totalMemoryMb = readTotalMemoryMb()
-        // Leave Android, System UI and PackageInstaller a healthy reserve. A child JDK process is
-        // not constrained by the app's Dalvik heap, but consuming all physical RAM invites LMKD to
-        // terminate Orion mid-build. 35% (capped at 4 GiB) keeps large Kotlin/AGP builds fast on a
-        // 12 GiB phone while preserving system stability.
-        val heapMb = ((totalMemoryMb * 35) / 100).coerceIn(1536L, 4096L).toInt()
-        onLog("Orion performance profile: $cpuWorkers CPU worker(s), ${heapMb} MiB Gradle heap, ${totalMemoryMb} MiB physical RAM")
+        val cpuWorkers = resources.workers
+        val heapMib = resources.jvmHeapMib
+        onLog("Orion build budget: $cpuWorkers CPU worker(s), $heapMib MiB Gradle heap")
 
         val cmd = buildList {
             add(toolchain.javaBin.absolutePath)
             add("-Xms256m")
-            add("-Xmx${heapMb}m")
+            add("-Xmx${heapMib}m")
             add("-XX:+UseParallelGC")
             add("-XX:ActiveProcessorCount=$cpuWorkers")
             add("-Dfile.encoding=UTF-8")
@@ -110,10 +104,9 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
         artifactSearchRoot: File = projectDir,
         onLog: (String) -> Unit,
     ): BuildResult {
-        val log = StringBuilder()
-        val code = run(projectDir, listOf(task), { line -> log.appendLine(line); onLog(line) })
+        val code = run(projectDir, listOf(task), onLog)
         val apk = if (code == 0) findApk(artifactSearchRoot) else null
-        return BuildResult(success = code == 0 && apk != null, apk = apk, exitCode = code, log = log.toString())
+        return BuildResult(success = code == 0 && apk != null, apk = apk, exitCode = code)
     }
 
     private fun findApk(projectDir: File): File? =
@@ -122,14 +115,4 @@ class GradleBuildRunner(private val toolchain: BuildToolchain) {
             ?.firstOrNull()
             ?: projectDir.walkTopDown()
                 .firstOrNull { it.path.contains("outputs/apk") && it.extension == "apk" }
-
-    private fun readTotalMemoryMb(): Long = runCatching {
-        File("/proc/meminfo").useLines { lines ->
-            lines.first { it.startsWith("MemTotal:") }
-                .substringAfter(':')
-                .trim()
-                .substringBefore(' ')
-                .toLong() / 1024L
-        }
-    }.getOrDefault(4096L)
 }

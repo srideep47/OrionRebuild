@@ -1,519 +1,440 @@
-# Orion: handoff (1 December 2026)
+# Orion: engineering handoff
 
-This is the complete state of the Orion work: the vision, everything done so far and why, what is in the
-code today, what was measured on real phones, the decisions the owner made, and the plan from here.
-Read it all before changing anything. The prompt for continuing the work is in
-[`docs/CHATGPT-PROMPT.md`](CHATGPT-PROMPT.md).
+Last updated: **3 December 2026** (desktop workstation UI/UX + pro AI agent workspace & multi-display scaling redesign on branch `codex/orion-rebuild`, uncommitted for owner review; builds on commit `f026ea6`).
 
-### Magic7 Pro engineering check, 1 December
+This document is the single source of truth for whoever continues Orion. It covers the product, the current
+design direction, how the code is organised, how to build and test on the phones, what has been verified,
+what has not, the known problems and the plan. Keep it current: **update this file in the same commit as any
+change that makes it wrong** (see section 13).
 
-The implementation work in this checkout starts from `44e1037`. Physical checks below use the
-side-by-side `com.legion.orion.rebuild.honorqa` install on the Magic7 Pro.
-
-- Antigravity ACP 1.5.20 acknowledged model `gemini-4-hydrogen` and `thought_level=low`.
-  Orion now selects the advertised configuration and waits for acknowledgement. A live second
-  turn recalled the first answer. Approvals from both Home and Chat created the expected QA
-  files in the selected project. A queued prompt received a reply, and Stop returned Chat to Ready.
-  The initial test exposed a queued reply merging into the previous bubble and a stale Stop summary.
-- The archived WebView build used 196,194 KiB app PSS plus 47,181 KiB for its bound renderer with
-  one terminal visible. This is a warm process total. Incremental terminal costs need matched
-  Home and terminal measurements on each build.
-- The native display uses the pinned Termux v0.118.3 emulator and Android view with Orion's existing
-  PTY and transcript recorder. The APK includes the module and `wcwidth` notices. The UI reads the
-  phone's child-process and battery status and offers Android's settings screens on request.
-- On the Magic7 Pro, the Codex device-code sheet produced a full code and opened the official
-  verification page. After browser authorization, Codex CLI 0.172.0 reported ChatGPT login inside
-  the QA Ubuntu guest. Its refreshed catalog listed `gpt-6.1-terra` and `gpt-5.6-terra`.
-  A read-only Codex run explicitly using `gpt-6.1-terra` corrected an off-by-one Python slice
-  supplied in the prompt and returned the expected sum of 30. The run finished in 14.8 seconds
-  with exit status 0. It did not exercise local file or shell tools. See `codex-terra-magic7.txt`.
-- The native QA build passed assembly and lint (0 errors, 8 warnings). Fifteen focused JVM
-  tests cover device-code parsing, ACP configuration and conversation turns, and terminal links.
-- During a network switch, the saved interactive Terra conversation stalled. Android had two
-  current DNS servers and Ubuntu still listed one old server. Opening a separate Ubuntu terminal
-  refreshed the resolver and the original turn completed. Terra ran `wc` on the existing QA file
-  and returned 7 bytes. A follow-up recalled 7 with zero tool calls. Its separate first-word-length
-  answer was off by one. See `codex-existing-chat-magic7.txt`.
-- Orion now observes default-network link changes and updates the guest resolver atomically.
-  An empty handover or duplicate DNS list leaves the existing file intact. The combined
-  native-terminal and DNS build passed 17 JVM tests and was installed over the Magic7 QA
-  package with the owner's approval. See `orion-native-network-device.apk` and
-  `native-terminal-qa.md` in the evidence folder below.
-- The new native terminal reopened the owner's persisted GPT-6.1 Terra conversation in its
-  original project. A post-update follow-up in that same conversation recalled 7 with zero tool
-  calls. The first Ubuntu prompt appeared by 0.585 seconds in the native capture and by 1.509
-  seconds in the old WebView capture. The native build had no bound WebView renderer.
-  Foreground Home-to-terminal median PSS changed by +12.88 MiB on the old build and
-  −1.41 MiB on the native build. The native delta is within measurement noise; the two
-  builds had different sets of running jobs following the update.
-- After the owner switched networks again, Android briefly had no default network, then
-  reported validated Wi-Fi. Ubuntu's resolver matched Android, and a fresh DNS lookup and
-  TLS connection succeeded. The already-open Terra process answered a new prompt with 19.
-  Nobody reopened a terminal or restarted Codex. The pre-switch DNS addresses were not
-  captured for this handover, so it demonstrates recovery without a manual refresh.
-- On the Magic7 Pro the native terminal delivered sticky Ctrl+C and Alt+B once, then delivered
-  the next key normally. All six extra keys produced the expected bytes. The input connection
-  reported the no-suggestions flag. Tapping an OSC 8 label and emitting OSC 7777 each opened the
-  intended URL in Brave. Returning through Home restored the saved viewport at row 55, with
-  matching terminal pixels and all transcript markers intact.
-- The integrated Home, project-filtered switcher and two-pane QA build passed 19 JVM tests and
-  lint reported 0 errors and 8 warnings. The Magic7 Pro accepted the side-by-side APK update.
-  The archived file is `orion-home-split-qa.apk`, SHA-256
-  `65ee787ce213bde7e869ae4f2839574f2bc360f08950dc59d6c37b8449b3782e`.
-- On the Magic7 Pro, dragging a switcher card header onto another opened both windows. An edit
-  saved in the upper pane was readable from the lower pane's Linux shell. After a divider drag,
-  Home and Switcher restored the original window IDs and divider fraction (0.63637). Taking the
-  editor full screen left the other shell running. The swipe and hold gestures opened Search,
-  notifications, Controls and Assistant. `phase2-shell-phone.md` links the 13 captures.
-- A visual comparison uncovered malformed Home icons on Android. The drawable resources now
-  separate the SVG arc flags explicitly. Orion also requests a transient Android navigation bar
-  to avoid a second visible gesture handle. In the API 36 emulator, rotating a live pair from
-  portrait to landscape moved the divider from horizontal to vertical. Both panes survived a
-  horizontal divider drag. The Search field accepted input and the keyboard dismissed normally.
-  On the revised Magic7 build, the Home screenshot showed a single bottom handle and complete
-  Files, Code, Git, Activity and Settings icons. `phase2-home-reference-before-after.png` compares
-  both phone captures with the supplied design. The phone's font scale during the check was 0.85.
-- The Android counter sample was imported as source, edited in Orion, then compiled and signed on
-  the Magic7 Pro in 51.798 s. The 12,685-byte debug APK has SHA-256
-  `7c8a279ac2f9894bb7b344f17554e52b9080d758d30d847d28a96def00772781`. Installed through ADB
-  in the API 36 emulator, it displayed the edited title, counted from zero to three and restored
-  three after a cold restart. `android-app-proof/` contains the APK, source, build log and captures.
-- With the owner's approval, the Magic7 Pro now allows the QA app to request APK installation.
-  Android reported `REQUEST_INSTALL_PACKAGES: allow`. For the counter install, Android presented
-  a separate confirmation, followed by Honor App Lock asking the owner to authenticate for Google
-  Play Store. The per-source setting is intentionally left enabled.
-- After owner authentication, Android recorded `com.legion.orion.rebuild.honorqa` as the counter's
-  installer. The installed bytes matched the phone-built APK. Orion's Launch action opened the
-  edited title, two taps advanced 8 → 9 → 10, and another Launch after stopping only the sample
-  restored 10. Android's exit history attributes the Orion workspace process restart during this
-  test to `REQUEST_INSTALL_PACKAGES changed` when the source setting was granted. That restart
-  interrupted the running Terra process. See `android-app-proof/orion-exit-history-selected.txt`.
-- The PC's API 36 x86_64 emulator initially failed inside the bundled ARM64 Java VM at compiler
-  startup. On x86 hosts Orion now disables HotSpot's block-zeroing optimization for the bundled
-  JVM. The normal **Build APK** action subsequently compiled, signed and verified a starter in
-  170.341 s. The emulator's generated APK also passed an independent signature and launcher
-  check. The Orion APK containing this change is `orion-android-x86-jdk-qa.apk`, SHA-256
-  `9a86693fe82fea966f4cbd5b6afef27d3de51a378e6e3ceed426528384d44444`.
-  The offline checkout build passed 19 JVM tests and lint reported 0 errors and 9 warnings.
-  On the Magic7 Pro this final build reopened the existing counter APK with Launch available,
-  retained the QA install-source permission, and resumed the owner's saved GPT-6.1 Terra chat
-  in its original project in Terminal 7.
-- On the final build the Grok CLI generated a device code. Orion displayed it in its sign-in
-  sheet, copied it to the phone clipboard, and opened the xAI account page in Brave for the
-  owner. The owner approved the CLI. On the Magic7, Grok 1.0.97 listed the model catalog and
-  `grok-4.7-build-fast` returned 41 for 29 + 12 in eight seconds, with a successful exit.
-  See `grok-signin-sheet-crop.png`, `grok-approved-magic7.txt` and `phase2-final-magic7.txt`.
-- Evidence on the QA PC is stored under `%LOCALAPPDATA%\OrionQA\2026-12-01`. The file
-  `acp-wire-shapes.txt` contains protocol field names and acknowledged configuration values.
-
-### Honor Play provider checks, 1 December
-
-The physical Honor Play (COR-AL00, Android 9 / API 28) received an in-place update of the
-side-by-side QA app. The existing **Honor Core QA** project opened. Its ARM64 guest ran Python
-3.12.3, Git 2.43.0 and a SQLite calculation. A tap on the terminal's Enter button created the
-requested test file. The project terminal also created a separate 76-byte fixture.
-
-After the owner signed in through Brave, source-built Codex 0.172.0 (`gpt-6.1-terra`) and
-Grok Build 1.0.45 (Grok 4.7 High) each ran a project command from Orion Chat and returned the
-independently measured 76. Neither prompt supplied the expected size. Codex requested
-one-time approval when the guest sandbox could not start. The Grok permission card recorded
-“Yes, and don't ask again for bash commands”. The original cards on this narrow screen could
-clip the other choices. Evidence is in `%LOCALAPPDATA%\OrionQA\2026-12-01\honor-play-current`.
-
-After Google sign-in, Antigravity CLI 1.5.21 acknowledged `gemini-4-hydrogen` and
-`thought_level=low`. Orion displayed **Gemini 4 Hydrogen · Low**. From that chat the operator
-approved `sha256sum play-qa-acbcee.txt`. The reply matched all 64 characters of an independent
-SHA-256 of the file. In the same chat the operator denied a proposed file creation. The chat
-returned to Ready and the file was absent in the guest. See `hydrogen-ui-play.json`,
-`hydrogen-live-approval.png` and `hydrogen-denied-result.png`.
-
-Four physical taps on the Play also checked the Grok approval layout with disposable local
-requests. The same card and ACP response code ran in a separate test app. Each option delivered
-its original ID (`allow-once`, `reject-once`, `always-allow`, `reject-always`). The long labels
-wrapped and each target measured 608 × 96 pixels. The test sent no decisions to the user's Grok
-account. See `honor-play-approval-card/phone-1796143854084959200/wire-receipts.json` in the
-dated evidence folder.
-
-In two fresh QA directories, the signed-in Grok 1.0.45 backend also requested permission to read
-a marker file. Allowing once returned the independently generated marker to the model. Rejecting
-once cancelled the turn and withheld the other marker from both tool output and model reply.
-The files' checksums and existing project and account settings were preserved. These live ACP
-read requests offered three choices. The separate four-button screen test used Grok's Bash labels.
-
-The final Honor Play QA APK is `orion-play-swiftkey-final-qa.apk`, SHA-256
-`146c162954dfd5a4430fe085b540e068b7235f693915fcb30151ae2cc6126688`. SwiftKey previously
-capitalized the first letter in a fresh terminal and sometimes kept the last word in its composing
-buffer when the operator tapped Orion's Enter button. The terminal now requests exact input,
-supplies its starting cursor position and commits pending composition before sending the key.
-On the installed build, actual SwiftKey taps entered lowercase `pwd` in a fresh terminal and
-Orion Enter returned the project directory with the keyboard visible and hidden. An explicit
-Shift+A in `echo A` printed `A`. The raw PTY check also verified one Enter for pending composed
-text and preserved Unicode. The offline suite passed all 27 tests. Lint reported 0 errors and
-9 warnings. See `swiftkey-final-pwd-visible.png`, `swiftkey-final-explicit-A.png`,
-`swiftkey-final-pwd-hidden.png` and `terminal-composition-emulator-validation.txt`.
-
-### Agent interfaces
-
-The project agent tiles open Orion's graphical chat. The Chat/Terminal control opens the vendor's
-local CLI in the same project. **Home → App Store → Official apps** also opens the vendor's own
-service in an Orion browser window or through Android. Its account and workspace belong to the
-provider. The web window exposes **Open in Android** for sites that require the full browser to
-sign in. Each provider remains responsible for publishing updates to its hosted UI.
-
-| Provider | Local project interface | Official graphical service and source |
-| --- | --- | --- |
-| OpenAI | Codex `app-server` over stdio with the installed Codex login | [ChatGPT](https://chatgpt.com/), [Codex on the web](https://chatgpt.com/codex). The [Apache-2.0 source](https://github.com/openai/codex/tree/3d86e43b075adeba2193ec5c22ac92f55afd82e6) in `upstream/codex` includes the Codex terminal UI and app-server protocol. |
-| xAI | Grok Build `agent stdio` over ACP with the saved Grok login | [Grok](https://grok.com/). The [Apache-2.0 source](https://github.com/xai-org/grok-build/tree/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8) in `upstream/grok-build` includes its terminal UI. This snapshot identifies itself as 1.0.45. The QA guest's vendor binary is 1.0.97. |
-| Anthropic | Orion talks to the official Claude Code CLI's structured stream. Embedded use requires a supported API or cloud credential. The terminal offers the vendor's own sign-in flow. | [Claude Code for the web](https://claude.ai/code). See [Anthropic's integration terms](https://code.claude.com/docs/en/legal-and-compliance). |
-| Google | Antigravity `agy acp` uses the guest's authenticated local CLI | [Antigravity](https://antigravity.google.com/), [Google's ACP integration](https://antigravity.google/docs/ide/extensions/acp). |
-
-The pinned Git submodules carry their original licenses and notices. Initialize them with
-`git submodule update --init upstream/codex upstream/grok-build`. A verified source-built executable
-can be kept separately at `/opt/orion/source-builds/<agent>/bin/<agent>` in Ubuntu, where `<agent>` is
-`codex` or `grok`. The agent's Official apps sheet then offers **Source-built terminal**.
-
-The integrated UI APK `orion-agent-ui-touch-qa.apk` has SHA-256
-`a0bb61b5e71b5a347c042785fe1ec375d935d648f88aa5de6d7444da2df2eed9`. It passed 24 JVM tests and
-lint reported 0 errors and 9 warnings. On the Magic7 Pro, Enter sent one carriage return with the
-keyboard open and closed. Both mouse-tracking modes (1000 and 1003) delivered the tapped cell's
-press and release to the running program. Wheel events, text selection, and opening the keyboard
-in a mouse-aware program also passed. See `terminal-touch-qa/README.md` in the QA evidence folder.
-
-On the Magic7 Pro, the operator opened three new project chats, typed a different arithmetic
-prompt into each Android text field and tapped Send. Codex (`gpt-6.1-terra`, xhigh) returned
-85 for 37 + 48. Grok Build (Grok 4.7, High) returned 81 for 54 + 27. Antigravity (Gemini 4
-Hydrogen, Low) returned 87 for 63 + 24. See `native-provider-chats-magic7.txt` and
-`native-agent-uis-magic7.png`. The emulator also opened all five official web entries, including
-both ChatGPT and Codex on the web. Their observed page titles are in `vendor-pages-emulator.json`.
-
-The official Claude Code ARM64 CLI 2.1.333 initialized on the Magic7 Pro. The guest needs an
-Anthropic API or supported cloud credential for a live integrated reply. The APK
-`orion-agent-ui-final-qa.apk` (`340ba3e4dbbb5685ae6cc8eea9afbc653381b4a548986fc2606e2306407b8ff0`)
-passed 25 JVM tests and lint reported 0 errors and 9 warnings. The phone displayed the sign-in
-guidance once on that build. The owner selected **Haiku only** for Claude Code testing. With the
-owner's subscription subsequently signed in, the unmodified CLI ran `--model haiku` on the
-Magic7 Pro and answered 43 for 16 + 27. The provider reported `claude-haiku-5-5` as the sole
-model used. See `claude-haiku-terminal-magic7.json`. Select Haiku explicitly before a test
-prompt in the vendor web UI as well.
-
-The Magic7 Pro then received `orion-haiku-source-grok-qa.apk`, SHA-256
-`06f05cb7e1aa41485cd8cd1b338b76c13f2c9dde8cac39e2f29bdcb5555e1630`. All 26 JVM tests passed.
-Lint reported 0 errors and 9 warnings. On the phone, opening the Claude Code project tile and
-switching to Terminal started two distinct CLI sessions. Their process arguments contained
-`--model haiku` with no fallback model. The integrated chat also passed `--bare`. The official
-terminal retained its provider sign-in. Production builds retain the user's Claude model choice.
-
-The installed `orion-haiku-grok-isolated-qa.apk` has SHA-256
-`7f335a3f1c695e0b4943ffc3d3cca462627de99b5669e630a1138e44717872d8` and passed the same 26
-tests and lint. The source-built Grok runs with automatic updates disabled and a separate
-leader socket. Its ARM64 binary is 284,041,328 bytes, SHA-256
-`0317c434e238cd7c3dadabfdb3de550b59e11ec988be6440c6119737043ba9df`. The Magic7 reported
-`grok 1.0.45 (2bdd1d6a6369)` and displayed the terminal UI. In the QA project the operator
-opened **Grok Build → Official apps → Source-built terminal → Chat**, submitted a byte-count
-prompt and approved the displayed command with **Yes, proceed**. Grok returned 5 and the chat
-became Ready. The existing Grok install remains available at 1.0.97. See
-`source-grok-chat-magic7.json` and `arm64-source-builds/grok-1.0.45-2bdd1d6-aarch64-linux-gnu/`.
-
-The Magic7 also ran source-built Codex 0.172.0. Its CLI SHA-256 is
-`6bc413028154f60848cb73a26da87a1af99678ca6bb151413fd2c00ad61ce1a6`. File tools use
-the matching `codex-code-mode-host`, SHA-256
-`438387527d2dc395591daac0a908d6af41c8286cbb9fc5d8156c26c41555bdbd`. The project picker
-opened the source terminal and Chat. A fresh GPT-6.1 Terra chat received a QA fixture name.
-Its prompt withheld the contents and byte count. Codex could not establish bubblewrap's
-app-server socket mount isolation in the stock Android guest. Orion showed a one-time
-approval for a filename search and then for the exact `find`/`wc` command. The command
-finished and Terra reported 40, matching the independent count. See
-`source-codex-file-result-magic7.json` and `source-codex-read-approval-magic7.png`.
-The full offline suite passed 27 tests after adding a Codex Stop regression. The APK's runtime
-code is unchanged by the test. The [source build instructions](../tools/agents/README.md)
-cover both upstream checkouts, the helper programs and their notices.
-
-On the same Magic7 QA install, Android recorded a separate `iAwareR[LowMem](fg-service)`
-SIGKILL at 17:40 local time during the PC build. Orion recovered its saved window records and
-marked the running jobs interrupted. After the file-tool checks, Orion's window search
-reopened Terminal 14 and the operator verified the owner's original Terra process and session
-in its original project. The planned unplugged screen-off test remains deferred.
+The older, very detailed record of the 1 December work (provider sign-ins, ACP wire tests, native terminal
+measurements, SHA-256s of QA APKs, Magic7 Pro evidence) is preserved unchanged in
+[`docs/archive/HANDOFF-2026-12-01.md`](archive/HANDOFF-2026-12-01.md). Read it when you need that history; do not
+follow its navigation or design direction, which this document replaces.
 
 ---
 
-## 1. The vision (the owner's words, condensed)
+## 1. What Orion is
 
-Orion is an Android app that turns an unrooted phone (primary: **Honor Magic7 Pro**, Android 17) into a
-primary development computer, and more: **a whole new OS inside Android**.
+Orion is an Android app that turns an **unrooted** phone into a full development computer: **a whole new OS
+inside Android**. The owner's bar is "the best version possible, at any cost, without root".
 
-- You open the app, unlock it, and land on a **Home screen that holds every app** (iOS-style pages, **no app
-  drawer**), with **many widgets** that track everything (agents, jobs, builds, CI, servers, system, to-dos…).
-- **Look:** Apple's design language: icons, type, colours, shapes. **Behaviour:** flexible like a desktop
-  Linux, with full **multi-window** work (full screen, split, floating; free windows on a monitor).
-- **AI agents are native apps**: Claude Code, Codex, Antigravity, Grok Build, Gemini CLI. They are installed and
-  updated from an **App Store**, open as native chat apps, sign in with their own accounts.
-- A **system Assistant** ("Siri for the OS"): choose its model from any signed-in agent; it controls the OS
-  (open/close apps, find/move/organise files, create and run projects, install apps, change settings). Anything
-  destructive asks first.
-- **Build your own apps with AI**: ask the Assistant, it makes an app that lands on Home and updates in place.
-- **Files** as good as Ubuntu's Files. Settings, Control Center, Notification Center, app switcher.
-- Works phone-only (portrait/landscape, keyboard over the screen), with Bluetooth keyboard + mouse, and on a
-  monitor (desk layout; separate second screen where Android allows).
-- Scale: ~10 Claude + 10 Codex sessions, 10 browser tabs, 2–3 previews, across projects. A **window and its job
-  have separate lifetimes**; closing a window never stops the job.
-- **"The best version possible, at any cost, without root."**
+- Ubuntu 24.04 (ARM64) runs inside the app under **PRoot**. Real Linux tools (git, python, node, gcc, apt) run
+  there.
+- AI coding agents (Claude Code, Codex, Antigravity, Gemini CLI, Grok Build) run as **native apps** inside Orion,
+  with Orion's own chat UI, signed in with the owner's provider accounts.
+- Orion also builds Android APKs on the phone with a bundled ARM64 JDK, SDK, aapt2 and d8 (outside Ubuntu).
+- The look should be **"dead close to Apple"** (macOS/iOS feel) without using any Apple assets, and must scale from
+  a 720 px wide phone to tablets and external monitors.
 
 ---
 
-## 2. Repository and branches
+## 2. The current UI direction: a desktop (decided 2 December 2026)
 
-- Repo: `C:\Work\legionStudio\OrionRebuild`, branch **`codex/orion-rebuild`**.
-- `origin/codex/orion-rebuild` is at `d4b7cee` (the first design handoff). **11 local commits are not pushed**
-  (Codex's Stage 1–2 implementation and its test records, ending `17efed5`).
-- **Everything described in sections 4–9 is uncommitted** in the working tree (about 25 files changed plus new
-  files). It builds (`:app:assembleDebug` passes as of this handoff). Commit it first, in logical commits.
-- `docs/design/` (untracked) was already there and is not part of this work. Leave it alone.
+The owner rejected the earlier iOS-Home design (v3 "project-first" tabs and the 16-screen `docs/ui-design/os/`
+set) as "not like a desktop". The owner's current requirements, in their words condensed:
 
-Stack: Kotlin + Jetpack Compose (Material3 BOM 2025.01.01), minSdk 28, **targetSdk 28 on purpose** (Android
-only lets a targetSdk ≤ 28 app execute binaries it downloads into its data directory; this is a sideloaded
-build). arm64-v8a only. Package `com.legion.orion.rebuild`. Modules: `:app`, `:terminal` (PTY + xterm.js in a
-WebView today), `:buildtools`. Linux = Ubuntu 24.04 under **PRoot** (`files/linux-v1/`). Full VMs = QEMU.
+1. **A desktop with all the apps on it** (AI apps, Files, Terminal, Browser, Settings…). Open apps from the desktop or
+   from search.
+2. **Every app opens in a window** with close, minimise, floating (small window) and split-screen controls.
+3. **Many windows at once, including several instances of the same AI app** (for example two Claude windows in
+   different folders).
+4. **A taskbar that shows open apps**, hides itself to save screen space, and lives **as a small thin card on any
+   edge of the screen** that the user can move. Tapping it or swiping in on it opens it.
+5. **No Android-style swipe navigation gestures** (they fight the system gestures).
+6. **Split combinations stay available in the side bar** (open them again as the same combination) until closed.
+7. **A root drive like a PC's C:** drive. Files creates and manages folders and projects there.
+8. **Terminal is an app.** It opens at the drive root, or in any folder from Files.
+9. **AI apps let you choose or create the project folder** when they open.
+10. **Quick toggles** (Wi-Fi, Bluetooth, and so on) are in the bar.
+11. **Apple-quality look**, properly scaled on every display including the Honor Play.
+12. Agents must **know the device and environment** they run in (done: section 6).
+
+Everything in sections 3 to 7 implements this. The approved workstation UI/UX specification and interactive
+prototype now live in [`docs/ui-design/desktop/DESIGN-SPEC.md`](ui-design/desktop/DESIGN-SPEC.md) and
+[`docs/ui-design/desktop/index.html`](ui-design/desktop/index.html) (the earlier v3 design canvas and
+`docs/ui-design/v3/` remain superseded).
+
+### Ratified architectural decisions (locked 2 December 2026 in `DESIGN-SPEC.md` Section 6)
+
+1. **Edge Taskbar trigger**: tap-first + inward swipe on `4 dp` inset handle, with `Modifier.systemGestureExclusion()` on Left/Right edges so Android system Back does not conflict.
+2. **Workbench `.desktop` launchers**: `X-Orion-Workbench` (`opensWeb`) entries group inside a Desktop `Workbench · N` folder sheet with per-tool Pin-to-Desk; non-workbench Linux X11 apps (e.g., Blender) and Core Apps sit directly on the Desktop.
+3. **Smart Hybrid Taskbar (33+ windows)**: attention pill + `↩ Return` pill + persistent Split Combos + top 3 recent windows + Grouped App Stacks when > 5 single windows + 1-tap `All (N)` opening `ShellOverview` Switcher + Pinned Apps + inline Quick Toggles (`Wi-Fi`, `BT`, `Awake`, `Desk`).
+4. **Decoupled `Editor`**: independent multi-tab `WindowType.Editor` app (`ToolWindowsFilesEditor.kt`); tapping code/text files in `Files` opens/focuses `Editor` (plus `"Open beside Files"`).
+5. **Mirroring & Desk Mode**: automatic width adaptation plus explicit `DeskLayoutMode` (`Auto`, `Phone`, `Desk Layout`), `100%–175%` UI scale (`LocalDensity`), Pinned Dock, `DeskTopMenuBar`, and toggleable `DeskWidgetsRail` even during Android screen mirroring.
+6. **Return Point (`↩ <window>`)**: shown both in the active window chrome header and in Taskbar / Dock / Activity / `OrionKeyBar`.
 
 ---
 
-## 3. Design documents
+## 3. Repository, branches, stack
 
-| Path | What |
+| Item | Value |
 |---|---|
-| `docs/ui-design/DESIGN-SPEC.md` | Tokens, icons, the window/job model, shell components, per-screen behaviour (Shell v1) |
-| `docs/ui-design/CODEX-PROMPT.md` | The original 7-stage plan Codex followed (Stages 1–2 done) |
-| `docs/ui-design/screens/*.dc.html` + `png/` | Shell v1: 39 screens, exact copies, rendered at 2× |
-| **`docs/ui-design/os/screens/*.dc.html` + `os/png/`** | **Orion OS: the current target design, 16 screens** |
-| `docs/ui-design/reviews/` | Stage 1/2 reviews, emulator and phone screenshots |
+| Local path | `C:\Work\legionStudio\OrionRebuild` (Windows 11; PowerShell and Git Bash) |
+| Remote | `https://github.com/srideep47/OrionRebuild.git` |
+| Branch | `codex/orion-rebuild` (also the main/PR base). **`f026ea6` is committed but not pushed** (1 ahead of origin). Ask before pushing. |
+| Modules | `:app`, `:terminal` (PTY plus the native terminal view), `:terminal:termux` (vendored Termux terminal-emulator/terminal-view v0.118.3, Apache-2.0), `:buildtools` |
+| Language/UI | Kotlin, Jetpack Compose, Compose BOM 2025.01.01 (Material3 present but not used for user-facing controls) |
+| SDK | minSdk 28, **targetSdk 28 on purpose** (only targetSdk ≤ 28 may exec binaries downloaded into app data; also allows Wi-Fi/Bluetooth toggling). Sideloaded only, never Play Store. |
+| ABI | arm64-v8a only |
+| Package | `com.legion.orion.rebuild`; test build `com.legion.orion.rebuild.honorqa` |
+| Linux | Ubuntu 24.04 under PRoot, at `filesDir/linux-v1/ubuntu`. Full VMs (QEMU) exist in `runtime/LinuxVm.kt` but are secondary. |
+| Upstream sources | Git submodules `upstream/codex` and `upstream/grok-build` (Apache-2.0), see `tools/agents/README.md` |
+| Line endings | **LF** in the repo. On Windows write files with LF (Python: `newline="\n"`). |
 
-Open any `.dc.html` in a browser (the bundled `support.js` renders it offline, including clicks and state).
-The PNGs are what each screen should look like. The live, editable canvas is a claude.ai Design artifact
-(page "Orion OS"); the repo copies are the source of truth for you.
-
-**Orion OS screens** (`docs/ui-design/os/png/`):
-
-| Screen | Purpose |
-|---|---|
-| OS-Lock | Lock screen: time, status widgets, approvals answerable from the lock screen (fingerprint) |
-| OS-Home | Home page 1: Assistant widget, Running + Projects widgets, app grid, Search pill, page dots, dock |
-| OS-Widgets | Home page 2: widgets: Agents, System, Servers, Builds & PRs, Agent limits, To-do |
-| OS-WidgetGallery | Add a widget: 19 widget types in Work / AI / System / Personal, sizes S/M/L with live preview |
-| OS-Search | Pull down on Home: apps, projects, files, actions, plus "Ask Orion" |
-| OS-Assistant | Assistant overlay: what it did (with Undo), approval card for destructive actions, model chip |
-| OS-Notifications | Notification Center: Needs you (Allow/Deny, inline reply), Running (progress), Earlier |
-| OS-Control | Control Center: Linux status, toggles (keep awake, DND, dark, desk), Assistant model, text size |
-| OS-Switcher | Open apps as cards, filtered by project; drag a card onto another for split |
-| OS-Split | Split screen (two panes, drag handle) + a floating window |
-| OS-Navigation | **The navigation system** (see below) |
-| OS-Store | App Store: Discover / Agents / Linux / Updates, Get / Update / Open, auto-update |
-| OS-Files | Files: path bar, places, grid/list, selection mode with Copy/Move/Compress/Share/Trash, search |
-| OS-Settings | iOS grouped Settings: profile, Assistant (model, permissions), accounts, Home, Linux, storage… |
-| OS-BuildApp | Ask the Assistant for an app → preview, name/colour/icon → added to Home (+ a widget) |
-| OS-Desk | Desk mode on a monitor: menu bar, desktop widgets, free windows, dock with running dots |
-
-**Navigation system (must be identical everywhere):**
-- Bottom bar: swipe up = Home; swipe up and hold = open apps; swipe along = previous/next app; press and
-  hold = Assistant.
-- Pull down from top-left = Notification Center; top-right = Control Center; anywhere on Home = Search.
-- Swipe left/right on Home = Home pages. Hold an icon or widget = edit Home / add widgets.
-- Inside apps: back chevron that names its destination, large titles that shrink, sheets drag down to close,
-  one segmented control per app (never nested tabs). Android's edge-swipe Back still works.
-- Keyboard: Meta = Home, Meta+Space = Search, Alt+Tab = switch, Meta+O = Assistant, Meta+←/→ = snap.
-
-**Visual resources:** Apple's own UI kits, SF Pro and SF Symbols are licensed only for Apple platforms and must
-not ship in Orion. We use **Inter** (close to SF Pro) and **Ionicons 7.4.0** (MIT, iOS-style; the SVGs used in
-the designs are inlined in the `.dc.html` files). Colours: bg `#000`, surfaces `#1C1C1E` / `#2C2C2E` /
-`#3A3A3C`, accent `#0A84FF`, secondary label `rgba(235,235,245,.6–.7)`, green `#30D158`, orange `#FF9F0A`,
-red `#FF453A`. Job state glyphs: running (blue ring), needs you (orange !), finished (green ✓), failed (red ✕),
-interrupted (grey ‖).
+Other folders: `docs/design/` is untracked and not part of this work; leave it alone. `docs/workstation-roadmap.md`
+and `docs/magic7-pro-verification.md` are older notes.
 
 ---
 
-## 4. What was done in this session, and why
+## 4. Architecture
 
-### 4.1 Review and fixes of Codex's Stage 1–2 (shell)
-Found on the emulator and the phones, all fixed (uncommitted):
-- **One attention definition** (`ShellWidgets.kt`: `unresolved`, `attention`, `needsYouCount`, `failedCount`,
-  `unseenFinished`) so Home, the shelf capsule, Activity and Overview agree. Counts disagreed before.
-- `ShellJob.age()`, `restartable`, `ShellWindow.displayTitle` (names windows by file/folder/site, not "Files 3").
-- Activity: attention cards with age and Restart/Re-run, "Finished since you looked", compact rows.
-- Restarting a failed job marks the old failure seen.
-- **Dock reuses single-view tools** (Files, Git, Build, Packages, Settings, Projects, VM, Desktop) instead of
-  stacking duplicates; terminals/agents/browsers still open new windows (`ShellWorkspace.kt`).
-- **Return chip** no longer sticks forever: cleared on Home and when a new window opens (`WindowManager.kt`).
-- **Closing a window from Overview keeps you in Overview** (close no longer bumps `navigationVersion`).
-- **Failed jobs show the real error line** from the transcript (`failureSummary` in `WorkspaceViewModel.kt`).
-- **Keyboard detection:** the activity is `adjustResize` without edge-to-edge, so Compose's IME inset is always
-  0; `rememberKeyboardVisible()` (`OrionShell.kt`) uses the visible window frame. The shelf now hides while
-  typing.
-- Landscape: Home merges search and dock into one bar; Overview uses 3–4 columns on wide screens.
-- Terminal icon (`OrionIcons.Terminal`), "Review diff" only on code windows, Browser hides the keyboard on Go.
+### 4.1 Layers
 
-### 4.2 Typing in terminals and code fields
+```
+MainActivity
+ └─ ui/Workspace.kt ── ui/ShellWorkspace.kt          (glue: shell state + view model → desktop)
+     └─ ui/shell/Desktop.kt  OrionDesktop(...)        (wallpaper, icons, windows, edge bar, Control Center, Spotlight)
+         └─ WindowFrame(...) → windowContent(window)  (each app's UI: ToolWindows.kt, ChatWindow.kt, …)
+shell/        WindowManager, ShellStore, ShellPersistence, JobRegistry, WorkspaceService, WorkNotifications
+runtime/      LinuxRuntime (PRoot), AgentGuide, LinuxVm, guest resolver (DNS)
+workspace/    Projects (project records, drive/folder ids)
+ui/           WorkspaceViewModel (state, files, git, jobs, agents), ToolWindows, ChatWindow, AgentChat (ACP),
+              CodexAppChat, ClaudeCliChat, AgentSignIn, PreviewWindow, DesktopViewer (VNC/X for the VM)
+ui/theme/     OrionTheme, OrionIos (PressHighlight, OrionAlert, OrionField, OrionSwitch, OrionToast),
+              OrionIcons (vector icons from Ionicons), OrionComponents, OrionOverlays, OrionKeyBar, StatusGlyph
+```
 
-`TerminalView` uses `TYPE_TEXT_VARIATION_PASSWORD` with a text-class, multiline, no-suggestions
-input connection. The terminal renders its own text and keeps it visible. On the Honor Play,
-SwiftKey preserved the first lowercase command and an intentional capital. The code editor also
-uses a password-type keyboard. Chat, command, package, file-name and URL fields use `CodeKeyboard`.
-The Play chat composer preserved the exact `.txt` name when entering a project-file prompt.
-Android's `adb input` can duplicate characters when injecting keys in bursts. Physical Bluetooth
-keyboard coverage remains separate from the on-screen keyboard tests above.
+### 4.2 Windows and jobs (core rule)
 
-### 4.3 Tool windows rebuilt to the design (`ToolWindows.kt`, new)
-Files, Editor (line numbers that stay aligned with wrapping, light syntax highlighting, undo, key bar), Terminal
-(chips, key caps, full key bar with sticky Ctrl/Alt that also apply to the next typed letter), Git (Changes /
-History / Branches, per-file staging checkboxes, +/− counts, commit box, pull/push, agent branches), Build & Run
-(targets, commands, output, recent runs), Agents (sessions by state, filter, new-session sheet, setup sheet),
-Browser (bottom address bar). Git data comes from one PRoot process (`GIT_SNAPSHOT`) because each PRoot start
-costs time. Short prompt `~/dir branch $` via `/etc/orion-bashrc` (`LinuxRuntime.writePromptFile`).
-Window panes are black; panels draw their own surface1 cards. Old Material panels were deleted.
+- A **window** (`ShellWindow`) is UI. A **job** (`ShellJob` in `JobRegistry`) is a running process (terminal, agent,
+  build). **They have separate lifetimes**: closing a window never stops its job. Stop is a separate, red action.
+- `WorkspaceService` is a foreground service that keeps jobs alive while Orion is in the background.
+- The CPU wake lock follows running builds, tasks, and native agent turns. Settings → Battery and background can
+  also include open-ended Terminal, CLI agent, and VM sessions when the owner needs unattended commands there.
+- Build & Run shares a cancellable build slot for configured Linux builds and Android APK builds. Each build gets
+  a worker budget based on available RAM, other work, and Android power saver or thermal status (API 29+).
+  The budget supplies defaults to Make, CMake, Cargo, and Go, and governs worker and heap limits for the APK
+  builders. Commands launched directly from Terminal or a vendor CLI control their own worker counts.
+- Shell state (windows, focus, MRU order, per-window UI map) is persisted in shared prefs `orion-shell.xml`,
+  key `snapshot` (`ShellPersistence`). After a process death, running jobs come back as *interrupted* and the
+  desktop shows a "sessions were interrupted" banner with Restart.
 
-### 4.4 Apple-like feel (`theme/OrionIos.kt`, new)
-- Ripple removed app-wide; `PressHighlight` (iOS-style brighten on press) installed as `LocalIndication`.
-- `OrionAlert` (iOS alert), `OrionField`, `OrionSwitch` (green iOS switch), `OrionToast` (replaces snackbar).
-- New Project is an iOS sheet (starter cards, grouped details, switch). All `AlertDialog`s, outlined text
-  fields, radio/checkbox, Material switch were replaced. Install tool and VM windows restyled.
-- Fields inside sheets request focus only after the sheet's window has focus (it silently failed before).
+### 4.3 Window state (desktop model)
 
-### 4.5 Agents
-- **Codex fails under PRoot** with "failed to record pid-managed app-server … start time"; fixed by launching
-  with `--no-daemon` (`Agent.launchArgs`).
-- **Browser hand-off:** there is no browser inside Linux. `xdg-open`, `sensible-browser`, `www-browser`,
-  `orion-open` in the guest write `OSC 7777;open;<url>` to the terminal; the terminal opens it on Android.
-  `BROWSER=/usr/local/bin/orion-open`. OSC 8 hyperlinks are clickable. Loopback `http://localhost|127.0.0.1`
-  links are allowed. Verified: `xdg-open https://example.com/` opened the phone's browser.
-- **Sign-in like OrionBuilderAndroid** (`C:\Work\legionStudio\OrionBuilderAndroid`, see its
-  `codex/CodexAuthManager.kt`, `grok/GrokAuthManager.kt`, `claudecode/ClaudeCodeAuthManager.kt`):
-  device-code flows. `AgentSignIn.kt` + the sign-in sheet in `ToolWindows.kt`:
-  Codex `codex login --device-auth`, Grok `grok login --device-auth` (both flags confirmed on the phone),
-  Claude `claude auth login --claudeai` (paste the code back), Gemini/Antigravity interactive. Orion reads the
-  link and code, shows them natively, copies the code, and opens the page. On the Magic7 Pro the owner
-  completed the Codex flow in Brave. See the engineering check above for the individual provider results.
-- **Native chat over ACP** (`AgentChat.kt`, `ChatWindow.kt`, new; Agent Client Protocol = JSON-RPC over the
-  agent's stdin/stdout). `agy acp` (Antigravity) and `gemini --experimental-acp` open in Orion's chat window:
-  streamed replies, thoughts, tool calls with diff counts, plans, permission cards (`session/request_permission`
-  → job **NeedsYou**, answerable from Home/notifications), Stop (`session/cancel`), queued messages, and a
-  Chat/Terminal switch. The Magic7 Pro run verified the negotiated Hydrogen model, Low effort, a second
-  conversational turn, tool approval from Home and Chat, queued input, and Stop. See the engineering
-  check above for the observed issues and the location of the protocol evidence.
-- Installed on the Magic7 Pro test copy: Codex 0.172.0, Grok 1.0.96, Antigravity 1.5.20.
+Per-window values live in the window's `ui` map in `ShellStore`/`WindowManager`:
 
-### 4.6 Orion OS redesign
-See section 3. Owner decisions: iOS look; **no app drawer, everything on Home**; full widget set; local
-profile with passcode/fingerprint; Assistant default model = first signed-in agent, switchable in Control
-Center; Ionicons + Inter instead of Apple assets; one navigation system everywhere.
+| Key | Meaning |
+|---|---|
+| `min` | `"1"` when minimised. `focusWindow` clears it. |
+| `mode` | `max` (full screen), `float`, `left`, `right` (left/right = top/bottom half in portrait) |
+| `x`,`y`,`w`,`h` | floating frame in dp |
+| `group` | split-combination id; windows sharing it are a combo |
 
-### 4.7 Stack assessment and benchmark (Magic7 Pro)
-Decision: **keep Kotlin + Compose** for the OS shell; change four subsystems (section 7). Measured:
+`WindowManager` adds `assignProject`, `minimize`, `minimizeAll`; `uniqueTitle` is internal. Windows are drawn in
+reverse MRU order (focused on top). On the first start of a process, `minimizeAll` runs once so restored windows do
+not pile up over the desktop. Fully covered frames behind an opaque full-screen window leave composition while
+retaining their jobs, saved UI, and browser pages.
 
-| Test (in PRoot Ubuntu) | Seccomp on (our build, default) | Off |
+Split groups (`Desktop.kt`): `groupOf`, `ungroup`; minimise and show act on the whole group. Choosing "Top/Left
+half" or "Bottom/Right half" pairs the window with the most recent other visible window and gives both the same
+`group`. The group appears as one combo tile in the edge bar until either window is closed or taken out of the split.
+
+### 4.4 The desktop (`ui/shell/Desktop.kt`)
+
+- Home and Spotlight also show supported `.desktop` entries from `~/.local/share/applications`. `LinuxDesktopApps`
+  watches this directory and reads launch arguments directly. `Terminal=true` entries run in an Orion terminal.
+  The Workbench entries use `X-Orion-Workbench=true` and return an HTTP loopback URL with `--print-url`, which
+  Orion opens in a named preview window. Entries appear after installation. Orion runs the command on a tap.
+  The 2 December QA update showed all 16 Workbench launchers on the physical Honor Play. The Workbench hub and
+  SQLite both opened in Orion windows, and SQLite ran the 200,000-row workload from its window.
+- Graphical entries can set `X-Orion-Graphical=true`. Orion launches them in an X11 session using Ubuntu's
+  TigerVNC server and displays it through the existing `DesktopViewer` over a private Unix socket. The launcher
+  supplies touch orbit, wheel zoom, right-click, and keyboard input. `Icon=` supports PNG files and PNG names
+  in the Ubuntu and user hicolor icon directories. Use `tools/device/orion-blender-setup.sh` to install the Ubuntu
+  ARM64 Blender package, register its official logo, and clone the matching upstream source into the drive.
+  Verified 2 December on the Honor Play: Blender 4.0.2 (AArch64), the Home logo, and touch orbit and zoom in the
+  Blender window. This phone uses Mesa llvmpipe. A 96 × 96 Cycles CPU test rendered with denoising disabled.
+
+- **`OsApp` / `osApps`**: `files`, `terminal`, `editor`, `claude`, `codex`, `antigravity`, `gemini`, `grok`, `Orion` (custom-endpoint `Orion Agent`), `browser`, `git`, `build`, `linux` (Linux Apps / VM desktop), `store`, `activity`, `settings`, plus `Workbench · N` Desktop folder (`WORKBENCH_FOLDER_ID`) for web workbenches and direct icons for graphical Linux apps.
+- **`LocalLaunch`**: composition local so any app (for example Files) can open another app in a folder.
+- **`OrionDesktop(...)`**: wallpaper, optional `DeskWidgetsRail`, icon grid (`DesktopArea` with `DeskLayoutMode`), compact 1-line interrupted recovery card, floating/tiling/fullscreen `WindowFrame`s, `BackHandler` (Android Back dismisses overlays/bar or minimises the active window), Bluetooth keyboard shortcuts (`Meta+Space`, `Meta+A`, `Alt+Tab`, `Meta+W/M/N/Arrows`).
+- **`WindowFrame`**: `44 dp` touch-target header with traffic lights (`#FF5F57`, `#FEBC2E`, `#28C840`), optional `↩ Return` pill, non-wrapping job status pill, explicit 1-tap `Open beside` chooser menu, layout menu (including `Swap split panes` and `Unsplit`), and Android-style floating window resize (`FloatingResizeHandles`: visible curved `BottomStart`/`BottomEnd` corner arcs, `Left`/`Right`/`Bottom` edge drag strips, edge-anchored `DesktopArea.resize`, minimum `200×160 dp`, live dimension badge during drag).
+- **`EdgeBar` & `DeskPinnedDock`**: position saved in `desktop.xml` (`edge`, `along`). Pinned top utilities (`Search`, `Ask Orion`, `Desktop`, `All (N)`), scrollable middle combos/windows/stacks/pins, pinned inline quick toggles (`Wi-Fi`, `BT`, `Awake`, `Desk`), `StatusButton`, and `Activity` bell. `EdgeHandle` applies `systemGestureExclusion()` on vertical edges. `DeskPinnedDock` + `DeskTopMenuBar` appear when not `compact`.
+- **`SystemAssistantSheet` & `OrionAppStoreSheet`** (`ui/shell/AssistantAndStore.kt`): `"Ask Orion"` natural-language OS planner (`planAssistantCommand`) + delegation to any CLI/API agent; App Store with 4 tabs (`Discover`, `AI Agents`, `Linux`, `Updates`).
+- **`ShellOverview` Switcher** (`ui/shell/ShellOverview.kt`): revived & upgraded 33-window grid/project switcher with live search, `Attention` / `Failed` / app / provider filter chips, and `↩ Return` pill.
+- **`Toggles` / `ControlCenter`**: Wi-Fi (`WifiManager.setWifiEnabled`, allowed at targetSdk 28), Bluetooth (`BluetoothAdapter.enable/disable`), torch (`CameraManager`), `Keep CPU awake`, `Desk Layout`, battery level.
+- **`Spotlight`**: search apps, open windows, drive folders, or trigger `"Ask Orion"`.
+- **R6 cleanup**: shared widgets (`LocalProjectFrame`, `LocalProjectActions`, `agentMonogram`, `agentColor`, `AssistantOrb`, `HomeWallpaper`, `AgentPickerSheet`) moved to `ui/shell/ShellWidgets.kt`; deprecated v1/OS/v3 shell files (`OrionShell.kt`, `OsNavigation.kt`, `OsSplit.kt`, `OsSwitcher.kt`, `ProjectShell.kt`, `ShellHome.kt`, `ShellLauncher.kt`, `WindowShelf.kt`) deleted.
+
+### 4.5 The Orion drive and projects
+
+- The **Orion drive** is the guest's `/root` (`~`). On Android: `filesDir/linux-v1/ubuntu/root`. When Linux is ready,
+  Orion creates `~/Projects`, `~/Documents`, `~/Downloads`. Files shows it as **Orion**, hides dotfiles at the drive
+  level.
+- Project ids (`workspace/Projects.kt`):
+  - `DRIVE_ID = "drive"`: the whole drive (Terminal opens here by default).
+  - `FOLDER_PREFIX = "dir:"` + path relative to the drive, e.g. `dir:Projects/myapp`.
+  - Older projects: `filesDir/projects/<uuid>`, bind-mounted at `/workspaces/<id>` (still supported, shown under
+    "Earlier projects").
+- `LinuxRuntime`: `drive`, `drivePath()`, `workspacePath`. Drive and folder projects get **no bind mount**; their
+  working directory is `/root/<rel>`. Only old uuid projects are bind-mounted.
+- `WorkspaceViewModel`: `recentFolders`, `folderProject`, `allProjects()` (drive + recent folders + old
+  projects), `openFolder(rel)`, `createFolder(rel)`, `driveFolders()`, `folderAt(projectId, directory)`.
+  `drivePrefs` is a **getter**, not `lazy`, because it is used during `init` (a lazy here caused a startup NPE).
+  `refreshGit` skips folders without `.git`.
+- AI app windows start **without** a project. `ShellWorkspace` then shows the **FolderPicker**: create a new
+  project (`~/Projects/<name>`), recent folders, drive folders, earlier projects. Picking calls
+  `assignProject` and `model.startAgent(...)`. Agents only start when `projectId != null`.
+- Files has **"Open this folder in an app"** (Terminal and each agent) through `LocalLaunch` + `model.folderAt`.
+- Files is no longer a single-instance tool, so several Files windows can be open.
+
+### 4.6 Agents
+
+| Agent | How Orion talks to it | File |
 |---|---|---|
-| Start 200 processes | 0.97 s | 1.60 s |
-| Walk ~40k files | 0.47 s | 0.98 s |
-| Git init + add 50 + commit + status | 0.27 s | 0.50 s |
-| Python CPU work | 0.45 s | 0.37 s |
+| Antigravity (`agy acp`), Gemini CLI, Grok Build (`grok agent stdio`) | ACP (JSON-RPC over stdio): streaming, thoughts, tool calls, plans, permission cards → job *NeedsYou*, Stop = `session/cancel`, queued prompts | `ui/AgentChat.kt`, `ui/ChatWindow.kt` |
+| Codex | `codex app-server` over stdio, launched with `--no-daemon` (PRoot pid issue) | `ui/CodexAppChat.kt` |
+| Claude Code | official CLI structured stream (`--output-format stream-json`), `--bare` in integrated chat | `ui/ClaudeCliChat.kt` |
 
-- 200 process starts from Android's own shell took 1.40 s, so PRoot is not the process-start bottleneck.
-- **One open terminal costs ~250 MB** (app +109 MB, plus a 137 MB WebView renderer process).
-- **Android's phantom-process killer** (limit 32 child processes) killed the terminal itself
-  ("Killing PhantomProcessRecord … Trimming phantom processes") within a minute in the background.
-  With `settings put global settings_enable_monitor_phantom_procs false` (= Developer options → Disable child
-  process restrictions), **63 processes survived 90 s in the background with zero kills.** That setting is
-  now applied on the Magic7 Pro (owner approved). Orion is not battery-optimisation exempt yet.
-- `run-as` shells have no network (no inet group); test network things inside the app.
+In a project folder, Codex Chat also offers Orion-owned tools for listing, reading, and writing project files,
+plus a command tool using the existing **Allow once / Deny** review. Choosing a project requests Codex's
+workspace-write mode. Orion checks paths against the selected project, honours read-only responses from
+Codex, and shows the exact argument list before starting a command. Approved commands can access the Ubuntu
+environment. This route
+handles Android guests where Codex's own Linux shell sandbox cannot establish mount isolation. A native CLI shell
+inside Codex still uses Codex's sandbox and its own approval flow. The Codex terminal launch allows it to ask
+for approvals without changing the global account configuration.
+
+Each chat window has a Chat/Terminal switch (the vendor's own CLI in the same folder). Sign-in uses the vendors'
+device-code flows (`ui/AgentSignIn.kt` + the sign-in sheet in `ToolWindows.kt`); the owner always completes the
+sign-in in the provider's own page. **For Claude Code tests, use Haiku only** (owner's choice). Browser hand-off:
+`xdg-open`/`$BROWSER`/`orion-open` in the guest emit `OSC 7777;open;<url>`, the terminal opens it on Android.
+
+### 4.7 Terminal
+
+The terminal is native (Termux `terminal-emulator` + `terminal-view` v0.118.3) on Orion's own PTY and transcript
+recorder. It keeps: the sticky Ctrl/Alt key bar, exact (no-suggestion) input that works with SwiftKey, OSC 7777
+browser hand-off, OSC 8 links, scrollback restore, transcripts at `files/shell-logs/<job id>`. Prompt is
+`~/dir branch $` from `/etc/orion-bashrc`.
+
+Output updates are coalesced to a display frame. A short fallback drains output while hidden or with the display
+off so programs waiting for terminal replies can proceed. Measure frame time, build time, and battery use on a
+physical phone before claiming a gain from the new scheduling policies.
 
 ---
 
-## 5. Testing on real phones
+## 5. Look and feel rules
+
+- Apple-like, **no Apple assets**: never ship SF Pro, SF Symbols or Apple UI kits. Use **Inter** and **Ionicons 7.4.0**
+  (MIT), converted to vectors in `ui/theme/OrionIcons.kt`. New icons: take the Ionicons SVG (unpkg
+  `ionicons@7.4.0/dist/svg/<name>.svg`) and add it the same way.
+- Colours: background `#000`, surfaces `#1C1C1E` / `#2C2C2E` / `#3A3A3C`, accent `#0A84FF`, secondary label
+  `rgba(235,235,245,.6)`, green `#30D158`, orange `#FF9F0A`, red `#FF453A`. Traffic lights as in 4.4.
+- Use Orion's components (`PressHighlight` instead of ripple, `OrionAlert`, `OrionField`, `OrionSwitch`,
+  `OrionToast`, `PillButton`, `ListCard`, `SegmentedControl`, `StatusGlyph`). No Material ripples, dialogs or form
+  controls in user-facing UI.
+- Job glyphs: running = blue ring, needs you = orange `!`, finished = green ✓, failed = red ✕, interrupted = grey ‖.
+- Scaling: sizes in dp, layouts that adapt by width (`compact` for phones). Check every change on the Honor Play
+  (720×1560, 320 dpi, small) and on a large screen. The Play has no blur (API 28); use solid fallbacks.
+- No swipe-navigation gestures inside Orion. Interaction is tap, long-press, drag of the edge card, title-bar
+  drag of floating windows, and Android Back (= minimise).
+
+---
+
+## 6. AgentGuide: what agents know about the device
+
+`runtime/AgentGuide.kt` runs in `LinuxRuntime.prepare` every time Linux starts. It writes `/etc/orion/ORION.md`
+and merges the same text, between the markers
+`<!-- orion:environment:begin (managed by Orion; edits here are replaced) -->` and
+`<!-- orion:environment:end -->`, into `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` and
+`/workspaces/AGENTS.md`. Text outside the markers is the user's and is kept.
+
+It contains live values (phone model, Android version, SoC, cores and clocks, RAM, free storage, screen, kernel,
+installed tools) and instructions: PRoot limits (no systemd/Docker/mount/sudo, ptrace tools mostly fail, process
+start cost), the drive layout, the desktop model, running and previewing servers on localhost, **Android builds are
+done by Orion's Build & Run, not inside Ubuntu**, other builds, memory limits, and how to work with a phone user.
+Verified on the Honor Play: the files exist with the real specs (HUAWEI COR-AL00, Kirin 970, 8 cores, 5.6 GB,
+Android 9). **Not yet verified:** asking each agent "what device are we on?" and checking the answer.
+
+**Keep it in sync**: whenever the desktop model, drive layout, Build & Run or app names change, update the text in
+`AgentGuide.render()`.
+
+---
+
+## 7. Status: verified vs not verified (as of 2 December redesign)
+
+### Verified on the physical Honor Play (`RFS3Y18821034001`, COR-AL00, API 28, `720x1560`) — 2–3 December redesign
+
+- `:app:testDebugUnitTest` (`50` tests, `0` failures, `0` skipped — including `DocumentReadersTest` covering OOXML `.xlsx`/`.docx` parsing, RFC-4180 CSV/TSV, Markdown file/link extraction, and `AgentTranscriptStore` tool/plan round-trip) and `:app:lintDebug` (`0` errors, `16` warnings) pass cleanly.
+- `.honorqa` install (`--no-streaming`), cold launch, API 28 solid glass fallback, and 0 crashes in `logcat -b crash`.
+- **ZCode-Inspired Universal File & Document Viewers (`DocumentReaders.kt`, `RichMarkdown.kt`, `DocumentViewers.kt`, `ToolWindowsFilesEditor.kt`, `file_paths.xml`)**:
+  - `androidx.core.content.FileProvider` (`${applicationId}.fileprovider`) wired in `AndroidManifest.xml` for `"Open externally"` (`Intent.ACTION_VIEW`) and `"Share file"` (`Intent.ACTION_SEND`) across Android apps, plus APK install hand-off.
+  - Native viewers verified on Honor Play via `Files` -> `~/Projects/Atlas Foundry/qa/`:
+    - **Markdown** (`qa-report.md`): `[Preview | Code]` toggle, task checkboxes, inline code chips, GFM tables, and clickable `[label](target)` links (`hp-viewer-md.png`).
+    - **Spreadsheet** (`metrics.xlsx` / `.csv` / `.tsv`): zero-dependency `ZipInputStream` + `DocumentBuilderFactory` OOXML parser + RFC-4180 CSV grid with sheet selector, live row filter, row/col badge, and `"Open externally"` bar (`hp-viewer-xlsx.png`).
+    - **Document & Presentation** (`brief.docx` / `.pptx`): OOXML paragraph/heading/bullet/table/slide extraction rendered natively (`hp-viewer-docx.png`).
+    - **PDF, Image, SVG/HTML, Binary**: Android `PdfRenderer` multi-page viewer, image viewer, local `file://` WebView SVG/HTML preview (`PreviewWindow.kt`), and binary metadata summary card.
+    - **Post-QA fixes (compiled + unit-tested cleanly; pending USB reconnect to re-capture on Honor Play)**: forced binary viewer routing by `PreviewFormat` so ASCII-clean PDFs render via `PdfRenderer` instead of raw code; bounded workspace tree lookup (`WorkspaceViewModel.findProjectFile`) so bare-filename Markdown links (e.g. `[metrics.xlsx](metrics.xlsx)`) resolve into subfolders like `qa/`; concise `"Workspace"` tab/mode labels; typed `Read`/`Edited`/`Searched`/`Ran` badges for `orion_*` workspace tools in `CodexAppChat.kt`.
+- **Pro AI Agent Workspace & Rich Chat (`ChatWindow.kt`, `AgentChatPanels.kt`, `AgentChat.kt`, `AgentTranscriptStore.kt`, `ClaudeCliChat.kt`, `CodexAppChat.kt`)**:
+  - Live `Codex` `GPT-6.1 Terra` turn with pinned expandable `Approval needed` (`Show full`, `Allow once / Deny`), live `orion_list_files`/`orion_read_file`/`orion_run_command` tool pills, rich GFM Markdown table, and clickable file links (`hp-codex-reply.png`, `hp-codex-final.png`).
+  - `AgentSettingsSheet` `[Controls | Workspace | Display]` tabs (1-tap Agent instructions editor row, MCP servers, slash commands, session tools, and persisted display switches verified cleanly on Honor Play `Controls` & `Workspace` tabs; `Display` tab and `ArtifactReferenceCard`s verified in code/tests and ready for next USB pass).
+  - Unified `UnifiedConversationBar` (`32 dp` action buttons with `17 dp` `+`, `Chat`, and `...` icons), compact `[Chat | Terminal]` header in `AgentsWindow`, keyboard-open compact single-row composer (`+` | input | optional Stop | `Send`, `hp-codex-ime.png`), portrait split compression, and `OrionAgentConfigView` presets.
+- **Desktop & Multi-Corner Floating Resize (`Desktop.kt`, `DesktopGeometry.kt`)**:
+  - Verified live on Honor Play: floating window curved bottom-left/bottom-right corner brackets + bottom resize strip, real touch corner-drag shrink (`Floating window` before/after resize), and `landscapePhone` (`600+ × <480 dp`) side-by-side split & density-scale rules.
+- Desktop (`Orion (C:)`, `Ask Orion`, `Search`, `Activity` bell + badge, recovery card, Desktop apps + `Atlas Foundry`, `Blender`, `Workbench` folder).
+- `Workbench` folder sheet (`16 web tools`, `Pin to Desk`), `Activity` triage sheet (`Failed` cards, `Open log`, `Dismiss N interrupted`), `Control Center` (`Wi-Fi`, `Bluetooth`, `Flashlight`, `Keep awake`, `DISPLAY & MIRRORING`).
+- `EdgeBar` on API 28 (`All`, alerts, inline `Wi-Fi / BT / Awake / Desk` quick toggles, `Control Center`, `Activity`), dragging the Edge Handle across edges and persistence in `shared_prefs/desktop.xml` (`edge`, `along`).
+- Real PRoot Ubuntu flows: `Claude Code` `FolderPicker` listing real `~/Projects`, `Files` browsing `~/Projects/Atlas Foundry` -> tapping `BUILD_BRIEF.md` into the independent multi-tab `Editor`, `"Open beside"` starting PRoot Ubuntu `Terminal` in split with `Files`, minimizing the split to `EdgeBar` (`Split: Terminal and Files`), **restoring the exact split combo in one tap**, and live `Blender 4` X11 session (`DesktopViewer`).
+
+### Verified on the Android emulator (`emulator-5554`, `1080x2400`, API 36, pure UI only — 2 December)
+
+- Pure-UI visual + accessibility tree checks verified on `emulator-5554`: `Ask Orion` Assistant sheet, `App Store` 4-tab modal, `ShellOverview` 33-Window Switcher (`All`, `Editor`, `Browser`, `Files` filter chips), empty-repo `Git` screen (`Initialize Git repository`), `Settings` (`Displays & Desk Mode`, `100%–175%` scale), and explicit `Desk Layout` (`DeskTopMenuBar`, `DeskWidgetsRail`, `DeskPinnedDock`, floating window + `Files + Editor` split).
+
+### Not verified yet (next verification targets)
+
+- Live AI chat turn with pinned `PermissionCard` approval, `Ask Orion` delegation to an agent, and `Open log beside Agent` end-to-end inside PRoot.
+- `Files` multi-select Zip/Extract/Export/Trash/Restore, `Git` live diff/branch operations, and `Browser` Dev Console under localhost server traffic.
+- Physical `Wi-Fi` / `Bluetooth` / torch hardware state changes via the Control Center / taskbar buttons on Honor Play.
+- Large screens & physical hardware keyboard/mouse on **Magic7 Pro (`AXUG025411000804`)**, tablet, and external monitor (**ask the owner before installing on Magic7**).
+
+### Known issues
+
+- Bottom-docked `EdgeHandle` on 3-button nav phones (Honor Play) can sit near the bottom control row (`DesktopViewer` `Keys`); consider adding `navigationBarsPadding()` to the bottom handle offset.
+- Old uuid projects are not yet auto-migrated into `~/Projects` (still work from "Earlier projects").
+- Hardware key `Back` when a `Dialog`-backed sheet's text field holds soft keyboard focus dismisses the IME first before dismissing the sheet on the next Back / outside tap / `Escape`.
+- adb burst typing can double characters; use `tools/device/type.py` (one key at a time).
+- The emulator cannot run PRoot (seccomp crash); use it for pure UI checks only.
+
+---
+
+## 8. Building and testing on real phones
+
+### Devices
 
 | Phone | adb serial | Notes |
 |---|---|---|
-| Honor Magic7 Pro (PTP-N49), Android 17, API 37, 12 GB | `AXUG025411000804` | Primary. 1280×2800, density 476. Phantom limit off. Install with `--user 0` (a private-space user exists) |
-| Honor Play (COR-AL00), Android 9, API 28 | `RFS3Y18821034001` | Old device; no blur; good for low-end checks |
+| Honor Play COR-AL00, Android 9 (API 28) | `RFS3Y18821034001` | **Current test phone.** 720×1560, 320 dpi, Kirin 970, ~5.6 GB. No blur. |
+| Honor Magic7 Pro PTP-N49, Android 17 (API 37) | `AXUG025411000804` | Primary owner phone. 1280×2800, 476 dpi. Install with `--user 0`. **Ask the owner before installing anything on it.** Phantom-process limit disabled there (owner approved). |
 
-- **Signing:** both phones' real `com.legion.orion.rebuild` were signed by another machine's key; this PC cannot
-  update them. **Never uninstall them** (user data, no backup). Test builds go side by side as
-  `com.legion.orion.rebuild.honorqa`:
-  `.\gradlew.bat --init-script tools\device\honorqa.gradle :app:assembleDebug` then
-  `adb -s <serial> install --user 0 --no-streaming -r app\build\outputs\apk\debug\app-debug.apk`.
-- Drive the UI: `tools/device/ui.py list|tap "<text or content description>" [index]` and
-  `tools/device/type.py "<text>"` (set `ORION_DEVICE=<serial>`; types one key at a time; add a 2nd arg to skip
-  Enter). Screenshots: `adb -s <serial> exec-out screencap -p > shot.png`.
-- In Git Bash set `MSYS_NO_PATHCONV=1` before adb commands with device paths.
-- App files: `adb shell run-as com.legion.orion.rebuild.honorqa ...` (Linux guest at
-  `files/linux-v1/ubuntu`, terminal transcripts at `files/shell-logs/<job id>`).
-- Benchmark: `tools/bench/proot-bench.sh` (push to `/data/local/tmp`, run with `run-as <pkg> sh`).
-- The phones lock themselves; ask the owner to unlock. Never type passwords or PINs.
-- Emulator (`emulator-5560`, x86_64) cannot run PRoot (seccomp crash); use it only for pure UI checks.
-- Repo files are **LF**; on Windows, write files with LF (Python: `newline="\n"`).
-- Lint baseline: 0 errors, 7 warnings (GradleDependency ×6, ChromeOsAbiSupport). Re-run after big changes.
+### Commands (PowerShell, repo root)
+
+```powershell
+.\gradlew.bat --init-script tools\device\honorqa.gradle :app:assembleDebug
+```
+```powershell
+adb -s RFS3Y18821034001 install --no-streaming -r app\build\outputs\apk\debug\app-debug.apk
+```
+```powershell
+adb -s RFS3Y18821034001 shell am start -n com.legion.orion.rebuild.honorqa/com.legion.orion.rebuild.MainActivity
+```
+```powershell
+adb -s RFS3Y18821034001 exec-out screencap -p > shot.png
+```
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug
+```
+
+- Launch with `am start` as above; `monkey` sometimes opened a different app.
+- Drive the UI: `python tools/device/ui.py list` and `python tools/device/ui.py tap "<text or description>" [index]`;
+  type with `python tools/device/type.py "<text>"` (set `ORION_DEVICE=<serial>`; add a second argument to skip Enter).
+- Read app files: `adb shell run-as com.legion.orion.rebuild.honorqa ls files/linux-v1/ubuntu/root`. In Git Bash set
+  `MSYS_NO_PATHCONV=1` first.
+- Rotation and other tips: see the owner's notes; `adb shell settings put system user_rotation 1` changes rotation
+  only if auto-rotate is off (that is a phone setting: ask first).
+- QA evidence from 1 December lives on the PC under `%LOCALAPPDATA%\OrionQA\2026-12-01`.
+
+### Hard rules for the phones
+
+- **Never uninstall, clear or overwrite the real `com.legion.orion.rebuild`** on either phone (signed by another
+  machine, owner data, no backup). Only install the `.honorqa` build.
+- Do not uninstall the honorqa build either without asking (it holds signed-in agents and test projects).
+- The phones lock themselves: ask the owner to unlock. **Never type passwords, PINs, or sign in for the owner.**
+- Ask before changing any phone setting.
 
 ---
 
-## 6. Owner preferences (follow them)
+## 9. Owner preferences (follow them)
 
-- Test on the real phone, show screenshots, report honestly (what was verified vs not).
-- Design first in the canvas/design files, then build to match exactly.
-- Ask before committing or pushing, before changing phone settings, and before anything destructive.
-- Never invent numbers or results. Never use Apple's proprietary assets. No root.
-- Plain, short explanations; iOS-quality polish; efficiency and robustness matter more than speed of delivery.
+- Test on the real phone; show screenshots; report honestly what was verified and what was not. Never invent numbers.
+- Ask before: committing, pushing, changing phone settings, installing on the Magic7, deleting anything,
+  downloading new tools or dependencies.
+- **Commits and PRs: no AI co-author lines and no "Generated with…" lines, ever.** Author is the owner's git identity.
+- No root. No Apple assets. Plain, short explanations. Quality and robustness before speed.
+- Design decisions are the owner's. If a requirement is unclear, ask with concrete options.
 
 ---
 
-## 7. The plan from here (in order)
+## 10. Roadmap (in order)
 
-**Phase 0: commit.** Commit the uncommitted work in logical commits (shell fixes; keyboard; tool windows;
-iOS feel; agents sign-in + browser bridge; ACP chat; OS designs + tools; handoff docs). Ask the owner before
-pushing (11 older local commits are also unpushed).
+**R1. Verify the desktop on the Honor Play.** Walk every "Not verified" item in section 7 with screenshots. Fix
+what fails (start with combo restore from the bar and edge-card dragging).
 
-**Phase 1: robustness foundations.**
-1. Phantom-process handling: detect the limit at startup (`settings get global
-   settings_enable_monitor_phantom_procs`, Android 12+), explain it in a native onboarding card and deep-link to
-   Developer options; later apply it automatically through Shizuku (Phase 6).
-2. Request battery-optimisation exemption (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`), proper foreground
-   service types, a single ongoing notification while jobs run.
-3. **Native terminal**: replace the WebView/xterm.js terminal with Termux's `terminal-emulator` +
-   `terminal-view` libraries (Apache-2.0; confirm the licence of the exact version you vendor), wired to our
-   existing PTY (`TerminalSession`). Keep: sticky Ctrl/Alt key bar, the no-suggestion input type, OSC 7777
-   browser hand-off, OSC 8 links, scrollback restore, transcripts. Re-measure memory (target: a few MB per
-   terminal instead of ~250 MB) and startup time.
+**R2. Apple polish pass (UI implemented; physical Play check pending).** Window chrome (`44 dp` traffic lights, WCAG AA contrast tokens `accentFill`/`accentText`, non-wrapping status pills, `14 dp` rounded corners, frosted/API-28 glass layers), compact single-line interruption recovery banner. Compare side by side on physical Honor Play next.
 
-**Phase 2: Orion OS shell (match `docs/ui-design/os/` exactly).**
-Lock screen (local profile, passcode/biometric via `BiometricPrompt`), Home pages with apps and widgets (drag
-to rearrange, folders), widget system (the 19 widget types; S/M/L; live data from the job registry, Linux, Git,
-system), pull-down Search, Notification Center, Control Center, app switcher grouped by project, split screen
-and floating windows, the navigation gestures in section 3, "Use Orion as Home" (handle `ACTION_MAIN` +
-`CATEGORY_HOME` so the user can make Orion the phone's launcher), landscape and desk mode (free windows; second
-display through Android's `Presentation`/display APIs where available). Wallpaper and text size settings.
+**R3. Scaling (UI implemented; external monitor / Magic7 check pending).** Explicit `DeskLayoutMode` (`Auto`, `Phone`, `Desk Layout`), `100%–175%` `LocalDensity` UI scaling, `DeskTopMenuBar`, `DeskPinnedDock`, toggleable `DeskWidgetsRail`, and Bluetooth keyboard shortcuts (`Meta+Space`, `Meta+A`, `Alt+Tab`, `Meta+W/M/N/Arrows`).
 
-**Phase 3: agents as native apps.**
-Finish and test ACP chat with Antigravity (model Hydrogen, effort Low) on the Magic7 Pro; complete device-code
-sign-in for Codex and Grok with the owner; add Claude Code and Codex chat views (Claude Code: stream-JSON mode /
-Agent SDK or an ACP adapter; Codex: `codex app-server` or an ACP adapter), keeping Chat/Terminal switch.
+**R4. Files & independent Editor (UI implemented; PRoot testing pending).** Decoupled multi-tab `WindowType.Editor` (`ToolWindowsFilesEditor.kt`) with Undo/Redo, Find & Replace, Word Wrap, modified-line gutter markers, and `Ask Agent` handoff; Ubuntu-grade `FilesWindow` with Places strip, Breadcrumbs, Grid/List toggle, Multi-select Copy/Move/Zip/Extract/Export/Trash/Restore, Git Init/Diff/Branch, and Build/Browser Dev Console improvements. Auto-migration of legacy UUID projects into `~/Projects` remains open.
 
-**Phase 4: the Assistant.** An `orion-os` MCP server inside Orion (tools: list/open/close/arrange apps and
-windows; search/open/move/rename/tag files; create/clone/run/commit projects; install/update apps; read/change
-settings; add widgets), passed to the chosen agent through ACP `session/new` → `mcpServers`. Destructive tools
-always go through an approval card. Assistant overlay as designed.
+**R5. Notifications, Activity & Window Switcher (implemented).** Sticky pinned approval cards in `ChatWindow`, `Open log beside Agent` on failed builds, `Dismiss all` interrupted sessions, `↩ Return` pill across header/bar/dock/KeyBar, and upgraded 33-Window `ShellOverview` Switcher with `Failed` + provider filter chips.
 
-**Phase 5: App Store and your own apps.** App manifest (id, name, icon, type: native / agent / linux /
-web-app, version), a hosted catalog, install/update/remove (agent CLIs via `AgentInstaller`, apt packages, web
-apps), update badges, auto-update that waits for running sessions. "Orion web apps": HTML/JS run in an Orion
-window with a small permissioned SDK (files, windows, notifications, DND, Assistant); the Assistant builds them
-(`OS-BuildApp`).
+**R6. Dead code removal (done).** Deprecated shell files (`OrionShell.kt`, `ShellHome.kt`, `ShellLauncher.kt`, `OsNavigation.kt`, `OsSwitcher.kt`, `OsSplit.kt`, `WindowShelf.kt`, `ProjectShell.kt`) removed after migrating shared helpers into `ui/shell/ShellWidgets.kt`.
 
-**Phase 6: deeper and faster.**
-- Files app at Nautilus level (places, path bar, grid/list, multi-select, drag between windows, compress/extract,
-  Open with, previews, tags, Git badges, 30-day Trash, search by name and contents).
-- Native fast-path tools (Android-native git/node/ripgrep/python builds run without PRoot for hot paths).
-- Linux GUI apps through an in-app X11 display server (the Termux:X11 approach) instead of the QEMU VM;
-  touch-direct and trackpad modes; GPU later via Mesa/Turnip. Note Termux:X11 is GPLv3: do not copy its code
-  into Orion without the owner deciding on licensing; write our own or use a compatible library.
-- Shizuku integration (optional, user-enabled): apply the phantom setting, silent APK installs, logcat for the
-  device-test window.
-- Notification access (phone notifications inside Orion), usage of the second display.
-- Performance hygiene: baseline profiles, R8, newest Compose BOM, only compose visible windows.
+**R7. Robustness.** Phantom-process detection guidance (`ChildProcessSetupCard` added in Settings; live ADB helper / battery exemption polish continues).
 
-**Known open issues:** Honor Play lacks blur (API 28); Overview shows numbered titles for duplicate windows;
-adb burst typing can double letters (verify real keyboards); project creation leaves "No project" windows
-if tools are opened before a project exists.
+**R8. The Assistant (`SystemAssistantSheet`, UI & deterministic OS planner implemented).** Natural-language OS command planner (`planAssistantCommand` with Confirm/Undo for destructive actions) plus agent delegation. Formal `orion-os` ACP MCP server tool exposure remains next.
+
+**R9. App Store and Orion web apps (UI implemented).** 4-tab `OrionAppStoreSheet` (including active-session update deferral guard) and `Workbench · N` Desktop folder for `.desktop` `opensWeb` apps with Pin-to-Desk. Note X11 server / baseline profiles / R8 remain future work.
+
+---
+
+## 11. Pitfalls already hit (do not repeat)
+
+- `lazy` properties read during a ViewModel's `init` before they are initialised → NPE at startup. Use getters.
+- Writing Compose state during composition (window clamping) → use local clamped values.
+- Restored windows all visible at launch → `minimizeAll()` once per process.
+- A tab/tool picking an old window of the same type → prefer the window the action opened.
+- Codex under PRoot needs `--no-daemon`.
+- Network changes: Orion rewrites the guest's `/etc/resolv.conf` on default-network changes (`GuestResolver`).
+- `run-as` shells have no network; test networking inside the app.
+- Writing Kotlin through shell heredocs mangles quotes and escapes; edit files with a proper editor/tool.
+- Android's phantom-process killer (Android 12+) kills child processes beyond 32 in the background.
+- **`GlassBackdrop` self-recording crash**: never nest `GlassSurface(backdrop)` inside `Modifier.glassBackdrop(backdrop)` (or place `AndroidView`s inside it); Skia `RenderThread` segfaults (`SIGSEGV SEGV_ACCERR`) from recursive graphics layer recording. Keep blur consumers as siblings outside the backdrop wrapper (`Desktop.kt`).
+
+---
+
+## 12. Key files quick map
+
+| Need to change… | File |
+|---|---|
+| Desktop, windows, edge bar, Dock, Top Menu Bar, Control Center, Spotlight | `app/src/main/java/com/legion/orion/rebuild/ui/shell/Desktop.kt` |
+| Desktop layout preferences, display modes (`DeskLayoutMode`), telemetry | `ui/shell/DesktopPrefs.kt`, `ui/shell/DesktopGeometry.kt` |
+| Ask Orion Assistant, App Store, Workbench folder sheets | `ui/shell/AssistantAndStore.kt` |
+| 33-window Switcher, Activity sheet, shared shell widgets | `ui/shell/ShellOverview.kt`, `ui/shell/ShellActivity.kt`, `ui/shell/ShellWidgets.kt` |
+| How a window's content is chosen, Settings, folder picker, setup | `ui/ShellWorkspace.kt` |
+| Files explorer & multi-tab code Editor | `ui/ToolWindowsFilesEditor.kt` |
+| Terminal, Git diff/branches, Build & Run, sign-in sheet | `ui/ToolWindows.kt` |
+| Browser & Dev Console | `ui/PreviewWindow.kt` |
+| Approved desktop spec & interactive prototype | `docs/ui-design/desktop/DESIGN-SPEC.md`, `docs/ui-design/desktop/index.html` |
+| Chat UI | `ui/ChatWindow.kt`; protocols in `AgentChat.kt`, `CodexAppChat.kt`, `ClaudeCliChat.kt` |
+| State, files, git, jobs, drive helpers | `ui/WorkspaceViewModel.kt` |
+| Window state and persistence | `shell/WindowManager.kt`, `shell/ShellStore.kt`, `shell/ShellPersistence.kt` |
+| Jobs and background | `shell/JobRegistry.kt`, `shell/WorkspaceService.kt`, `shell/WorkNotifications.kt` |
+| PRoot launch, mounts, drive paths | `runtime/LinuxRuntime.kt` |
+| What agents are told | `runtime/AgentGuide.kt` |
+| Project ids | `workspace/Projects.kt` |
+| Icons, theme, iOS components | `ui/theme/OrionIcons.kt`, `OrionTheme.kt`, `OrionIos.kt`, `OrionComponents.kt` |
+| Permissions | `app/src/main/AndroidManifest.xml` |
+| Test build variant | `tools/device/honorqa.gradle` |
+| Unit tests | `app/src/test/java/com/legion/orion/rebuild/` |
+
+---
+
+## 13. Keeping this handoff maintained
+
+- Update the header date and commit when you change this file.
+- When something moves from "Not verified" to verified, move it in section 7 and say on which phone.
+- When the owner makes a design decision, record it in section 2 with the date.
+- When you finish a roadmap item, mark it done in section 10 with the commit.
+- New pitfalls go in section 11. New important files go in section 12.
+- Change `AgentGuide.render()` whenever the user-facing model changes, so agents stay accurate.
