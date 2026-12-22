@@ -14,21 +14,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legion.orion.rebuild.runtime.LINUX_APP_ID
@@ -40,7 +39,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 /**
  * iPadOS-style Recent Apps switcher with real-time lightweight live previews inside each card,
@@ -61,19 +59,9 @@ internal fun ShellOverview(
     done: () -> Unit,
     readJobLog: (ShellJob) -> String,
     initialFilter: String = "All",
+    onCustomize: () -> Unit = {},
     onReturn: (() -> Unit)? = null,
-) = BoxWithConstraints(
-    Modifier
-        .fillMaxSize()
-        .background(
-            Brush.verticalGradient(
-                listOf(
-                    OrionColors.bg.copy(alpha = 0.86f),
-                    OrionColors.bg.copy(alpha = 0.90f),
-                ),
-            ),
-        ),
-) {
+) = BoxWithConstraints(Modifier.fillMaxSize().behindBars(OrionColors.bg)) {
     var query by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(focusSearch) }
     var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
@@ -85,8 +73,26 @@ internal fun ShellOverview(
     }
 
     val linked = remember(shell.jobs) { shell.jobs.groupBy { it.windowId } }
-    val candidates = remember(shell.windows, linked) {
-        shell.windows.filter { it.open || linked[it.id].orEmpty().any { j -> j.active } }
+    // Stage dismissals instead of tearing down editors, approvals or unsent drafts immediately.
+    // An interrupted overview (e.g. rotation) safely cancels outstanding dismissals.
+    var dismissals by remember { mutableStateOf(emptySet<String>()) }
+    fun commitDismissals() {
+        if (dismissals.isEmpty()) return
+        val pending = shell.windows.filter { it.open && it.id in dismissals }
+        dismissals = emptySet()
+        if (pending.size == 1) closeWindow(pending.single())
+        else if (pending.isNotEmpty()) closeMany(pending.mapTo(mutableSetOf()) { it.id })
+    }
+    val latestCommit by rememberUpdatedState { commitDismissals() }
+    LaunchedEffect(dismissals) {
+        if (dismissals.isNotEmpty()) {
+            onCustomize()
+            delay(6000)
+            latestCommit()
+        }
+    }
+    val candidates = remember(shell.windows, linked, dismissals) {
+        shell.windows.filter { it.id !in dismissals && (it.open || linked[it.id].orEmpty().any { j -> j.active }) }
     }
     LaunchedEffect(candidates) {
         val validIds = candidates.mapTo(mutableSetOf()) { it.id }
@@ -94,10 +100,13 @@ internal fun ShellOverview(
         if (candidates.isEmpty()) selectMode = false
     }
 
+    LaunchedEffect(searchOpen, selectMode, filter) {
+        if (searchOpen || selectMode || filter != "All") onCustomize()
+    }
     val needle = query.trim()
     val currentLogReader by rememberUpdatedState(readJobLog)
     var logMatches by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(needle, shell.jobs.map { it.id to it.updatedAt }) {
+    LaunchedEffect(needle, if (needle.isEmpty()) null else shell.jobs) {
         logMatches = emptySet()
         if (needle.isNotEmpty()) {
             delay(200)
@@ -115,7 +124,7 @@ internal fun ShellOverview(
 
     fun matches(w: ShellWindow, f: String) = when (f) {
         "All" -> true
-        "Needs you" -> linked[w.id].orEmpty().any { it.state == OrionJobState.NeedsYou }
+        "Needs you" -> linked[w.id].orEmpty().any { it.unresolved }
         "Running" -> linked[w.id].orEmpty().any { it.active }
         else -> providerLabel(w) == f || w.type.label == f
     }
@@ -130,186 +139,79 @@ internal fun ShellOverview(
         }
     }
 
-    val containerWidth = maxWidth
-    val containerHeight = maxHeight
-    val isWideTablet = containerWidth >= 600.dp
-    val wideRows = if (containerHeight < 470.dp) 1 else 2
-    val phoneCols = if (containerWidth < 340.dp) 1 else 2
+    val wide = maxWidth >= 600.dp
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = if (wide) GridCells.Adaptive(230.dp) else GridCells.Fixed(if (maxWidth < 336.dp * scale) 1 else 2)
+    val cardHeight = (if (candidates.size >= 12) 116.dp else 138.dp) * scale
+    // Groups follow recent use, like the windows inside them.
+    val groups = remember(selected) { selected.groupBy { it.spaceId }.toList() }
+    val runningCount = candidates.count { w -> linked[w.id].orEmpty().any { it.active } }
+    val needsCount = candidates.count { w -> linked[w.id].orEmpty().any { it.unresolved } }
 
-    Column(Modifier.fillMaxSize()) {
-        // Minimal translucent top bar (matches iPadOS uncluttered top)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Recent Apps",
-                    style = OrionType.sheetTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                )
-                Text(
-                    "${candidates.size} open" + if (shell.attention.isNotEmpty()) " · ${shell.attention.size} need you" else "",
-                    style = OrionType.secondary.copy(fontSize = 11.sp),
-                    color = Color.White.copy(alpha = 0.65f),
-                )
-            }
-            if (searchOpen) {
-                Box(Modifier.widthIn(max = 220.dp).weight(1f, fill = false)) {
-                    OrionField(query, { query = it }, "Filter windows…", modifier = Modifier.focusRequester(focus), fill = OrionColors.surface2)
-                }
-            }
-            PillButton(
-                if (searchOpen) "Hide" else "Search",
-                {
-                    searchOpen = !searchOpen
-                    if (!searchOpen) query = ""
-                },
-                style = PillStyle.Neutral,
-            )
-            if (candidates.isNotEmpty()) {
-                PillButton(
-                    if (selectMode) "Cancel" else "Select",
-                    {
-                        selectMode = !selectMode
-                        if (!selectMode) selectedIds = emptySet()
-                    },
-                    style = if (selectMode) PillStyle.Tinted else PillStyle.Neutral,
-                )
-            }
-            PillButton("Done", done, style = PillStyle.Primary)
-        }
-
-        // Main iPadOS App Switcher Canvas (scaled for every display, no right-side Control Center)
+    Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (selected.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            if (candidates.isEmpty()) "No open apps" else "No matching windows",
-                            style = OrionType.rowTitle.copy(fontSize = 16.sp),
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (needle.isNotEmpty() || filter != "All") {
-                                PillButton("Show all", { query = ""; filter = "All" }, style = PillStyle.Tinted)
-                            }
-                            PillButton("New window", launch, style = PillStyle.Primary)
+            if (selected.isEmpty()) Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (candidates.isEmpty()) "No open windows" else "No matching windows", style = OrionType.rowTitle.copy(fontSize = 16.sp))
+                if (needle.isNotEmpty() || filter != "All") PillButton("Show all", { query = ""; filter = "All" }, style = PillStyle.Tinted)
+                else PillButton("Open something", launch, style = PillStyle.Primary)
+            } else LazyVerticalGrid(columns, Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                groups.forEach { (id, windows) ->
+                    item("space:$id", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(10.dp).background(projects.tileColor(id), CircleShape))
+                            Text(if (id == com.legion.orion.rebuild.workspace.DRIVE_ID) "Orion drive" else projects.nameOf(id), Modifier.weight(1f),
+                                style = OrionType.rowTitle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (selectMode) PillButton("Select all", { selectedIds = selectedIds + windows.map { it.id } }, style = PillStyle.Plain)
                         }
                     }
-                }
-            } else if (isWideTablet) {
-                val cardWidth = ((containerWidth - 64.dp) / if (containerWidth >= 980.dp) 3.2f else 2.25f).coerceIn(240.dp, 360.dp)
-                val cardHeight = ((containerHeight - 150.dp) / wideRows - 16.dp).coerceIn(170.dp, 260.dp)
-                LazyHorizontalGrid(
-                    rows = GridCells.Fixed(wideRows),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(selected, key = { it.id }) { window ->
-                        IpadAppSwitcherCard(
+                    items(windows, key = { it.id }) { window ->
+                        WindowPreviewCard(
                             window = window,
                             projectName = projects.nameOf(window.projectId),
-                            job = shell.jobFor(window),
+                            job = remember(window, shell.jobs) { shell.jobFor(window) },
                             projectState = sessions[window.id],
                             chat = chatForWindow(window.id),
                             selectMode = selectMode,
                             selected = window.id in selectedIds,
-                            modifier = Modifier.width(cardWidth).height(cardHeight),
+                            modifier = Modifier.fillMaxWidth().height(cardHeight),
                             onOpen = {
-                                if (selectMode) {
-                                    selectedIds = if (window.id in selectedIds) selectedIds - window.id else selectedIds + window.id
-                                } else {
-                                    open(window)
-                                }
+                                if (selectMode) selectedIds = if (window.id in selectedIds) selectedIds - window.id else selectedIds + window.id
+                                else { commitDismissals(); open(window) }
                             },
-                            onLongClick = { menu(window) },
-                            onClose = { closeWindow(window) },
-                        )
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(phoneCols),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    items(selected, key = { it.id }) { window ->
-                        IpadAppSwitcherCard(
-                            window = window,
-                            projectName = projects.nameOf(window.projectId),
-                            job = shell.jobFor(window),
-                            projectState = sessions[window.id],
-                            chat = chatForWindow(window.id),
-                            selectMode = selectMode,
-                            selected = window.id in selectedIds,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(if (phoneCols == 1) 1.38f else 0.86f),
-                            onOpen = {
-                                if (selectMode) {
-                                    selectedIds = if (window.id in selectedIds) selectedIds - window.id else selectedIds + window.id
-                                } else {
-                                    open(window)
-                                }
-                            },
-                            onLongClick = { menu(window) },
-                            onClose = { closeWindow(window) },
+                            onLongClick = { if (selectMode) menu(window) else { selectMode = true; selectedIds = setOf(window.id) } },
+                            onClose = { if (window.open) dismissals = dismissals + window.id },
                         )
                     }
                 }
             }
         }
-
-        // Bottom floating iPadOS Dock / Filter & Batch Bar
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                Modifier
-                    .widthIn(max = 720.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (selectMode) {
-                    PillButton("Select all (${selected.size})", { selectedIds = selected.mapTo(mutableSetOf()) { it.id } })
-                    if (selectedIds.isNotEmpty()) {
-                        PillButton(
-                            "Close ${selectedIds.size}",
-                            {
-                                closeMany(selectedIds)
-                                selectedIds = emptySet()
-                                selectMode = false
-                            },
-                            style = PillStyle.Destructive,
-                        )
-                    }
-                } else {
-                    val runningCount = candidates.count { w -> linked[w.id].orEmpty().any { it.active } }
-                    val needsCount = candidates.count { w -> linked[w.id].orEmpty().any { it.state == OrionJobState.NeedsYou } }
-                    DockFilterChip("All (${candidates.size})", filter == "All") { filter = "All" }
-                    if (needsCount > 0) {
-                        DockFilterChip("Needs you ($needsCount)", filter == "Needs you", OrionColors.needsYou) { filter = "Needs you" }
-                    }
-                    DockFilterChip("Running ($runningCount)", filter == "Running") { filter = "Running" }
-                    if (onReturn != null && shell.returnPoint != null) {
-                        PillButton("↩ Return", onReturn, style = PillStyle.Tinted)
-                    }
-                    PillButton("+ New", launch, style = PillStyle.Primary)
-                }
+        if (dismissals.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (dismissals.size == 1) "Closed 1 window" else "Closed ${dismissals.size} windows", Modifier.weight(1f), style = OrionType.secondary)
+            PillButton("Undo", { dismissals = emptySet() }, style = PillStyle.Tinted)
+        }
+        // Filters appear only when they would separate something.
+        if (!selectMode && (filter != "All" || needsCount > 0 || (runningCount > 0 && candidates.size > 6)))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DockFilterChip("All", filter == "All") { filter = "All" }
+                if (needsCount > 0 || filter == "Needs you") DockFilterChip("Needs you $needsCount", filter == "Needs you", OrionColors.needsYou) { filter = "Needs you" }
+                if (runningCount > 0 || filter == "Running") DockFilterChip("Running $runningCount", filter == "Running", OrionColors.accent) { filter = "Running" }
+                if (filter !in listOf("All", "Needs you", "Running")) DockFilterChip(filter, true) { filter = "All" }
+            }
+        Row(Modifier.fillMaxWidth().background(OrionColors.surface1).height(SessionBarHeight).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (selectMode) {
+                Text(if (selectedIds.size == 1) "1 selected" else "${selectedIds.size} selected", Modifier.weight(1f).padding(start = 6.dp), style = OrionType.rowTitle)
+                PillButton("Cancel", { selectMode = false; selectedIds = emptySet() })
+                PillButton("Close", {
+                    dismissals = dismissals + selectedIds
+                    selectedIds = emptySet()
+                    selectMode = false
+                }, style = PillStyle.Destructive, enabled = selectedIds.isNotEmpty())
+            } else {
+                SearchBox(query, { query = it; if (it.isNotEmpty()) onCustomize() }, "Find in ${candidates.size} windows", Modifier.weight(1f).focusRequester(focus))
+                PillButton("Done", { commitDismissals(); done() }, style = PillStyle.Primary)
             }
         }
     }
@@ -324,10 +226,12 @@ private fun DockFilterChip(
 ) {
     Row(
         Modifier
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (active) Color.White.copy(alpha = 0.24f) else Color.Transparent)
+            .background(if (active) OrionColors.accentFill else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .semantics { selected = active }
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -335,7 +239,7 @@ private fun DockFilterChip(
         Text(
             label,
             style = OrionType.secondary.copy(fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium),
-            color = Color.White,
+            color = if (active) OrionColors.onAccent else OrionColors.label,
             maxLines = 1,
         )
     }
@@ -343,7 +247,7 @@ private fun DockFilterChip(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun IpadAppSwitcherCard(
+private fun WindowPreviewCard(
     window: ShellWindow,
     projectName: String,
     job: ShellJob?,
@@ -360,12 +264,9 @@ private fun IpadAppSwitcherCard(
     val swipeOffsetY = remember(window.id) { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(LocalDensity.current) { 78.dp.toPx() }
-    val dragProgress = ((-swipeOffsetY.value) / dismissThresholdPx).coerceIn(0f, 1f)
-
-    Column(
-        modifier
-            .offset { IntOffset(0, swipeOffsetY.value.roundToInt()) }
-            .alpha(1f - (dragProgress * 0.55f))
+    val currentClose by rememberUpdatedState(onClose)
+    // Vertical swipes on the preview scroll the grid. Dismiss only from the title bar.
+    val headerGesture = Modifier
             .pointerInput(window.id, selectMode) {
                 if (selectMode) return@pointerInput
                 detectVerticalDragGestures(
@@ -373,7 +274,7 @@ private fun IpadAppSwitcherCard(
                         scope.launch {
                             if (-swipeOffsetY.value >= dismissThresholdPx) {
                                 swipeOffsetY.animateTo(-dismissThresholdPx * 2.2f, tween(140))
-                                onClose()
+                                currentClose()
                             } else {
                                 swipeOffsetY.animateTo(0f, tween(180))
                             }
@@ -390,30 +291,34 @@ private fun IpadAppSwitcherCard(
                         }
                     }
                 }
-            },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            }
+
+
+    Column(
+        modifier
+            .graphicsLayer {
+                translationY = swipeOffsetY.value
+                alpha = 1f - ((-translationY / dismissThresholdPx).coerceIn(0f, 1f) * 0.55f)
+            }
+            .clip(OrionShapes.card)
+            .background(OrionColors.surface1)
+            .then(if (selected) Modifier.border(2.dp, OrionColors.accent, OrionShapes.card) else Modifier),
     ) {
-        // iPadOS Card Header ABOVE the card: small app icon + title + close button
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            headerGesture.fillMaxWidth().heightIn(min = 42.dp).padding(start = 10.dp, end = 2.dp)
+                .combinedClickable(onClick = onOpen, onLongClick = onLongClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Brush.verticalGradient(listOf(app.top, app.bottom))),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    app.icon != null -> Icon(app.icon, null, Modifier.size(12.dp), tint = app.ink)
-                    app.monogram != null -> Text(app.monogram, style = OrionType.secondary.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold), color = app.ink)
-                    else -> Icon(window.type.icon(), null, Modifier.size(12.dp), tint = app.ink)
-                }
+            AppGlyph(app, 20.dp)
+            val cardName = when {
+                window.ui.containsKey(LINUX_APP_ID) -> window.displayTitle
+                window.type == WindowType.Agent && window.displayTitle == window.title -> window.title.replace(" · " + projectName, "")
+                window.type == WindowType.Files -> window.title
+                else -> window.displayTitle
             }
             Text(
-                window.displayTitle,
+                cardName,
                 Modifier.weight(1f),
                 style = OrionType.rowTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                 color = Color.White,
@@ -431,36 +336,26 @@ private fun IpadAppSwitcherCard(
                         .background(if (selected) OrionColors.accent else Color.White.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (selected) Icon(OrionIcons.Check, null, Modifier.size(12.dp), tint = Color.White)
+                    if (selected) Icon(OrionIcons.Check, null, Modifier.size(12.dp), tint = OrionColors.onAccent)
                 }
             } else {
                 Box(
                     Modifier
-                        .size(22.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
                         .clickable(role = Role.Button, onClick = onClose)
                         .semantics { contentDescription = "Close ${window.displayTitle}" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(OrionIcons.CloseWindow, null, Modifier.size(12.dp), tint = Color.White)
+                    Icon(OrionIcons.Xmark, null, Modifier.size(12.dp), tint = OrionColors.secondaryLabel)
                 }
             }
         }
 
-        // Floating rounded live preview surface
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .shadow(14.dp, RoundedCornerShape(16.dp), clip = false)
-                .clip(RoundedCornerShape(16.dp))
-                .background(OrionColors.surface1)
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) OrionColors.accent else Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(16.dp),
-                )
                 .combinedClickable(onClick = onOpen, onLongClick = onLongClick),
         ) {
             LiveWindowPreview(
@@ -475,7 +370,7 @@ private fun IpadAppSwitcherCard(
 }
 
 /**
- * Renders a real-time, zero-overhead Compose miniature preview of the live window state
+ * Renders a miniature preview of the live window state
  * (streaming Agent text, live Terminal output, active Editor buffer, Git status, Build log, etc.)
  * without inflating extra WebViews or Terminal AndroidViews.
  */
@@ -488,51 +383,37 @@ private fun LiveWindowPreview(
     chat: NativeAgentChat?,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(10.dp),
+        Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Subtle project/context badge bar inside preview
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                projectName,
-                style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                color = OrionColors.secondaryLabel,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                job?.state?.label ?: window.type.label,
-                style = OrionType.secondary.copy(fontSize = 10.sp),
-                color = when (job?.state) {
-                    OrionJobState.NeedsYou -> OrionColors.needsYouText
-                    OrionJobState.Failed -> OrionColors.failedText
-                    OrionJobState.Running -> OrionColors.accentText
-                    else -> OrionColors.secondaryLabel
-                },
-                maxLines = 1,
-            )
-        }
+        // The group already names the space; only a state worth knowing gets a line.
+        if (job != null && (job.active || job.unresolved)) Text(job.state.label,
+            style = OrionType.secondary.copy(fontSize = 11.sp),
+            color = when (job.state) {
+                OrionJobState.NeedsYou -> OrionColors.needsYouText
+                OrionJobState.Failed -> OrionColors.failedText
+                OrionJobState.Running -> OrionColors.accentText
+                else -> OrionColors.secondaryLabel
+            }, maxLines = 1)
 
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (window.type == WindowType.Terminal) Color(0xFF141416) else OrionColors.bg)
+                .background(OrionColors.bg)
                 .padding(8.dp),
         ) {
             when (window.type) {
-                WindowType.Agent -> LiveAgentPreview(chat, job, projectState)
+                WindowType.Agent -> LiveAgentPreview(chat, job, projectState, window)
                 WindowType.Terminal -> LiveTerminalPreview(projectState)
                 WindowType.Editor -> LiveEditorPreview(window, projectState)
                 WindowType.Git -> LiveGitPreview(projectState)
-                WindowType.Files -> LiveFilesPreview(projectState)
+                WindowType.Files -> LiveFilesPreview(projectState, window)
                 WindowType.Build -> LiveBuildPreview(projectState, job)
                 WindowType.Browser, WindowType.Preview -> LiveBrowserPreview(window)
+                WindowType.Settings -> Text("Display, accounts, storage and background work",
+                    style = OrionType.secondary.copy(fontSize = 11.sp))
                 WindowType.TaskManager -> LiveTaskManagerPreview()
                 WindowType.Desktop, WindowType.Vm -> LiveLinuxPreview(window, projectState)
                 else -> LiveGenericPreview(window, job)
@@ -542,10 +423,21 @@ private fun LiveWindowPreview(
 }
 
 @Composable
-private fun LiveAgentPreview(chat: NativeAgentChat?, job: ShellJob?, projectState: ProjectState?) {
+private fun LiveAgentPreview(chat: NativeAgentChat?, job: ShellJob?, projectState: ProjectState?, window: ShellWindow) {
     if (chat != null) {
-        val chatState by chat.state.collectAsState()
-        val tail = remember(chatState.items) { chatState.items.takeLast(4) }
+        val frames = remember(chat) { chat.state.presentationFrames() }
+        val chatState by frames.collectAsState(remember(chat) { chat.state.replayCache.single() })
+        // Put the latest visible result first even when the small card fits one line.
+        val tail = remember(chatState.items) {
+            chatState.items.asReversed().asSequence().filter {
+                when (it) {
+                    is AgentText -> !it.thought && it.text.isNotBlank()
+                    is UserMessage -> !it.queued
+                    is ToolItem -> true
+                    else -> false
+                }
+            }.take(2).toList()
+        }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             if (chatState.working) {
                 Text("● Working…", style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = OrionColors.accentText)
@@ -560,14 +452,14 @@ private fun LiveAgentPreview(chat: NativeAgentChat?, job: ShellJob?, projectStat
                 tail.forEach { item ->
                     when (item) {
                         is UserMessage -> Text(
-                            "You: ${item.text}",
+                            "You: ${item.text.take(180)}",
                             style = OrionType.secondary.copy(fontSize = 10.sp),
                             color = OrionColors.accentText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        is AgentText -> if (!item.thought) Text(
-                            item.text,
+                        is AgentText -> Text(
+                            item.text.take(260),
                             style = OrionType.secondary.copy(fontSize = 10.sp),
                             color = OrionColors.label,
                             maxLines = 3,
@@ -589,7 +481,11 @@ private fun LiveAgentPreview(chat: NativeAgentChat?, job: ShellJob?, projectStat
         LiveTerminalLines(projectState.agent, "Agent terminal active")
     } else {
         Text(
-            job?.summary?.ifBlank { "Agent session ready" } ?: "Agent session ready",
+            job?.summary?.takeIf { it.isNotBlank() } ?: when {
+                window.projectId == null -> "Choose a workspace"
+                window.ui["view"] == "terminal" -> "Open terminal"
+                else -> "Open conversation"
+            },
             style = OrionType.secondary.copy(fontSize = 11.sp),
             color = OrionColors.secondaryLabel,
             maxLines = 5,
@@ -609,8 +505,11 @@ private fun LiveTerminalLines(session: com.legion.orion.terminal.TerminalSession
         Text(emptyText, style = OrionType.code.copy(fontSize = 10.sp), color = OrionColors.secondaryLabel)
         return
     }
-    var lines by remember(session) { mutableStateOf(session.liveScreenLines(8)) }
-    LaunchedEffect(session) {
+    var lines by remember(session) { mutableStateOf(emptyList<String>()) }
+    val overlay = LocalOverviewVisible.current
+    val showing = overlay == null || overlay.value == "switcher"
+    LaunchedEffect(session, showing) {
+        if (!showing) return@LaunchedEffect
         var lastSeq = -1L
         while (true) {
             val seq = session.outputSequence()
@@ -622,14 +521,14 @@ private fun LiveTerminalLines(session: com.legion.orion.terminal.TerminalSession
         }
     }
     if (lines.isEmpty()) {
-        Text("$ ", style = OrionType.code.copy(fontSize = 10.sp), color = Color(0xFF30D158))
+        Text("$ ", style = OrionType.code.copy(fontSize = 10.sp), color = OrionColors.finished)
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             lines.forEach { line ->
                 Text(
                     line,
                     style = OrionType.code.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                    color = Color(0xFFE5E5EA),
+                    color = OrionColors.label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -641,7 +540,7 @@ private fun LiveTerminalLines(session: com.legion.orion.terminal.TerminalSession
 @Composable
 private fun LiveEditorPreview(window: ShellWindow, projectState: ProjectState?) {
     val doc = projectState?.document
-    val fileName = doc?.relativePath ?: window.ui["document"] ?: "No file open"
+    val fileName = doc?.relativePath ?: window.ui["document"]?.takeIf { it.isNotBlank() } ?: "No file open"
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(fileName.substringAfterLast('/'), style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = OrionColors.accentText, maxLines = 1)
         val preview = doc?.text?.lineSequence()?.take(8)?.joinToString("\n")
@@ -655,16 +554,37 @@ private fun LiveEditorPreview(window: ShellWindow, projectState: ProjectState?) 
     }
 }
 
+/** A branch header is not a changed file. Never infer clean from an absent snapshot. */
+internal data class GitPreview(val label: String, val files: List<String> = emptyList(), val clean: Boolean = false)
+
+internal fun gitPreview(status: String?): GitPreview {
+    if (status == null) return GitPreview("Open Git")
+    val lines = status.lineSequence().filter { it.isNotBlank() }.take(5).toList()
+    if (lines.isEmpty()) return GitPreview("No repository detected")
+    if (!lines.first().startsWith("## ")) return GitPreview("Check Git status")
+    val files = lines.drop(1)
+    return when (files.size) {
+        0 -> GitPreview("Working tree clean", clean = true)
+        1 -> GitPreview("1 changed file", files)
+        4 -> GitPreview("4+ changed files", files)
+        else -> GitPreview("${files.size} changed files", files)
+    }
+}
+
 @Composable
 private fun LiveGitPreview(projectState: ProjectState?) {
-    val statusLines = remember(projectState?.gitStatus) {
-        projectState?.gitStatus.orEmpty().lineSequence().filter { it.isNotBlank() }.take(7).toList()
-    }
+    val preview = remember(projectState?.gitStatus) { gitPreview(projectState?.gitStatus) }
+    val statusLines = preview.files
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            if (statusLines.isEmpty()) "Working tree clean" else "${statusLines.size}+ changed files",
+            if (projectState?.gitBusy == true) "Reading repository..." else preview.label,
             style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-            color = if (statusLines.isEmpty()) OrionColors.finished else OrionColors.needsYouText,
+            color = when {
+                projectState?.gitBusy == true -> OrionColors.secondaryLabel
+                preview.clean -> OrionColors.finished
+                statusLines.isNotEmpty() -> OrionColors.needsYouText
+                else -> OrionColors.secondaryLabel
+            },
         )
         statusLines.forEach { line ->
             Text(line, style = OrionType.code.copy(fontSize = 9.5.sp), color = OrionColors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -673,17 +593,17 @@ private fun LiveGitPreview(projectState: ProjectState?) {
 }
 
 @Composable
-private fun LiveFilesPreview(projectState: ProjectState?) {
+private fun LiveFilesPreview(projectState: ProjectState?, window: ShellWindow) {
     val entries = projectState?.entries.orEmpty().take(6)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            "/" + projectState?.directory.orEmpty(),
+            "/" + (projectState?.directory ?: window.ui["directory"]).orEmpty().trimStart('/'),
             style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
             color = OrionColors.accentText,
             maxLines = 1,
         )
         if (entries.isEmpty()) {
-            Text("Folder empty", style = OrionType.secondary.copy(fontSize = 10.sp), color = OrionColors.secondaryLabel)
+            Text(if (projectState == null) "Open folder" else "No items shown", style = OrionType.secondary.copy(fontSize = 10.sp), color = OrionColors.secondaryLabel)
         } else {
             entries.forEach { entry ->
                 Text(
@@ -731,7 +651,7 @@ private fun LiveBrowserPreview(window: ShellWindow) {
 @Composable
 private fun LiveTaskManagerPreview() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Performance Monitor", style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = Color(0xFF38BDF8))
+        Text("Performance Monitor", style = OrionType.secondary.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = OrionColors.accentText)
         Text("CPU · Memory · Network · Storage · Power", style = OrionType.secondary.copy(fontSize = 10.sp), color = OrionColors.secondaryLabel, maxLines = 2)
     }
 }

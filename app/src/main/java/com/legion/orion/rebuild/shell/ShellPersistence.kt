@@ -24,10 +24,16 @@ internal class ShellPersistence(context: Context) {
             ShellWindow(row.getString("id"), WindowType.valueOf(row.getString("type")), row.nullable("project"),
                 row.getString("title"), row.strings("jobs"), row.optBoolean("open", true), row.optBoolean("pinned"),
                 row.optInt("scroll"), row.map("ui"))
+        }.map { window ->
+            if (window.isRetiredAgent) window.copy(open = false, pinned = false) else window
         }
+        val windowsById = windows.associateBy { it.id }
         val jobs = json.records("jobs") { row ->
-            val window = windows.firstOrNull { it.id == row.getString("window") } ?: return@records null
-            ShellJob(row.getString("id"), window.id, window.projectId, JobKind.valueOf(row.getString("kind")),
+            val window = windowsById[row.getString("window")] ?: return@records null
+            // Older snapshots inferred ownership from the window. New jobs retain the
+            // original project even if the window later moves to a different workspace.
+            val project = if (row.has("project")) row.nullable("project") else window.projectId
+            ShellJob(row.getString("id"), window.id, project, JobKind.valueOf(row.getString("kind")),
                 row.getString("title"), row.optString("summary"), OrionJobState.valueOf(row.getString("state")),
                 row.getLong("start"), row.getLong("update"), row.map("details"), row.optBoolean("seen"))
         }
@@ -39,7 +45,7 @@ internal class ShellPersistence(context: Context) {
             val ids = it.strings("ids").filter(openIds::contains)
             if (ids.size < 2) null else SplitLayout(ids, it.optDouble("fraction", .5).toFloat().coerceIn(0f, 1f))
         }
-        return ShellState(windows, jobs, json.nullable("active")?.takeIf(openIds::contains), point,
+        return ShellState(windows.boundArchive(), jobs, json.nullable("active")?.takeIf(openIds::contains), point,
             json.optBoolean("recover"), split = split, keepCpuAwake = json.optBoolean("keepCpuAwake", true),
             keepSessionsAwake = json.optBoolean("keepSessionsAwake"))
     }
@@ -51,6 +57,7 @@ internal class ShellPersistence(context: Context) {
             .put("open", w.open).put("pinned", w.pinned).put("scroll", w.scroll).put("ui", JSONObject(w.ui)))
         val jobs = JSONArray()
         for (j in state.jobs) jobs.put(JSONObject().put("id", j.id).put("window", j.windowId)
+            .put("project", j.projectId ?: JSONObject.NULL)
             .put("kind", j.kind.name).put("title", j.title).put("summary", j.summary)
             .put("state", j.state.name).put("start", j.startedAt).put("update", j.updatedAt)
             .put("details", JSONObject(j.details)).put("seen", j.seen))
@@ -65,6 +72,9 @@ internal class ShellPersistence(context: Context) {
         check(prefs.edit().putString("snapshot", json.toString()).commit()) { "Could not save the Orion workspace" }
     }
 }
+
+internal val ShellWindow.isRetiredAgent: Boolean
+    get() = type == WindowType.Agent && ui["provider"] == "Gemini"
 
 private fun JSONObject.nullable(key: String): String? = if (isNull(key)) null else getString(key)
 

@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -26,7 +28,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class TileSize(val side: Dp, val corner: Dp, val typeSize: TextUnit) {
@@ -78,7 +79,7 @@ fun PillButton(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val (fill, ink) = when (style) {
-        PillStyle.Primary -> OrionColors.accentFill to OrionColors.label
+        PillStyle.Primary -> OrionColors.accentFill to OrionColors.onAccent
         PillStyle.Neutral -> OrionColors.surface3 to OrionColors.label
         PillStyle.Tinted -> OrionColors.accentTint to OrionColors.accentText
         PillStyle.Destructive -> OrionColors.surface3 to OrionColors.failedText
@@ -86,16 +87,17 @@ fun PillButton(
         PillStyle.Success -> OrionColors.finished.copy(alpha = .2f) to OrionColors.finished
         PillStyle.Attention -> OrionColors.needsYou.copy(alpha = .2f) to OrionColors.needsYouText
     }
+    val shape = OrionShapes.control
     val background by animateColorAsState(if (enabled) fill else OrionColors.surface2, OrionMotion.move(145), label = "Button fill")
     val foreground by animateColorAsState(if (enabled) ink else OrionColors.secondaryLabel, OrionMotion.move(145), label = "Button label")
     Box(
-        modifier.heightIn(min = 44.dp).clip(OrionShapes.pill)
+        modifier.heightIn(min = 44.dp).clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.background(background, OrionShapes.pill)
-                .heightIn(min = 36.dp).padding(horizontal = 14.dp),
+            Modifier.background(background, shape)
+                .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -112,32 +114,37 @@ fun SegmentedControl(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    trackColor: Color = OrionColors.surface2,
+    trackColor: Color = OrionColors.segmentTrack,
     selectedColor: Color = OrionColors.segmentSelected,
-    segmentHeight: Dp = 30.dp,
+    segmentHeight: Dp = 28.dp,
 ) {
+    val normalizedTrack = if (trackColor == OrionColors.surface1) OrionColors.segmentTrack else trackColor
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val verticalInset = ((44.dp - segmentHeight - 4.dp) / 2).coerceAtLeast(0.dp)
         Spacer(Modifier.matchParentSize().padding(vertical = verticalInset)
-            .background(trackColor, RoundedCornerShape(10.dp)))
+            .background(normalizedTrack, OrionShapes.control))
         if (selected in options.indices) {
             val index by animateFloatAsState(selected.toFloat(), OrionMotion.move(185), label = "Tab selection")
             val gap = 2.dp
             val width = ((maxWidth - gap * (options.size + 1)) / options.size).coerceAtLeast(0.dp)
-            Spacer(Modifier.align(Alignment.CenterStart).offset {
-                IntOffset((gap.toPx() + (width + gap).toPx() * index).roundToInt(), 0)
-            }.width(width).height(segmentHeight).background(selectedColor, RoundedCornerShape(8.dp)))
+            Spacer(
+                Modifier.align(Alignment.CenterStart).offset {
+                    IntOffset((gap.toPx() + (width + gap).toPx() * index).roundToInt(), 0)
+                }.width(width).height(segmentHeight)
+                    .background(selectedColor, OrionShapes.control),
+            )
         }
         Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { index, option ->
+                val isSelected = selected == index
                 Box(Modifier.weight(1f).heightIn(min = 44.dp)
-                    .selectable(selected == index, role = Role.Tab, onClick = { onSelect(index) })
+                    .selectable(isSelected, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(vertical = verticalInset + 2.dp)
-                    .heightIn(min = segmentHeight).padding(horizontal = 3.dp),
+                    .heightIn(min = segmentHeight).padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(option, color = OrionColors.label,
-                        style = OrionType.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    Text(option, color = if (isSelected) OrionColors.label else OrionColors.label.copy(alpha = 0.88f),
+                        style = OrionType.body.copy(fontSize = 13.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -148,7 +155,7 @@ fun SegmentedControl(
 @Composable
 fun SectionHeader(label: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.uppercase(Locale.ROOT), Modifier.weight(1f), color = OrionColors.secondaryLabel, style = OrionType.section)
+        Text(label, Modifier.weight(1f), color = OrionColors.secondaryLabel, style = OrionType.rowTitle.copy(fontSize = 13.sp))
         trailing?.invoke()
     }
 }
@@ -159,7 +166,11 @@ fun ListCard(
     color: Color = OrionColors.surface1,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(color), content = content)
+    val shape = OrionShapes.card
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(color),
+        content = content,
+    )
 }
 
 /** The leading symbol sits outside the inset separator as on the Settings screen. */
@@ -168,7 +179,9 @@ fun OrionRow(
     title: String,
     modifier: Modifier = Modifier,
     value: String? = null,
+    subtitle: String? = null,
     divider: Boolean = false,
+    disclosure: Boolean = false,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -178,13 +191,22 @@ fun OrionRow(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         leading?.invoke()
         Box(Modifier.weight(1f)) {
-            Row(Modifier.heightIn(min = 44.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, Modifier.weight(1f), style = OrionType.body.copy(fontSize = 15.sp), color = OrionColors.label)
-                if (value != null) Text(value, style = OrionType.secondary.copy(fontSize = 14.sp), color = OrionColors.secondaryLabel)
+            Row(Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(vertical = if (subtitle != null) 8.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = OrionType.body.copy(fontSize = 15.5.sp), color = OrionColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) {
+                        Text(subtitle, style = OrionType.secondary.copy(fontSize = 12.5.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (value != null) Text(value, style = OrionType.secondary.copy(fontSize = 14.5.sp), color = OrionColors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 trailing?.invoke()
+                if (disclosure) {
+                    Icon(OrionIcons.ChevronRight, null, Modifier.size(13.dp), tint = OrionColors.secondaryLabel.copy(alpha = 0.65f))
+                }
             }
-            if (divider) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(.5.dp).background(OrionColors.separator))
+            if (divider) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(.5.dp).background(OrionColors.separatorVibrant))
         }
     }
 }

@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <errno.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -42,8 +45,55 @@ static void release(char **array) {
     free(array);
 }
 
+// A translated fork can stall in a runtime lock before the child even reaches setsid.
+// Wait for CLOEXEC on a private descriptor. Never replay a command after an uncertain launch.
+static pid_t spawn_command(int *fd, const char *path, char **argv, char **envp, pid_t owner) {
+    int output[2], startup[2];
+    if (pipe2(output, O_CLOEXEC) < 0) return -1;
+    if (pipe2(startup, O_CLOEXEC) < 0) {
+        const int error = errno;
+        close(output[0]);
+        close(output[1]);
+        errno = error;
+        return -1;
+    }
+    const pid_t child = fork();
+    if (child == 0) {
+        close(startup[0]);
+        close(output[0]);
+        const int input = open("/dev/null", O_RDONLY | O_CLOEXEC);
+        if (setsid() < 0 || input < 0 || dup2(input, STDIN_FILENO) < 0 ||
+            dup2(output[1], STDOUT_FILENO) < 0 || dup2(output[1], STDERR_FILENO) < 0) _exit(125);
+        close(input);
+        close(output[1]);
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) < 0 || getppid() != owner) _exit(125);
+        if (chdir(path) == 0) execve(argv[0], argv, envp);
+        _exit(126);
+    }
+    int error = errno;
+    close(output[1]);
+    close(startup[1]);
+    if (child > 0) {
+        struct pollfd ready = {.fd = startup[0], .events = POLLIN};
+        int status;
+        do { status = poll(&ready, 1, 3500); } while (status < 0 && errno == EINTR);
+        if (status > 0 && (ready.revents & POLLHUP)) {
+            close(startup[0]);
+            *fd = output[0];
+            return child;
+        }
+        error = status == 0 ? ETIMEDOUT : EIO;
+        kill(child, SIGKILL);
+        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+    }
+    close(startup[0]);
+    close(output[0]);
+    errno = error;
+    return -1;
+}
+
 JNIEXPORT jlong JNICALL Java_com_legion_orion_terminal_PtyNative_spawn(
-    JNIEnv *env, jobject self, jobjectArray args, jobjectArray variables, jstring directory) {
+    JNIEnv *env, jobject self, jobjectArray args, jobjectArray variables, jstring directory, jboolean command) {
     (void)self;
     char **argv = strings(env, args);
     char **envp = strings(env, variables);
@@ -54,7 +104,7 @@ JNIEXPORT jlong JNICALL Java_com_legion_orion_terminal_PtyNative_spawn(
     if (argv && argv[0] && envp && path) {
         struct winsize size = {.ws_row = 24, .ws_col = 80};
         const pid_t owner = getpid();
-        pid = forkpty(&fd, NULL, NULL, &size);
+        pid = command ? spawn_command(&fd, path, argv, envp, owner) : forkpty(&fd, NULL, NULL, &size);
         if (pid == 0) {
             if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0L, 0L, 0L) < 0 || getppid() != owner) _exit(125);
             if (chdir(path) == 0) execve(argv[0], argv, envp);
@@ -75,7 +125,7 @@ JNIEXPORT jlong JNICALL Java_com_legion_orion_terminal_PtyNative_spawn(
     if (pid < 0) {
         jclass error = (*env)->FindClass(env, "java/io/IOException");
         char diagnostic[96];
-        snprintf(diagnostic, sizeof(diagnostic), "forkpty: %s", strerror(saved_errno));
+        snprintf(diagnostic, sizeof(diagnostic), "%s: %s", command ? "command" : "forkpty", strerror(saved_errno));
         (*env)->ThrowNew(env, error, diagnostic);
         return -1;
     }
@@ -156,7 +206,7 @@ JNIEXPORT jint JNICALL Java_com_legion_orion_terminal_PtyNative_reap(
     (void)env;
     (void)self;
     if (terminate) {
-        // forkpty made this child a session leader. Interactive shells put each
+        // forkpty or setsid made this child a session leader. Interactive shells put each
         // pipeline into a different process group (including background jobs).
         kill(-pid, SIGKILL);
         kill(pid, SIGKILL);

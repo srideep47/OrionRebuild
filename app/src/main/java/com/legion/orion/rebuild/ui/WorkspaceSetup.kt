@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,14 +17,24 @@ internal fun WorkspaceSetup(
     retry: () -> Unit,
     openWorkspace: () -> Unit,
 ) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationInfo
+    val desktopPreview = !state.ready && state.setupFailed && !state.startup.running &&
+        app.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+        android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true &&
+        android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
     Box(Modifier.fillMaxSize().background(OrionColors.bg), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (state.startup.running) "Setting up Orion" else "Workspace setup", style = OrionType.largeTitle)
-            Text("Orion prepares Ubuntu, Android build tools, and the five AI tools. Sign in to each provider when you’re ready to use it.",
+            Text("Orion prepares Ubuntu and your development tools. Sign in to each provider when you’re ready to use it.",
                 style = OrionType.secondary)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 WorkspaceSetupSteps(state)
+            }
+            if (desktopPreview) {
+                Text("Emulator preview runs the desktop UI only. Ubuntu and agent tools remain unavailable.",
+                    style = OrionType.secondary)
+                PillButton("Preview desktop UI", openWorkspace, modifier = Modifier.fillMaxWidth())
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!state.startup.running && (!state.ready || !state.startup.toolsReady)) {
@@ -51,10 +59,10 @@ internal fun WorkspaceSetupSteps(state: WorkspaceUiState) {
     val setup = state.startup
     val steps = listOf("Ubuntu workspace" to runtime, "Android build tools" to setup.android) +
         Agent.entries.map { it.label to setup.agent(it) }
-    val completed = steps.count { it.second.phase == SetupPhase.Ready }
-    Text("$completed of ${steps.size} ready", style = OrionType.rowTitle)
-    LinearProgressIndicator(progress = { completed.toFloat() / steps.size }, modifier = Modifier.fillMaxWidth(),
-        color = OrionColors.accent, trackColor = OrionColors.surface2)
+    val required = steps.filter { it.second.phase != SetupPhase.Optional }
+    val completed = required.count { it.second.phase == SetupPhase.Ready }
+    Text("$completed of ${required.size} ready", style = OrionType.rowTitle)
+    OrionLinearProgress(progress = completed.toFloat() / required.size, modifier = Modifier.fillMaxWidth())
     if (setup.waitingForNetwork) {
         Text("Setup resumes when the phone connects to the internet.", style = OrionType.secondary)
     }
@@ -80,7 +88,7 @@ private fun SetupTaskCard(title: String, step: SetupStep) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, Modifier.weight(1f), style = OrionType.rowTitle)
                 if (step.phase == SetupPhase.Running) {
-                    CircularProgressIndicator(Modifier.size(15.dp), color = OrionColors.accent, strokeWidth = 2.dp)
+                    OrionActivitySpinner(size = 15.dp, color = OrionColors.accent)
                 }
                 Text(step.phase.label, style = OrionType.secondary.copy(color = when (step.phase) {
                     SetupPhase.Ready -> OrionColors.finished

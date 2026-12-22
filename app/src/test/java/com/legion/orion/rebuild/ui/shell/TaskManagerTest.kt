@@ -2,6 +2,7 @@ package com.legion.orion.rebuild.ui.shell
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TaskManagerTest {
@@ -13,7 +14,21 @@ class TaskManagerTest {
         assertNotNull(prev)
         assertNotNull(curr)
         // total delta = 1200 - 1000 = 200; idle delta = 970 - 850 = 120; busy = 80 / 200 = 40%
-        assertEquals(40f, computeCpuPercent(prev, curr), 0.01f)
+        assertEquals(40f, computeCpuPercent(prev, curr)!!, 0.01f)
+    }
+
+    @Test
+    fun cpuCountersDistinguishUnavailableFromIdleAndExcludeGuestTicks() {
+        val before = parseProcStat("cpu\t100 0 50 850 0 0 0 0 25 0")
+        val idle = parseProcStat("cpu 100 0 50 950 0 0 0 0 25 0")
+        assertEquals(CpuStatSample(1000, 850), before)
+        assertEquals(0f, computeCpuPercent(before, idle)!!, 0.01f)
+        assertNull(computeCpuPercent(null, idle))
+        assertNull(computeCpuPercent(idle, before))
+        assertNull(parseProcStat("cpu 100 0 invalid 850"))
+        assertEquals(50f, computeProcessCpuPercent(1000, 2000, 1000, 2)!!, 0.01f)
+        assertEquals(0f, computeProcessCpuPercent(1000, 1000, 1000, 2)!!, 0.01f)
+        assertNull(computeProcessCpuPercent(null, 2000, 1000, 2))
     }
 
     @Test
@@ -38,17 +53,15 @@ class TaskManagerTest {
     }
 
     @Test
-    fun parseProcNetDev_skipsLoopbackAndSumsInterfaces() {
-        val netDev = """
-            Inter-|   Receive                                                |  Transmit
-             face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
-                lo:    1000       10    0    0    0     0          0         0     1000       10    0    0    0     0       0          0
-             wlan0:   50000      100    0    0    0     0          0         0    25000       50    0    0    0     0       0          0
-              rmnet0: 10000       20    0    0    0     0          0         0     5000       10    0    0    0     0       0          0
-        """.trimIndent()
-        val sample = parseProcNetDev(netDev)
-        assertEquals(60_000L, sample.rxBytes)
-        assertEquals(30_000L, sample.txBytes)
+    fun trafficRateRequiresSupportedCountersAndMatchingScope() {
+        val before = NetworkSample(1000, 2000, NetworkScope.Orion)
+        val after = NetworkSample(3000, 5000, NetworkScope.Orion)
+        assertEquals(NetworkSample(1000, 1500, NetworkScope.Orion), after.rateSince(before, 2000))
+        assertEquals(NetworkSample(0, 0, NetworkScope.Orion), before.rateSince(before, 2000))
+        assertNull(after.rateSince(null, 2000))
+        assertNull(before.rateSince(after, 2000))
+        assertNull(after.rateSince(before.copy(scope = NetworkScope.Device), 2000))
+        assertNull(NetworkSample.fromCounters(-1, 0, NetworkScope.Orion))
     }
 
     @Test

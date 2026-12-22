@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit counter</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#101328;color:#f6f4ff;font:16px system-ui;display:grid;place-items:center;min-height:100vh}
+  main{text-align:center;width:min(90%,340px);padding:24px 0}
+  h1{font-size:18px;letter-spacing:.06em;margin:0}
+  output{display:block;font-size:clamp(60px,24vw,104px);font-weight:650;margin:12px auto;color:#aff5d9}
+  button{font:inherit;font-weight:600;border:0;border-radius:22px;padding:13px 18px;color:#101328;background:#aff5d9;cursor:pointer}
+  #reset{color:#e2e3ff;background:#292e4f;margin-left:6px}
+  button:active{transform:scale(.96)}
+</style>
+<main>
+  <h1>Orbit counter</h1>
+  <output aria-live="polite">0</output>
+  <button id="add">Add one</button>
+  <button id="reset">Reset</button>
+</main>
+<script>
+  const count = document.querySelector("output");
+  document.querySelector("#add").onclick = () => count.value = Number(count.value) + 1;
+  document.querySelector("#reset").onclick = () => count.value = 0;
+</script>
+</html>

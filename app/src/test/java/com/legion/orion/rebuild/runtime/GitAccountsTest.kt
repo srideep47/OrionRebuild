@@ -4,15 +4,32 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class GitAccountsTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun cloneBindsOnlyReviewedAccountAndIsolatesConfig() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val store = GitAccountStore(temp.newFolder(), SecretBox { key })
+        val account = store.upsert(GitAccount(label = "Orbit", username = "tester", secret = "test-only-value")).single()
+        assertTrue(store.bindIfCurrent("one", account))
+        store.upsert(account.copy(secret = "changed"))
+        assertFalse(store.bindIfCurrent("two", account))
+        assertNull(store.projectSelection("two"))
+        prepareGitCommand({ GitCredentialLease("sample", "nonce") {} }, account, listOf("clone", "--", "https://github.com/team/orbit", "."),
+            networkCommand = true, isolateClone = true).use {
+            assertTrue(it.argv.containsAll(listOf("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+                "GIT_CONFIG_COUNT=0", "http.followRedirects=false")))
+            assertFalse(it.argv.joinToString().contains(account.secret))
+        }
+    }
+
     @Test
     fun storesMultipleAccountsOnSameHostAndResolvesProjectBindings() {
         val dir = temp.newFolder("orion-git")
-        val store = GitAccountStore(dir)
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val box = SecretBox { key }
+        val store = GitAccountStore(dir, box)
 
         val personal = GitAccount(
             id = "acc-personal",
@@ -76,7 +93,9 @@ class GitAccountsTest {
         assertTrue(summary.contains("alice-corp"))
 
         // Reloading from disk preserves accounts and removing default promotes next account cleanly
-        val reloaded = GitAccountStore(dir)
+        assertFalse(dir.resolve("git-accounts/accounts.json").readText().contains(personal.secret))
+        val reloaded = GitAccountStore(dir, box)
+        assertEquals(personal.secret, reloaded.get(personal.id)?.secret)
         assertEquals(2, reloaded.list().size)
         reloaded.remove("acc-personal")
         assertEquals("acc-work", reloaded.defaultAccount()?.id)
@@ -84,7 +103,6 @@ class GitAccountsTest {
 
     @Test
     fun preparesIsolatedHttpsAndSshCommandsAndCleansAskpassScript() {
-        val guest = temp.newFolder("guest")
         val httpsAcc = GitAccount(
             id = "acc-https",
             label = "Work",
@@ -97,23 +115,25 @@ class GitAccountsTest {
             gitEmail = "alice@example.com",
         )
 
-        var scriptName = ""
-        prepareGitCommand(guest, httpsAcc, listOf("push", "origin", "main"), networkCommand = true).use { inv ->
+        var releases = 0
+        prepareGitCommand({ GitCredentialLease("handle", "nonce") { releases++ } }, httpsAcc, listOf("push", "origin", "main"), networkCommand = true).use { inv ->
             val cmd = inv.argv
             assertTrue("GIT_TERMINAL_PROMPT=0" in cmd)
-            val askpass = cmd.first { it.startsWith("GIT_ASKPASS=/tmp/") }
-            scriptName = askpass.removePrefix("GIT_ASKPASS=/tmp/")
-            val scriptFile = File(File(guest, "tmp"), scriptName)
-            assertTrue(scriptFile.isFile)
-            val body = scriptFile.readText()
-            assertTrue(body.contains("alice"))
-            assertTrue(body.contains("pat'\"'\"'quote_test"))
+            assertTrue("GIT_ASKPASS=/bin/false" in cmd)
+            val helper = cmd.first { it.startsWith("credential.helper=!") }
+            assertTrue(helper.contains("alice"))
+            assertFalse(cmd.any { it.contains(httpsAcc.secret) || it.contains("quote_test") })
+            assertEquals(0, releases)
             assertTrue("-c" in cmd && "credential.helper=" in cmd)
             assertTrue("user.name=Alice Dev" in cmd)
             assertTrue("user.email=alice@example.com" in cmd)
         }
-        // Ephemeral askpass script must be deleted immediately on close()
-        assertFalse(File(File(guest, "tmp"), scriptName).exists())
+        assertEquals(1, releases)
+        assertThrows(IllegalArgumentException::class.java) {
+            prepareGitCommand({ GitCredentialLease("handle", "nonce") { releases++ } },
+                httpsAcc.copy(username = "a\nb"), listOf("fetch"), true)
+        }
+        assertEquals(2, releases)
 
         val sshAcc = GitAccount(
             id = "acc-ssh",
@@ -125,7 +145,7 @@ class GitAccountsTest {
             gitName = "Alice SSH",
             gitEmail = "ssh@gitlab.com",
         )
-        prepareGitCommand(guest, sshAcc, listOf("pull"), networkCommand = true).use { inv ->
+        prepareGitCommand({ error("Unexpected credential") }, sshAcc, listOf("pull"), networkCommand = true).use { inv ->
             val sshEnv = inv.argv.first { it.startsWith("GIT_SSH_COMMAND=") }
             assertTrue(sshEnv.contains("/root/.ssh/orion_git_123"))
             assertTrue(sshEnv.contains("IdentitiesOnly=yes"))

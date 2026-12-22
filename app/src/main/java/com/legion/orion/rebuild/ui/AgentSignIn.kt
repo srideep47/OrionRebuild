@@ -21,7 +21,6 @@ internal fun Agent.signInPlan(): SignInPlan = when (this) {
         "set -o pipefail\ngrok login --device-auth </dev/null 2>&1 | cat", listOf("root/.grok/auth.json"))
     Agent.Claude -> SignInPlan(SignInKind.PasteCode, "exec claude auth login --claudeai",
         listOf("root/.claude/.credentials.json", "root/.claude/credentials.json"))
-    Agent.Gemini -> SignInPlan(SignInKind.Interactive, "exec gemini", listOf("root/.gemini/oauth_creds.json"))
     Agent.Antigravity -> SignInPlan(SignInKind.Interactive, """
         if agy acp --help 2>&1 | grep -Eq '^[[:space:]]*--login([[:space:]=,]|$)'; then
             exec agy acp --login

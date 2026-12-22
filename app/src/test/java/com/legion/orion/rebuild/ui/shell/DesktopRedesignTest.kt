@@ -1,14 +1,105 @@
 package com.legion.orion.rebuild.ui.shell
 
 import androidx.compose.ui.graphics.Color
+import com.legion.orion.rebuild.shell.SESSION_ARCHIVED
+import com.legion.orion.rebuild.shell.closeWindows
+import com.legion.orion.rebuild.shell.focusWindow
+import com.legion.orion.rebuild.shell.ShellWindow
+import com.legion.orion.rebuild.shell.WindowType
+import com.legion.orion.rebuild.ui.WorkspaceUiState
 import com.legion.orion.rebuild.ui.parseUnifiedDiff
 import com.legion.orion.rebuild.ui.theme.OrionColors
+import com.legion.orion.rebuild.ui.theme.OrionJobState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
 class DesktopRedesignTest {
+
+    @Test fun filesTitleKeepsWindowNumberWithoutRepeatingAppName() {
+        val files = ShellWindow("two", WindowType.Files, null, "Files 2")
+        assertEquals("Files 2", windowTitle(files, WorkspaceUiState()))
+        assertEquals("Files — src", windowTitle(files.copy(ui = mapOf("directory" to "project/src")), WorkspaceUiState()))
+    }
+
+    private fun session(id: String, title: String = "Claude Code", ui: Map<String, String> = emptyMap(), pinned: Boolean = false) =
+        ShellWindow(id, WindowType.Agent, "p", title, pinned = pinned, ui = mapOf("provider" to "Claude") + ui)
+
+    private fun work(id: String, state: com.legion.orion.rebuild.ui.theme.OrionJobState, at: Long) = com.legion.orion.rebuild.shell.ShellJob(
+        id = "job-$id", kind = com.legion.orion.rebuild.shell.JobKind.Agent, title = "Agent", projectId = "p", windowId = id, summary = "", startedAt = at,
+        state = state, updatedAt = at)
+
+    @Test fun sessionsPutWhatNeedsTheUserFirstThenWorkThenDays() {
+        val zone = java.time.ZoneOffset.UTC
+        val now = java.time.Instant.parse("2026-12-22T12:00:00Z").toEpochMilli()
+        val hour = 3_600_000L
+        val shell = com.legion.orion.rebuild.shell.ShellState(
+            windows = listOf(session("today"), session("asks"), session("works"), session("pinned", pinned = true), session("yesterday"), session("never")),
+            jobs = listOf(work("today", OrionJobState.Finished, now - hour), work("asks", OrionJobState.NeedsYou, now - 30 * hour),
+                work("works", OrionJobState.Running, now - hour), work("pinned", OrionJobState.Finished, now - 80 * hour),
+                work("yesterday", OrionJobState.Finished, now - 20 * hour)))
+        val groups = groupSessions(sessionsOf(shell, emptyList()), now, zone)
+        assertEquals(listOf("Needs you", "Working", "Pinned", "Today", "Yesterday", "Earlier"), groups.map { it.title })
+        assertEquals(listOf("asks", "works", "pinned", "today", "yesterday", "never"), groups.flatMap { it.items }.map { it.window.id })
+    }
+
+    @Test fun sessionIsNamedByItsFirstQuestionUntilTheUserRenamesIt() {
+        assertEquals("New session", session("a").sessionTitle)
+        assertEquals("Fix the login page", session("a", ui = mapOf("chatPreview" to "\nFix the login page\nIt fails")).sessionTitle)
+        assertEquals("Login", session("a", "Login", mapOf("chatPreview" to "Fix it", SESSION_NAMED to "1")).sessionTitle)
+    }
+
+    @Test fun archivedSessionsLeaveTheListButClosedOnesStay() {
+        val shell = com.legion.orion.rebuild.shell.ShellState(windows = listOf(
+            session("closed").copy(open = false),
+            session("archived", ui = mapOf(SESSION_ARCHIVED to "1")).copy(open = false),
+            ShellWindow("files", WindowType.Files, "p", "Files")))
+        assertEquals(listOf("closed"), sessionsOf(shell, emptyList()).map { it.window.id })
+        assertEquals(listOf("archived"), sessionsOf(shell, emptyList(), archived = true).map { it.window.id })
+    }
+
+    @Test fun archivingKeepsAnEmptySessionAndOpeningBringsItBack() {
+        val shell = com.legion.orion.rebuild.shell.ShellState(windows = listOf(
+            session("empty"), session("put away", ui = mapOf(SESSION_ARCHIVED to "1"))))
+        val closed = shell.closeWindows(setOf("empty", "put away"))
+        assertEquals(listOf("put away"), closed.windows.map { it.id })
+        val back = closed.focusWindow("put away", false)
+        assertEquals(listOf("put away"), sessionsOf(back, emptyList()).map { it.window.id })
+        assertEquals(emptyList<String>(), sessionsOf(back.closeWindows(setOf("put away")), emptyList(), archived = true).map { it.window.id })
+    }
+
+    @Test fun everyProjectToolBelongsToOneView() {
+        fun tab(type: WindowType) = SessionTab.of(ShellWindow("w", type, "p", "x"))
+        assertEquals(SessionTab.Files, tab(WindowType.Editor))
+        assertEquals(SessionTab.Preview, tab(WindowType.Build))
+        assertEquals(SessionTab.Changes, tab(WindowType.Git))
+        assertEquals(null, tab(WindowType.Settings))
+    }
+
+    @Test fun commandFieldRanksPrefixWordAndLetterMatches() {
+        assertEquals(1, matchRank("ter", "Terminal"))
+        assertEquals(2, matchRank("code", "Claude Code"))
+        assertEquals(3, matchRank("min", "Terminal"))
+        assertEquals(5, matchRank("bdr", "Build & Run"))
+        assertEquals(null, matchRank("xyz", "Terminal"))
+    }
+
+    @Test fun spacesListOpenProjectsFirstAndKeepTheirColour() {
+        val projects = listOf("one", "two", "three").map { com.legion.orion.rebuild.workspace.Project(it, it, java.io.File(it)) }
+        val shell = com.legion.orion.rebuild.shell.ShellState(windows = listOf(ShellWindow("w", WindowType.Files, "three", "Files")))
+        assertEquals(listOf("three", "one", "two"), spacesOf(shell, projects).map { it.id })
+        assertEquals(projects.tileColor("two"), projects.reversed().tileColor("two"))
+    }
+
+    @Test fun assistantWindowControlsAndTaskbarKeepConversationNames() {
+        for ((provider, name) in listOf("Codex" to "Codex 2", "Orion" to "Orion Agent 3", "Claude" to "Review Orbit")) {
+            val window = ShellWindow("window", WindowType.Agent, null, name,
+                ui = mapOf(ASSISTANT_ORIGIN to "1", "provider" to provider))
+            assertEquals(name, windowTitle(window, WorkspaceUiState()))
+            assertEquals(name, windowShort(window))
+        }
+    }
 
     @Test
     fun keyboardLeavesOnlyTheUnfocusedPaneInACompactStrip() {
@@ -63,7 +154,6 @@ class DesktopRedesignTest {
     fun assistantPlansLocalOsCommandsAndDelegatesCodingTasks() {
         var openedApp: String? = null
         var openedFolder: String? = null
-        var stoppedCount = 0
 
         val openPlan = planAssistantCommand(
             raw = "open claude code",
@@ -75,9 +165,6 @@ class DesktopRedesignTest {
             openControl = {},
             newProject = {},
             toggleDeskLayout = {},
-            closeActiveWindow = { false },
-            restoreClosed = null,
-            stopAllJobs = { 2 },
             unpinDesk = {},
         )
         assertTrue(openPlan is AssistantCommandPlan.LocalAction)
@@ -94,9 +181,6 @@ class DesktopRedesignTest {
             openControl = {},
             newProject = {},
             toggleDeskLayout = {},
-            closeActiveWindow = { false },
-            restoreClosed = null,
-            stopAllJobs = { 0 },
             unpinDesk = {},
         )
         assertTrue(folderPlan is AssistantCommandPlan.LocalAction)
@@ -113,15 +197,9 @@ class DesktopRedesignTest {
             openControl = {},
             newProject = {},
             toggleDeskLayout = {},
-            closeActiveWindow = { false },
-            restoreClosed = null,
-            stopAllJobs = { stoppedCount = 3; 3 },
             unpinDesk = {},
         )
-        assertTrue(destructivePlan is AssistantCommandPlan.LocalAction)
-        assertTrue((destructivePlan as AssistantCommandPlan.LocalAction).outcome.destructive)
-        destructivePlan.outcome.run()
-        assertEquals(3, stoppedCount)
+        assertEquals(AssistantCommandPlan.ReviewStopAll, destructivePlan)
 
         val codingPlan = planAssistantCommand(
             raw = "add dark mode toggle to tally app",
@@ -133,9 +211,6 @@ class DesktopRedesignTest {
             openControl = {},
             newProject = {},
             toggleDeskLayout = {},
-            closeActiveWindow = { false },
-            restoreClosed = null,
-            stopAllJobs = { 0 },
             unpinDesk = {},
         )
         assertTrue(codingPlan is AssistantCommandPlan.DelegateAgent)
@@ -143,7 +218,7 @@ class DesktopRedesignTest {
 
     @Test
     fun primaryBlueButtonsAndAccentTextMeetWcagAaContrast() {
-        val buttonContrast = contrastRatio(OrionColors.label, OrionColors.accentFill)
+        val buttonContrast = contrastRatio(OrionColors.onAccent, OrionColors.accentFill)
         assertTrue("Expected accentFill button contrast >= 4.5, was $buttonContrast", buttonContrast >= 4.5)
 
         val linkOnSurface2 = contrastRatio(OrionColors.accentText, OrionColors.surface2)

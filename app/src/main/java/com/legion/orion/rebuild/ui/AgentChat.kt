@@ -1,5 +1,8 @@
 package com.legion.orion.rebuild.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -11,11 +14,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedWriter
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -23,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Orion's native agent chat, driven over the Agent Client Protocol (ACP): JSON-RPC 2.0, one message per
  * line on the agent's stdin and stdout. The agent streams its reply, tool calls and plan as
  * `session/update` notifications and asks for permission with `session/request_permission`. The same
- * client works for any agent that speaks ACP (Antigravity `agy acp`, Gemini CLI, and adapters for others).
+ * client works for agents that speak ACP, including Antigravity and Grok Build.
  */
 
 internal sealed interface ChatItem { val key: String }
@@ -94,11 +101,66 @@ internal data class AgentChatState(
     val configuring: Boolean = false,
     val mcpServers: List<String> = emptyList(),
     val tools: List<String> = emptyList(),
+    val activeTurnStartedAtMs: Long? = null,
+    val lastTurnDurationMs: Long? = null,
+    val lastStopReason: String? = null,
+    val activeMessageKey: String? = null,
+    val nextMessageKey: String? = null,
+    // Local recovery only. Never include these in transcript, export or provider replay.
+    val unsent: List<UserMessage> = emptyList(),
+    // Immutable across streamed reply frames. The checkpoint observer never scans the transcript.
+    val waitingText: List<UserMessage> = items.mapNotNull { (it as? UserMessage)?.takeIf { msg -> msg.queued } },
 ) {
+    fun withQueued(message: UserMessage): AgentChatState {
+        require(message.queued)
+        if (waitingText.none { it.key == message.key }) {
+            return copy(items = items + message, waitingText = waitingText + message)
+        }
+        return copy(items = items.map { if (it.key == message.key) message else it },
+            waitingText = waitingText.map { if (it.key == message.key) message else it })
+    }
+
+    fun clearWaiting() = copy(items = items.filterNot { it is UserMessage && it.queued },
+        nextMessageKey = null, waitingText = emptyList())
+
+    fun disconnected(unexpected: Boolean): AgentChatState {
+        val waiting = items.filterIsInstance<UserMessage>().filter { it.queued }
+        return copy(connected = false, ended = true, working = false, configuring = false,
+            activeMessageKey = null, nextMessageKey = null, activeTurnStartedAtMs = null,
+            items = items.filterNot { it is UserMessage && it.queued },
+            waitingText = emptyList(),
+            unsent = if (unexpected) unsent + waiting else emptyList())
+    }
+
     fun startTurn(message: UserMessage): AgentChatState {
         // The preceding reply can stream below a queued bubble before its turn starts.
         val transcript = if (message.queued) items.filterNot { it.key == message.key } else items
-        return copy(working = true, items = transcript + message.copy(queued = false))
+        return copy(
+            working = true,
+            activeMessageKey = message.key,
+            waitingText = if (message.queued) waitingText.filterNot { it.key == message.key } else waitingText,
+            nextMessageKey = null,
+            activeTurnStartedAtMs = System.currentTimeMillis(),
+            lastStopReason = null,
+            items = transcript + message.copy(queued = false),
+        )
+    }
+
+    fun finishTurn(stopped: Boolean = false, failed: Boolean = false): AgentChatState {
+        val elapsed = activeTurnStartedAtMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+        val reason = when {
+            stopped -> "stopped"
+            failed -> "error"
+            else -> "completed"
+        }
+        return copy(
+            working = false,
+            activeMessageKey = null,
+            nextMessageKey = null,
+            activeTurnStartedAtMs = null,
+            lastTurnDurationMs = elapsed ?: lastTurnDurationMs,
+            lastStopReason = reason,
+        )
     }
 
     fun turnSummary(messageKey: String, cancelled: Boolean, failure: String?): String {
@@ -114,22 +176,62 @@ internal data class AgentChatState(
 internal const val PREFERRED_MODEL = "hydrogen"
 internal const val PREFERRED_EFFORT = "low"
 
+/** Bind Send now to the queued text and the specific turn visible when the action was offered. */
+internal class QueuePromotion(val message: UserMessage, frame: AgentChatState) {
+    private val agent = frame.agent
+    private val turn = frame.activeMessageKey
+    private val working = frame.working
+    private val available = frame.connected && !frame.ended && frame.nextMessageKey == null
+
+    fun current(state: AgentChatState): Boolean =
+        available && state.agent == agent && message.queued && state.connected && !state.ended && state.nextMessageKey == null &&
+            state.working == working && (!working || turn != null) && state.activeMessageKey == turn
+}
+
+/** Called under the adapter lock before any interrupt, permission response or queue mutation. */
+internal inline fun <T> ArrayDeque<T>.promote(
+    request: QueuePromotion, state: AgentChatState, message: (T) -> UserMessage,
+): Boolean {
+    if (!request.current(state)) return false
+    val index = indexOfFirst { message(it) == request.message }
+    if (index < 0) return false
+    if (index > 0) addFirst(removeAt(index))
+    return true
+}
+
 internal interface NativeAgentChat {
     val state: StateFlow<AgentChatState>
     fun start(): Job
-    fun send(text: String)
+    fun send(text: String): Boolean = sendWithMedia(text, emptyList())
+    /** True means the local adapter started or queued a turn, not that the server received it. */
+    fun sendWithMedia(text: String, mediaFiles: List<File>): Boolean
     fun editQueued(key: String, text: String): Boolean
-    fun sendNow(key: String)
+    fun sendNow(request: QueuePromotion): Boolean
     fun choose(itemKey: String, optionId: String)
     fun cancel()
     fun close()
     fun setOption(id: String, value: String) {}
 }
 
+/** UI frames can lag a disconnect. Check the current state under the adapter's send lock. */
+internal fun NativeAgentChat.acceptDraft(text: String, mediaFiles: List<File> = emptyList()): Boolean =
+    synchronized(this) {
+        val current = state.value
+        current.connected && !current.ended && sendWithMedia(text, mediaFiles)
+    }
+
+// Providers advance their queue under the same monitor. Recheck after waiting for it.
+internal fun NativeAgentChat.cancelIfCurrent(isCurrent: () -> Boolean): Boolean = synchronized(this) {
+    if (!state.value.working || !isCurrent()) return false
+    cancel()
+    true
+}
+
 internal interface ChatEvents {
     fun turnStarted(summary: String)
     fun turnEnded(summary: String, failed: Boolean)
     fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit)
+    fun needsChatReview(title: String) {}
     fun permissionSettled()
 }
 
@@ -139,19 +241,24 @@ internal class AcpChat(
     private val workspace: String,
     private val launch: suspend (List<String>) -> Process,
     /** Called when a turn starts, needs a decision, or ends, so the shell can show it as a job. */
-    private val events: ChatEvents,
+    private val events: ChatEvents?,
+    initialItems: List<ChatItem> = emptyList(),
+    private val resumeSessionId: String? = null,
+    private val onSessionId: (String) -> Unit = {},
 ) : NativeAgentChat {
-    private val _state = MutableStateFlow(AgentChatState(agent))
+    private val _state = MutableStateFlow(AgentChatState(agent, items = initialItems))
     override val state: StateFlow<AgentChatState> = _state.asStateFlow()
 
     private val processLock = Any()
     @Volatile private var process: Process? = null
     @Volatile private var writer: BufferedWriter? = null
     @Volatile private var closed = false
-    private var sessionId: String? = null
+    @Volatile private var sessionId: String? = resumeSessionId
+    private var replay: AcpReplay? = null
     private val nextId = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
-    private val queue = ArrayDeque<UserMessage>()
+    private val queue = ArrayDeque<QueuedPrompt>()
+    private data class QueuedPrompt(val message: UserMessage, val mediaFiles: List<File>)
     private var keys = 0
     private val stderr = StringBuilder()
     @Volatile private var autoApprovePermissions = false
@@ -177,16 +284,17 @@ internal class AcpChat(
             withTimeout(90_000) { connect(requireNotNull(agent.acpCommand)) }
         } catch (error: Exception) {
             detachProcess()?.destroy()
+            synchronized(this@AcpChat) { replay = null }
             if (error is CancellationException && error !is TimeoutCancellationException) throw error
             if (closed) return@launch
             val message = if (error is TimeoutCancellationException) "${agent.label} did not respond while connecting."
                 else error.message ?: "${agent.label} could not start."
             notice(message, error = true)
-            _state.update { it.copy(connected = false, ended = true, working = false) }
+            disconnect()
         }
     }
 
-    private suspend fun connect(command: List<String>) {
+    private suspend fun initialize(command: List<String>): JSONObject {
         val child = launch(command)
         val attached = synchronized(processLock) {
             if (closed) false else {
@@ -197,7 +305,7 @@ internal class AcpChat(
         }
         if (!attached) {
             child.destroy()
-            return
+            throw CancellationException("Chat closed")
         }
         Thread({ readDiagnostics(child) }, "acp-stderr").apply { isDaemon = true }.start()
         Thread({ readLoop(child) }, "acp-reader").apply { isDaemon = true }.start()
@@ -208,14 +316,39 @@ internal class AcpChat(
                         .put("terminal", false))
                     .put("clientInfo", JSONObject().put("name", "Orion").put("version", "0.1.0")))
         init.optJSONObject("error")?.let { error(errorText(it)) }
-        val created = request("session/new", JSONObject().put("cwd", workspace).put("mcpServers", JSONArray()))
-        created.optJSONObject("error")?.let { error(errorText(it)) }
-        val result = created.getJSONObject("result")
-        sessionId = result.getString("sessionId")
+        return init.getJSONObject("result")
+    }
+
+    private suspend fun connect(command: List<String>) {
+        initialize(command)
+        val child = process ?: throw IOException("${agent.label} stopped while connecting.")
+        val params = JSONObject().put("cwd", workspace).put("mcpServers", JSONArray())
+        val response = if (resumeSessionId == null) {
+            request("session/new", params)
+        } else {
+            synchronized(this) { replay = AcpReplay() }
+            request("session/load", params.put("sessionId", resumeSessionId))
+        }
+        response.optJSONObject("error")?.let { error(errorText(it)) }
+        val result = response.getJSONObject("result")
+        val id = resumeSessionId ?: result.getString("sessionId")
+        sessionId = id
+        synchronized(this) {
+            val history = replay?.items?.values?.toList().orEmpty()
+            replay = null
+            if (history.isNotEmpty()) {
+                _state.update { state ->
+                    val queued = state.items.filterIsInstance<UserMessage>().filter { it.queued }
+                    state.copy(items = history + queued)
+                }
+            }
+        }
+        if (!closed) onSessionId(id)
         val options = result.optJSONArray("configOptions")
         if (options != null && options.length() > 0) {
             var confirmed: JSONArray = options
-            val preferences = if (agent == Agent.Antigravity) listOf("model" to PREFERRED_MODEL, "thought_level" to PREFERRED_EFFORT) else emptyList()
+            val preferences = if (agent == Agent.Antigravity && resumeSessionId == null)
+                listOf("model" to PREFERRED_MODEL, "thought_level" to PREFERRED_EFFORT) else emptyList()
             for ((category, preferred) in preferences) {
                 val option = confirmed.objects().firstOrNull { it.optString("category") == category } ?: continue
                 val choice = choices(option).firstOrNull {
@@ -267,14 +400,14 @@ internal class AcpChat(
         }
     }
 
-    /** ACP lists the agent's models on session/new. Pick the preferred one when it is offered. */
+    /** Pick the preferred model for new Antigravity conversations. */
     private suspend fun chooseModel(models: JSONObject?) {
         models ?: return
         val available = models.optJSONArray("availableModels") ?: JSONArray()
         val current = models.optString("currentModelId").ifBlank { null }
         val catalog = available.objects()
         var selected = current
-        val matches = if (agent == Agent.Antigravity) catalog.filter {
+        val matches = if (agent == Agent.Antigravity && resumeSessionId == null) catalog.filter {
             it.optString("modelId").contains(PREFERRED_MODEL, true) || it.optString("name").contains(PREFERRED_MODEL, true)
         } else emptyList()
         val target = matches.firstOrNull { it.optString("modelId").endsWith("-low", true) || it.optString("name").endsWith("(Low)", true) }
@@ -345,48 +478,68 @@ internal class AcpChat(
         }
     }
 
-    /** Sends a message, or queues it while the agent is still working on the previous one. */
-    @Synchronized override fun send(text: String) {
+    @Synchronized override fun sendWithMedia(text: String, mediaFiles: List<File>): Boolean {
         val message = text.trim()
-        if (message.isEmpty() || _state.value.ended) return
-        if (_state.value.working || _state.value.configuring || !_state.value.connected) {
-            val queued = UserMessage(key(), message, queued = true)
-            queue.addLast(queued)
-            add(queued)
-            return
+        val current = _state.value
+        if (closed || current.ended || (message.isEmpty() && mediaFiles.isEmpty())) return false
+        // The reader detaches the pipe before publishing the disconnected state.
+        if (current.connected && (writer == null || sessionId == null)) return false
+        val resolved = message.ifEmpty { "Inspect the attached media." }
+        if (current.working || current.configuring || !current.connected) {
+            val queued = UserMessage(key(), resolved, queued = true)
+            queue.addLast(QueuedPrompt(queued, mediaFiles))
+            _state.update { it.withQueued(queued) }
+            return true
         }
-        prompt(message)
-    }
-
-    @Synchronized override fun editQueued(key: String, text: String): Boolean {
-        val message = queue.editQueuedMessage(key, text) ?: return false
-        replace(message)
+        prompt(resolved, mediaFiles = mediaFiles)
         return true
     }
 
-    @Synchronized override fun sendNow(key: String) {
-        if (!queue.moveQueuedMessageFirst(key)) return
-        if (_state.value.working) interruptCurrent() else drainQueue()
+    @Synchronized override fun editQueued(key: String, text: String): Boolean {
+        val idx = queue.indexOfFirst { it.message.key == key }
+        val value = text.trim()
+        if (idx < 0 || value.isEmpty()) return false
+        val updated = queue[idx].message.copy(text = value)
+        queue[idx] = queue[idx].copy(message = updated)
+        _state.update { it.withQueued(updated) }
+        return true
     }
 
-    private fun prompt(message: String, item: UserMessage? = null) {
+    @Synchronized override fun sendNow(request: QueuePromotion): Boolean {
+        if (closed || writer == null) return false
+        if (!queue.promote(request, state.value) { it.message }) return false
+        _state.update { it.copy(nextMessageKey = request.message.key) }
+        if (_state.value.working) interruptCurrent() else drainQueue()
+        return true
+    }
+
+    private fun prompt(message: String, item: UserMessage? = null, mediaFiles: List<File> = emptyList()) {
         val id = sessionId ?: return
         val userMessage = item ?: UserMessage(key(), message)
         _state.update { it.startTurn(userMessage) }
-        events.turnStarted(message.lineSequence().first().take(120))
+        events?.turnStarted(message.lineSequence().first().take(120))
         scope.launch(Dispatchers.IO) {
+            val blocks = JSONArray()
+            mediaFiles.forEach { file ->
+                encodeImageAttachment(file)?.let { (mime, b64) ->
+                    blocks.put(JSONObject().put("type", "image").put("mimeType", mime).put("data", b64))
+                }
+            }
+            blocks.put(JSONObject().put("type", "text").put("text", message))
             val response = request("session/prompt", JSONObject().put("sessionId", id)
-                .put("prompt", JSONArray().put(JSONObject().put("type", "text").put("text", message))))
+                .put("prompt", blocks))
             val error = response.optJSONObject("error")
             if (error != null) notice(errorText(error), error = true)
             val stop = response.optJSONObject("result")?.optString("stopReason").orEmpty()
             if (stop == "refusal") notice("${agent.label} declined this request.", error = true)
             synchronized(this@AcpChat) {
+                if (closed) return@launch
                 val cancelled = stop == "cancelled"
                 val summary = _state.value.turnSummary(userMessage.key, cancelled, error?.let(::errorText))
                 if (cancelled) notice("Stopped", error = false)
-                events.turnEnded(summary, failed = error != null)
-                _state.update { it.copy(working = false) }
+                cancelPermissions()
+                events?.turnEnded(summary, failed = error != null)
+                _state.update { it.finishTurn(stopped = cancelled, failed = error != null) }
                 drainQueue()
             }
         }
@@ -395,27 +548,34 @@ internal class AcpChat(
     @Synchronized private fun drainQueue() {
         if (!_state.value.connected || _state.value.working || _state.value.configuring || _state.value.ended) return
         val next = queue.removeFirstOrNull() ?: return
-        prompt(next.text, next)
+        prompt(next.message.text, next.message, next.mediaFiles)
     }
 
     /** Stops the current turn. The conversation stays open. */
     @Synchronized override fun cancel() {
         if (!_state.value.working) return
         queue.clear()
-        _state.update { s -> s.copy(items = s.items.filterNot { it is UserMessage && it.queued }) }
+        _state.update { it.clearWaiting() }
         interruptCurrent()
     }
 
     private fun interruptCurrent() {
         val id = sessionId ?: return
         notify("session/cancel", JSONObject().put("sessionId", id))
-        permissionReplies.keys.toList().forEach { choose(it, CANCELLED) }
+        cancelPermissions()
     }
 
     override fun close() {
         closed = true
         detachProcess()?.destroy()
         pending.values.forEach { it.cancel() }
+        synchronized(this) {
+            queue.clear()
+            permissionReplies.clear()
+            replay = null
+            if (_state.value.working) events?.turnEnded("Stopped", failed = false)
+            _state.update { it.disconnected(unexpected = false) }
+        }
     }
 
     private fun detachProcess(expected: Process? = null): Process? = synchronized(processLock) {
@@ -430,13 +590,34 @@ internal class AcpChat(
         val item = _state.value.items.firstOrNull { it.key == itemKey } as? PermissionItem ?: return
         if (item.chosen != null) return
         if (optionId != CANCELLED && item.options.none { it.id == optionId }) return
+        val first = permissionReplies.keys.firstOrNull() == itemKey
         val respond = permissionReplies.remove(itemKey) ?: return
         replace(item.copy(chosen = optionId))
         respond(optionId)
-        events.permissionSettled()
+        if (first) {
+            events?.permissionSettled()
+            publishPermission()
+        }
     }
 
-    private val permissionReplies = ConcurrentHashMap<String, (String) -> Unit>()
+    // All changes use the same adapter lock. Only the oldest prompt owns the job notification.
+    private val permissionReplies = linkedMapOf<String, (String) -> Unit>()
+
+    private fun publishPermission() {
+        val key = permissionReplies.keys.firstOrNull() ?: return
+        val item = _state.value.items.firstOrNull { it.key == key } as? PermissionItem ?: return
+        val allow = item.options.singleOrNull { it.kind == "allow_once" }
+        val deny = item.options.singleOrNull { it.kind == "reject_once" }
+        if (allow == null || deny == null) events?.needsChatReview(item.title)
+        else events?.needsPermission(item.title,
+            allow = { choose(key, allow.id) },
+            deny = { choose(key, deny.id) })
+    }
+
+    private fun cancelPermissions() {
+        // Resolve the advertised prompt last to avoid advertising cancelled requests.
+        permissionReplies.keys.toList().asReversed().forEach { choose(it, CANCELLED) }
+    }
 
     // -- protocol ------------------------------------------------------------------------------------
 
@@ -451,6 +632,12 @@ internal class AcpChat(
         } catch (_: IOException) {
             // Android can interrupt a blocking read when Process.destroy() closes the pipe.
         }
+    }
+
+    @Synchronized private fun disconnect() {
+        cancelPermissions()
+        queue.clear()
+        _state.update { it.disconnected(unexpected = !closed) }
     }
 
     private fun readLoop(child: Process) {
@@ -477,7 +664,7 @@ internal class AcpChat(
         val reason = stderrTail().ifBlank { failure?.message.orEmpty().take(300) }
         val message = "${agent.label} $status. $reason".trim()
         val wasConnected = _state.value.connected
-        _state.update { it.copy(connected = false, ended = true, working = false) }
+        disconnect()
         pending.values.forEach { it.complete(connectionError(message)) }
         if (wasConnected) {
             notice(message, error = true)
@@ -513,9 +700,13 @@ internal class AcpChat(
     }
 
     @Synchronized private fun handleRequest(id: Any, method: String, params: JSONObject) {
-        if (method != "session/request_permission") {
+        if (method != "session/request_permission" || events == null) {
             // Orion does not offer file or terminal access through ACP; the agent uses its own tools.
             reply(id, error = JSONObject().put("code", -32601).put("message", "Orion does not support $method"))
+            return
+        }
+        if (!matchesSession(params)) {
+            reply(id, JSONObject().put("outcome", JSONObject().put("outcome", "cancelled")))
             return
         }
         val call = params.optJSONObject("toolCall") ?: JSONObject()
@@ -523,6 +714,12 @@ internal class AcpChat(
         val raw = params.optJSONArray("options") ?: JSONArray()
         val options = (0 until raw.length()).map { raw.getJSONObject(it) }
             .map { PermissionOption(it.optString("optionId"), it.optString("name"), it.optString("kind")) }
+        if (options.isEmpty() || options.any { it.id.isBlank() || it.id == CANCELLED } ||
+            options.distinctBy { it.id }.size != options.size) {
+            reply(id, JSONObject().put("outcome", JSONObject().put("outcome", "cancelled")))
+            notice("The agent sent ambiguous approval options. Request cancelled.", error = true)
+            return
+        }
         if (autoApprovePermissions) {
             val picked = options.firstOrNull { it.kind == "allow_always" }
                 ?: options.firstOrNull { it.kind == "allow_once" }
@@ -540,14 +737,11 @@ internal class AcpChat(
         val rawInput = call.optJSONObject("rawInput")
         val detail = rawInput?.optString("command").orEmpty().ifBlank { rawInput?.optString("path").orEmpty() }
         add(PermissionItem(key, title, options, detail = detail))
-        fun pick(kind: String) = options.firstOrNull { it.kind == kind }?.id ?: CANCELLED
-        events.needsPermission(title,
-            allow = { choose(key, pick("allow_once")) },
-            deny = { choose(key, pick("reject_once")) })
+        if (permissionReplies.size == 1) publishPermission()
     }
 
-    private fun handleNotification(method: String, params: JSONObject) {
-        if (method != "session/update") return
+    @Synchronized private fun handleNotification(method: String, params: JSONObject) {
+        if (closed || method != "session/update" || !matchesSession(params)) return
         val update = params.optJSONObject("update") ?: return
         when (update.optString("sessionUpdate")) {
             "config_option_update" -> update.optJSONArray("configOptions")?.let(::showConfig)
@@ -564,6 +758,7 @@ internal class AcpChat(
                 }
                 state.copy(commands = commands)
             }
+            "user_message_chunk" -> appendReplayedUser(update)
             "agent_message_chunk" -> appendText(contentText(update.opt("content")), thought = false)
             "agent_thought_chunk" -> appendText(contentText(update.opt("content")), thought = true)
             "tool_call" -> upsertTool(update, created = true)
@@ -577,8 +772,20 @@ internal class AcpChat(
         }
     }
 
+    private fun matchesSession(params: JSONObject): Boolean {
+        val id = params.optString("sessionId")
+        val current = sessionId
+        return id.isEmpty() || current == null || id == current
+    }
+
     private fun appendText(text: String, thought: Boolean) {
         if (text.isEmpty()) return
+        replay?.let { history ->
+            val last = history.lastItem as? AgentText
+            history.put(if (last != null && last.thought == thought) last.copy(text = last.text + text)
+                else AgentText("text-" + key(), text, thought))
+            return
+        }
         _state.update { s ->
             val last = s.items.lastOrNull()
             if (last is AgentText && last.thought == thought) s.copy(items = s.items.dropLast(1) + last.copy(text = last.text + text))
@@ -586,9 +793,23 @@ internal class AcpChat(
         }
     }
 
+    private fun appendReplayedUser(update: JSONObject) {
+        val history = replay ?: return
+        val meta = update.optJSONObject("_meta")
+        if (meta?.optBoolean("hideFromScrollback") == true) return
+        val text = contentText(update.opt("content"))
+        if (text.isEmpty()) return
+        val promptIndex = meta?.optLong("promptIndex", -1L) ?: -1L
+        val last = (history.lastItem as? UserMessage)?.takeIf { promptIndex == history.promptIndex }
+        history.put(last?.copy(text = last.text + text) ?: UserMessage("user-" + key(), text))
+        history.promptIndex = promptIndex
+    }
+
     private fun upsertTool(update: JSONObject, created: Boolean) {
         val id = "tool-" + update.optString("toolCallId")
-        val existing = _state.value.items.firstOrNull { it.key == id } as? ToolItem
+        val history = replay
+        val existing = (if (history != null) history.items[id]
+            else _state.value.items.firstOrNull { it.key == id }) as? ToolItem
         if (existing == null && !created && !update.has("title")) return
         var added = existing?.added ?: 0
         var removed = existing?.removed ?: 0
@@ -663,18 +884,76 @@ internal class AcpChat(
 
     private fun notice(text: String, error: Boolean) = add(ChatNotice("notice-" + key(), text, error))
     private fun add(item: ChatItem) = _state.update { it.copy(items = it.items + item) }
-    private fun upsert(item: ChatItem) = _state.update { s ->
-        if (s.items.any { it.key == item.key }) s.copy(items = s.items.map { if (it.key == item.key) item else it })
-        else s.copy(items = s.items + item)
+    private fun upsert(item: ChatItem) {
+        replay?.put(item) ?: _state.update { s ->
+            if (s.items.any { it.key == item.key }) s.copy(items = s.items.map { if (it.key == item.key) item else it })
+            else s.copy(items = s.items + item)
+        }
     }
-    private fun replace(item: ChatItem) = upsert(item)
+    private fun replace(item: ChatItem) = _state.update { state ->
+        state.copy(items = state.items.map { if (it.key == item.key) item else it })
+    }
     @Synchronized private fun key() = (keys++).toString()
 
-    private companion object {
-        const val CANCELLED = "\u0000cancelled"
-        const val BYPASS_SETTING_ID = "orion-bypass"
+    private class AcpReplay {
+        val items = LinkedHashMap<String, ChatItem>()
+        var promptIndex = -1L
+        private var lastKey: String? = null
+        val lastItem: ChatItem? get() = lastKey?.let(items::get)
+
+        fun put(item: ChatItem) {
+            if (items.put(item.key, item) == null) lastKey = item.key
+        }
+    }
+
+    companion object {
+        private const val CANCELLED = "\u0000cancelled"
+        private const val BYPASS_SETTING_ID = "orion-bypass"
+
+        suspend fun listSessions(agent: Agent, workspace: String, launch: suspend (List<String>) -> Process): List<AgentConversation> =
+            withContext(Dispatchers.IO) {
+                val client = AcpChat(agent, this, workspace, launch, events = null)
+                try {
+                    withTimeout(15_000) {
+                        val init = client.initialize(requireNotNull(agent.acpCommand))
+                        val capabilities = init.optJSONObject("agentCapabilities")?.optJSONObject("sessionCapabilities")
+                        check(capabilities?.optJSONObject("list") != null) {
+                            "This version of ${agent.label} does not expose conversation history to Orion."
+                        }
+                        client.readSessionList()
+                    }
+                } finally {
+                    client.close()
+                }
+            }
+    }
+
+    private suspend fun readSessionList(): List<AgentConversation> {
+        val sessions = LinkedHashMap<String, AgentConversation>()
+        val seenCursors = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val params = JSONObject().put("cwd", workspace)
+            cursor?.let { params.put("cursor", it) }
+            val response = request("session/list", params)
+            response.optJSONObject("error")?.let { error(errorText(it)) }
+            val result = response.getJSONObject("result")
+            val entries = result.optJSONArray("sessions")?.objects().orEmpty()
+            for (entry in entries) {
+                val id = entry.optString("sessionId")
+                if (id.isBlank() || entry.optString("cwd").trimEnd('/') != workspace.trimEnd('/')) continue
+                val updatedAt = runCatching { Instant.parse(entry.getString("updatedAt")).toEpochMilli() }.getOrDefault(0L)
+                val title = if (entry.isNull("title")) "" else entry.optString("title")
+                sessions[id] = AgentConversation(id, title.ifBlank { "Untitled conversation" }, updatedAt)
+            }
+            cursor = if (result.isNull("nextCursor")) null else result.optString("nextCursor").takeIf(String::isNotBlank)
+        } while (cursor != null && seenCursors.add(cursor))
+        return sessions.values.sortedByDescending { it.updatedAt }
     }
 }
+
+internal suspend fun listAcpSessions(agent: Agent, workspace: String, launch: suspend (List<String>) -> Process): List<AgentConversation> =
+    AcpChat.listSessions(agent, workspace, launch)
 
 internal fun summarizeTextDiff(oldText: String, newText: String, maxLines: Int = 80): Triple<String, Int, Int> {
     val oldLines = if (oldText.isEmpty()) emptyList() else oldText.lines()
@@ -701,4 +980,38 @@ internal fun countUnifiedDiffLines(diff: String): Pair<Int, Int> {
         }
     }
     return added to removed
+}
+
+private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp")
+
+/**
+ * Downsamples and Base64-encodes a local image attachment so ACP and Claude Code agents receive
+ * visual input alongside workspace file paths without blowing IPC buffer limits.
+ */
+internal fun encodeImageAttachment(file: File, maxDimension: Int = 1280): Pair<String, String>? {
+    if (!file.isFile || file.extension.lowercase() !in IMAGE_EXTENSIONS) return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) {
+            sample *= 2
+        }
+        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return@runCatching null
+        try {
+            val out = ByteArrayOutputStream()
+            val isPng = file.extension.equals("png", ignoreCase = true)
+            val format = if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            bitmap.compress(format, 82, out)
+            val bytes = if (out.size() > 750 * 1024 && isPng) {
+                ByteArrayOutputStream().also { jpgOut -> bitmap.compress(Bitmap.CompressFormat.JPEG, 82, jpgOut) }.toByteArray()
+            } else out.toByteArray()
+            val mime = if (bytes.size < out.size() || !isPng) "image/jpeg" else "image/png"
+            mime to Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } finally {
+            bitmap.recycle()
+        }
+    }.getOrNull()
 }

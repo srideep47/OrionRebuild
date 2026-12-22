@@ -12,7 +12,14 @@ enum class Panel(val label: String) {
     Agents("Agents"), Files("Files"), Terminal("Terminal"), Git("Git"), Build("Build")
 }
 
-data class WorkspaceEntry(val name: String, val isDirectory: Boolean, val relativePath: String)
+data class WorkspaceEntry(
+    val name: String,
+    val isDirectory: Boolean,
+    val relativePath: String,
+    val sizeBytes: Long = 0L,
+    val lastModifiedMs: Long = 0L,
+    val childCount: Int = -1,
+)
 data class WorkspaceDocument(
     val relativePath: String,
     val text: String,
@@ -20,6 +27,9 @@ data class WorkspaceDocument(
     val file: File? = null,
     val isBinary: Boolean = false,
     val format: PreviewFormat = classifyFileFormat(relativePath),
+    val recovery: EditorRecovery? = null,
+    // Copies retain identity across keystrokes. Reopening the path starts a different buffer.
+    internal val bufferId: UUID = UUID.randomUUID(),
 ) {
     val isDirty: Boolean get() = !isBinary && text != savedText
 }
@@ -77,6 +87,8 @@ data class GitAccountPromptState(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val actionSummary: String,
+    val destinations: com.legion.orion.rebuild.runtime.GitDestinationReview? = null,
+    val waiting: Int = 0,
     val projectId: String,
     val projectName: String,
     val preselectedAccountId: String? = null,
@@ -97,6 +109,7 @@ data class WorkspaceUiState(
     val setupFailed: Boolean = false,
     val startup: StartupSetup = StartupSetup(),
     val creating: Boolean = false,
+    val demo: DemoProgress? = null,
     val vmSession: TerminalSession? = null,
     val vmGuest: VmGuest = VmGuest.Debian,
     val vmDisplay: File? = null,
@@ -118,13 +131,11 @@ enum class Agent(val label: String, val binary: String, val documentation: Strin
     // PRoot cannot report process start times, so Codex's pid-managed background server fails to start.
     Codex("Codex", "codex", "https://developers.openai.com/codex/cli/", listOf("--no-daemon", "--ask-for-approval", "on-request")),
     Grok("Grok Build", "grok", "https://docs.x.ai/build/overview", acpCommand = listOf("grok", "agent", "stdio")),
-    Gemini("Gemini CLI", "gemini", "https://geminicli.com/docs/get-started/installation/",
-        acpCommand = listOf("gemini", "--experimental-acp")),
     Antigravity("Antigravity CLI", "agy", "https://antigravity.google/docs/getting-started?tab=cli",
         acpCommand = listOf("agy", "acp"));
 
     internal fun sessionOptions(packageName: String, sourceBuild: Boolean = false): List<String> = when {
-        this == Claude && packageName == "com.legion.orion.rebuild.honorqa" -> listOf("--model", "haiku")
+        this == Claude && packageName == "com.legion.orion.rebuild.honorqa" -> listOf("--model", "haiku", "--effort", "low")
         this == Grok && sourceBuild -> listOf("--no-auto-update", "--leader-socket", "/tmp/orion-grok-src.sock")
         else -> emptyList()
     }

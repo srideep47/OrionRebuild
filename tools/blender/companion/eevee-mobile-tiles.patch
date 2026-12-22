@@ -1,0 +1,125 @@
+--- a/source/blender/draw/engines/eevee/shaders/eevee_shadow_tilemap_finalize.bsl.hh
++++ b/source/blender/draw/engines/eevee/shaders/eevee_shadow_tilemap_finalize.bsl.hh
+@@ -57,25 +57,24 @@
+  * This avoids one level of indirection when evaluating shadows and allows
+  * to use a sampler instead of a SSBO bind.
+  */
+-[[compute, local_size(SHADOW_TILEMAP_RES, SHADOW_TILEMAP_RES)]]
++[[compute, local_size(SHADOW_TILEMAP_RES, 8)]]
+ void tilemap_finalize_main([[resource_table]] TilemapFinalize &srt,
+                            [[global_invocation_id]] const uint3 global_id,
+                            [[local_invocation_index]] const uint local_index)
+ 
+ {
+   int tilemap_index = int(global_id.z);
+-  int2 tile_co = int2(global_id.xy);
++
+ 
+   ShadowTileMapData tilemap_data = srt.tilemaps_buf[tilemap_index];
+   bool is_cubemap = (tilemap_data.projection_type == SHADOW_PROJECTION_CUBEFACE);
+   int lod_max = is_cubemap ? SHADOW_TILEMAP_LOD : 0;
+ 
+-  srt.lod_rendered = 0u;
++  if (local_index == 0u) {
++    srt.lod_rendered = 0u;
++  }
+ 
+   for (int lod = lod_max; lod >= 0; lod--) {
+-    int2 tile_co_lod = tile_co >> lod;
+-    int tile_index = shadow_tile_offset(uint2(tile_co_lod), tilemap_data.tiles_index, lod);
+-
+     /* Compute update area. */
+     if (local_index == 0u) {
+       srt.rect_min_x = SHADOW_TILEMAP_RES;
+@@ -86,14 +85,20 @@
+ 
+     barrier();
+ 
+-    ShadowTileData tile = shadow_tile_unpack(srt.tiles_buf[tile_index]);
+-    bool lod_valid_thread = all(equal(tile_co, tile_co_lod << lod));
+-    bool do_page_render = tile.is_used && tile.do_update && lod_valid_thread;
+-    if (do_page_render) {
+-      atomicMin(srt.rect_min_x, tile_co_lod.x);
+-      atomicMin(srt.rect_min_y, tile_co_lod.y);
+-      atomicMax(srt.rect_max_x, tile_co_lod.x + 1);
+-      atomicMax(srt.rect_max_y, tile_co_lod.y + 1);
++    for (int y = int(global_id.y); y < SHADOW_TILEMAP_RES; y += 8) {
++      int2 tile_co = int2(int(global_id.x), y);
++      int2 tile_co_lod = tile_co >> lod;
++      int tile_index = shadow_tile_offset(uint2(tile_co_lod), tilemap_data.tiles_index, lod);
++
++      ShadowTileData tile = shadow_tile_unpack(srt.tiles_buf[tile_index]);
++      bool lod_valid_thread = all(equal(tile_co, tile_co_lod << lod));
++      bool do_page_render = tile.is_used && tile.do_update && lod_valid_thread;
++      if (do_page_render) {
++        atomicMin(srt.rect_min_x, tile_co_lod.x);
++        atomicMin(srt.rect_min_y, tile_co_lod.y);
++        atomicMax(srt.rect_max_x, tile_co_lod.x + 1);
++        atomicMax(srt.rect_max_y, tile_co_lod.y + 1);
++      }
+     }
+ 
+     barrier();
+@@ -172,34 +177,37 @@
+   /* Broadcast result of `lod_rendered`. */
+   barrier();
+ 
+-  /* With all threads (LOD0 size dispatch) load each lod tile from the highest lod
+-   * to the lowest, keeping track of the lowest one allocated which will be use for shadowing.
+-   * This guarantee a O(1) lookup time.
+-   * Add one render view per LOD that has tiles to be rendered. */
+-  int valid_tile_index = -1;
+-  uint valid_lod = 0u;
+-  for (int lod = lod_max; lod >= 0; lod--) {
+-    int2 tile_co_lod = tile_co >> lod;
+-    int tile_index = shadow_tile_offset(uint2(tile_co_lod), tilemap_data.tiles_index, lod);
+-    ShadowTileData tile = shadow_tile_unpack(srt.tiles_buf[tile_index]);
+-
+-    bool lod_is_rendered = ((srt.lod_rendered >> lod) & 1u) == 1u;
+-    if (tile.is_used && tile.is_allocated && (!tile.do_update || lod_is_rendered)) {
+-      /* Save highest lod for this thread. */
+-      valid_tile_index = tile_index;
+-      valid_lod = uint(lod);
++  for (int y = int(global_id.y); y < SHADOW_TILEMAP_RES; y += 8) {
++    int2 tile_co = int2(int(global_id.x), y);
++    /* With all threads (LOD0 size dispatch) load each lod tile from the highest lod
++     * to the lowest, keeping track of the lowest one allocated which will be use for shadowing.
++     * This guarantee a O(1) lookup time.
++     * Add one render view per LOD that has tiles to be rendered. */
++    int valid_tile_index = -1;
++    uint valid_lod = 0u;
++    for (int lod = lod_max; lod >= 0; lod--) {
++      int2 tile_co_lod = tile_co >> lod;
++      int tile_index = shadow_tile_offset(uint2(tile_co_lod), tilemap_data.tiles_index, lod);
++      ShadowTileData tile = shadow_tile_unpack(srt.tiles_buf[tile_index]);
++
++      bool lod_is_rendered = ((srt.lod_rendered >> lod) & 1u) == 1u;
++      if (tile.is_used && tile.is_allocated && (!tile.do_update || lod_is_rendered)) {
++        /* Save highest lod for this thread. */
++        valid_tile_index = tile_index;
++        valid_lod = uint(lod);
++      }
+     }
+-  }
+ 
+-  /* Store the highest LOD valid page for rendering. */
+-  ShadowTileDataPacked tile_packed = (valid_tile_index != -1) ? srt.tiles_buf[valid_tile_index] :
+-                                                                SHADOW_NO_DATA;
+-  ShadowTileData tile_data = shadow_tile_unpack(tile_packed);
+-  ShadowSamplingTile tile_sampling = shadow_sampling_tile_create(tile_data, valid_lod);
+-  ShadowSamplingTilePacked tile_sampling_packed = shadow_sampling_tile_pack(tile_sampling);
++    /* Store the highest LOD valid page for rendering. */
++    ShadowTileDataPacked tile_packed = (valid_tile_index != -1) ? srt.tiles_buf[valid_tile_index] :
++                                                                  SHADOW_NO_DATA;
++    ShadowTileData tile_data = shadow_tile_unpack(tile_packed);
++    ShadowSamplingTile tile_sampling = shadow_sampling_tile_create(tile_data, valid_lod);
++    ShadowSamplingTilePacked tile_sampling_packed = shadow_sampling_tile_pack(tile_sampling);
+ 
+-  uint2 atlas_texel = shadow_tile_coord_in_atlas(uint2(tile_co), tilemap_index);
+-  imageStoreFast(srt.tilemaps_img, int2(atlas_texel), uint4(tile_sampling_packed));
++    uint2 atlas_texel = shadow_tile_coord_in_atlas(uint2(tile_co), tilemap_index);
++    imageStoreFast(srt.tilemaps_img, int2(atlas_texel), uint4(tile_sampling_packed));
++  }
+ 
+   if (all(equal(global_id, uint3(0)))) {
+     /* Clamp it as it can underflow if there is too much tile present on screen. */

@@ -10,7 +10,9 @@ class WindowManager internal constructor(private val store: ShellStore) {
     fun open(type: WindowType, projectId: String?, title: String = type.label, background: Boolean = false,
              initialUi: Map<String, String> = emptyMap()): ShellWindow = synchronized(store) {
         val name = store.snapshot().uniqueTitle(type, projectId, title)
-        val window = ShellWindow(UUID.randomUUID().toString(), type, projectId, name, ui = initialUi)
+        val ui = if (type == WindowType.Agent && initialUi[ASK_ORION] == "1")
+            initialUi + (ASSISTANT_CREATED to System.currentTimeMillis().toString()) else initialUi
+        val window = ShellWindow(UUID.randomUUID().toString(), type, projectId, name, ui = ui)
         store.change { s ->
             swipeOrder = emptyList()
             if (background) s.copy(windows = s.windows + window)
@@ -20,9 +22,43 @@ class WindowManager internal constructor(private val store: ShellStore) {
         window
     }
 
+    /** Reuse a reviewed window or open Files for a project without a resumable view. */
+    internal fun jumpToProject(projectId: String, windowId: String?) = store.change { state ->
+        swipeOrder = emptyList()
+        if (windowId != null) {
+            require(state.windows.any { it.id == windowId && it.open && it.projectId == projectId })
+            state.focusWindow(windowId, jump = true)
+        } else {
+            val files = ShellWindow(UUID.randomUUID().toString(), WindowType.Files, projectId,
+                state.uniqueTitle(WindowType.Files, projectId, WindowType.Files.label))
+            state.copy(windows = state.windows + files).focusWindow(files.id, jump = true)
+        }
+    }
+
+    internal fun pairDesktop(primary: String, partner: String, mode: String) = store.change { state ->
+        val paired = state.pairDesktopWindows(primary, partner, mode)
+        if (paired !== state) swipeOrder = emptyList()
+        paired
+    }
+
+    internal fun setDesktopMode(window: ShellWindow, mode: String) = store.change { state ->
+        val next = state.setDesktopMode(window.id, window.ui["group"], mode)
+        if (next !== state) swipeOrder = emptyList()
+        next
+    }
+
     fun focus(id: String, jump: Boolean = false) = store.change { s ->
         swipeOrder = emptyList()
         s.focusWindow(id, jump)
+    }
+
+    internal fun navigate(id: String, action: WindowAction, project: String? = null): ShellState = synchronized(store) {
+        store.change { current ->
+            val next = current.navigateWindow(id, action, project)
+            swipeOrder = emptyList()
+            next
+        }
+        store.snapshot()
     }
 
     /** Going Home ends a jump, so the return chip does not follow the user into unrelated windows. */
@@ -38,6 +74,30 @@ class WindowManager internal constructor(private val store: ShellStore) {
         val current = swipeOrder.indexOf(s.activeId)
         val next = if (current < 0) 0 else Math.floorMod(current + direction, swipeOrder.size)
         s.focusWindow(swipeOrder[next], false)
+    }
+
+    internal fun closeReviewed(review: WindowCloseReview): CloseReceipt? {
+        var receipt: CloseReceipt? = null
+        store.change { state ->
+            val next = state.closeReviewed(review)
+            if (next !== state) {
+                swipeOrder = emptyList()
+                receipt = CloseReceipt(next.windows.singleOrNull { it.id == review.target.id && !it.open })
+            }
+            next
+        }
+        return receipt
+    }
+
+    internal fun undoReviewedClose(receipt: CloseReceipt): Boolean {
+        var restored = false
+        store.change { state ->
+            val next = state.undoReviewedClose(receipt)
+            restored = next !== state
+            if (restored) swipeOrder = emptyList()
+            next
+        }
+        return restored
     }
 
     fun close(id: String) = closeMany(setOf(id))
@@ -76,8 +136,21 @@ class WindowManager internal constructor(private val store: ShellStore) {
 
     fun setSplit(ids: List<String>, fraction: Float = .5f) = store.change { it.withSplit(ids, fraction) }
 
+    internal fun openReview(expected: ShellJob): ReviewFailure? = synchronized(store) {
+        val result = store.snapshot().reviewNavigation(expected)
+        if (result.failure == null) {
+            swipeOrder = emptyList()
+            store.change { result.state }
+        }
+        result.failure
+    }
+
     fun openJob(jobId: String, jump: Boolean = true) = synchronized(store) {
         val job = store.snapshot().jobs.find { it.id == jobId } ?: return@synchronized
+        if (job.reviewPending) {
+            openReview(job)
+            return@synchronized
+        }
         store.change { s ->
             swipeOrder = emptyList()
             val focused = s.focusWindow(job.windowId, jump)
@@ -87,11 +160,8 @@ class WindowManager internal constructor(private val store: ShellStore) {
     }
 
     fun returnToPoint() = store.change { s ->
-        val point = s.returnPoint ?: return@change s
         swipeOrder = emptyList()
-        s.focusWindow(point.windowId, false).updateWindow(point.windowId) {
-            it.copy(scroll = point.scroll, ui = point.ui)
-        }.copy(returnPoint = null)
+        s.restoreReturnPoint()
     }
 
     /** An app window that was opened without a folder gets one once the user picks it. */
@@ -103,9 +173,7 @@ class WindowManager internal constructor(private val store: ShellStore) {
     /** Minimized windows keep running and stay in the Dock; the next window comes forward. */
     fun minimize(id: String) = store.change { s ->
         swipeOrder = emptyList()
-        val next = s.windows.firstOrNull { it.id != id && it.open && it.ui["min"] != "1" }?.id
-        s.updateWindow(id) { it.copy(ui = it.ui + ("min" to "1")) }
-            .copy(activeId = if (s.activeId == id) next else s.activeId, navigationVersion = s.navigationVersion + 1)
+        if (s.windows.any { it.open && it.id == id }) s.navigateWindow(id, WindowAction.Minimize) else s
     }
 
     /** Show the desktop: minimize every window. */
@@ -116,12 +184,7 @@ class WindowManager internal constructor(private val store: ShellStore) {
     }
 
     fun dismissRecovery() = store.change { it.copy(recoveryPending = false) }
-    fun dismissAllInterrupted() = store.change { s ->
-        s.copy(
-            recoveryPending = false,
-            jobs = s.jobs.map { if (it.state == OrionJobState.Interrupted) it.copy(seen = true) else it },
-        )
-    }
+    internal fun dismissInterrupted(reviewed: List<ShellJob>) = store.change { it.dismissInterrupted(reviewed) }
     internal fun requestOverview() = store.change {
         it.copy(overviewRequested = true, navigationVersion = it.navigationVersion + 1)
     }
@@ -141,38 +204,59 @@ internal fun ShellState.splitPanes(): List<ShellWindow> {
     return pair.takeIf { it.size == 2 && it.any { window -> window.id == activeId } }.orEmpty()
 }
 
-private fun ShellState.focusWindow(id: String, jump: Boolean): ShellState {
+private val placementKeys = setOf("mode", "group", "min", "splitShare", "x", "y", "w", "h",
+    "leftShare", "topShare", "widthShare", "heightShare")
+
+/** Return to the saved content without resurrecting a detached group or undoing a resize. */
+internal fun ShellState.restoreReturnPoint(): ShellState {
+    val point = returnPoint ?: return this
+    if (windows.none { it.open && it.id == point.windowId }) return copy(returnPoint = null)
+    return focusWindow(point.windowId, false).updateWindow(point.windowId) { live ->
+        live.copy(scroll = point.scroll, ui = (point.ui - placementKeys) + live.ui.filterKeys { it in placementKeys })
+    }.copy(returnPoint = null)
+}
+
+internal fun ShellState.focusWindow(id: String, jump: Boolean): ShellState {
     val window = windows.find { it.id == id } ?: return this
     val source = activeWindow
     val point = if (jump && source != null && source.id != id)
         ReturnPoint(source.id, source.scroll, source.ui) else returnPoint
-    return copy(activeId = id, returnPoint = point, windows = listOf(window.copy(open = true, ui = window.ui - "min")) + windows.filterNot { it.id == id },
+    if (window.open && !window.ui["group"].isNullOrBlank()) {
+        return navigateWindow(id, WindowAction.Focus).copy(returnPoint = point)
+    }
+    return copy(activeId = id, returnPoint = point, windows = listOf(window.copy(open = true, ui = window.ui - "min" - ASSISTANT_CLOSED - SESSION_ARCHIVED)) + windows.filterNot { it.id == id },
         navigationVersion = navigationVersion + 1)
 }
 
 internal fun ShellState.updateWindow(id: String, change: (ShellWindow) -> ShellWindow): ShellState =
     copy(windows = windows.map { if (it.id == id) change(it) else it })
 
-internal fun ShellState.closeWindows(ids: Set<String>): ShellState {
+internal fun ShellState.closeWindows(ids: Set<String>, now: Long = System.currentTimeMillis()): ShellState {
     val closable = windows.filter { it.id in ids && it.open }.mapTo(mutableSetOf()) { it.id }
     if (closable.isEmpty()) return this
-    val remaining = windows.mapNotNull { w ->
+    val groups = windows.asSequence().filter { it.id in closable }
+        .mapNotNull { it.ui["group"]?.takeIf(String::isNotBlank) }.toSet()
+    val remaining = windows.mapNotNull { original ->
+        val w = if (original.open && original.ui["group"] in groups)
+            original.copy(ui = original.ui + mapOf("group" to "", "mode" to "max"))
+        else original
         when {
             w.id !in closable -> w
-            w.jobIds.isEmpty() -> null
+            w.isAssistantWindow -> w.closedAssistant(now)
+            w.jobIds.isEmpty() && w.ui[SESSION_ARCHIVED] != "1" -> null
             else -> w.copy(open = false, pinned = false)
         }
     }
     val splitPartner = split?.windowIds?.takeIf { it.any { id -> id in closable } }?.firstOrNull { other ->
-        other !in closable && remaining.any { it.id == other && it.open }
+        other !in closable && remaining.any { it.id == other && it.open && it.ui["min"] != "1" }
     }
-    val nextId = if (activeId in closable) splitPartner ?: remaining.firstOrNull { it.open }?.id else activeId
+    val nextId = if (activeId in closable) splitPartner ?: remaining.firstOrNull { it.open && it.ui["min"] != "1" }?.id else activeId
     val nextSplit = split?.let { layout ->
         val kept = layout.windowIds.filterNot { it in closable }
         if (kept.size < 2) null else layout.copy(windowIds = kept)
     }
     return copy(
-        windows = remaining,
+        windows = remaining.boundArchive(),
         activeId = nextId,
         split = nextSplit,
         returnPoint = returnPoint?.takeUnless { it.windowId in closable },

@@ -141,27 +141,31 @@ fun KeyBar(
                 }
                 HideKey(onHide, height)
             }
-            if (tool == OrionKeyTool.Terminal) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 7.dp)) {
-                    // All ten keys fit on wide layouts. Narrow screens can scroll the key row.
-                    val cellWidth = ((maxWidth - 4.dp * (terminalKeys.size - 1)) / terminalKeys.size).coerceAtLeast(44.dp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (key in terminalKeys) {
-                            val toggled = when (key.key) {
-                                "Ctrl" -> modifiers.ctrl
-                                "Alt" -> modifiers.alt
-                                else -> null
-                            }
-                            KeyButton(key.label, key.description, {
-                                when (key.key) {
-                                    "Ctrl" -> modifiers.toggleCtrl()
-                                    "Alt" -> modifiers.toggleAlt()
-                                    else -> onKey(modifiers.consume(key.key))
-                                }
-                            }, capWidth = cellWidth, toggled = toggled)
-                        }
-                    }
+            if (tool == OrionKeyTool.Terminal) KeyRow(modifiers, onKey)
+        }
+    }
+}
+
+/** Esc, Tab, Ctrl, Alt and the arrows. Ctrl and Alt stay on until the next key. */
+@Composable
+fun KeyRow(modifiers: OrionKeyModifiers, onKey: (OrionKeyStroke) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 7.dp)) {
+        // All ten keys fit on wide layouts. Narrow screens can scroll the key row.
+        val cellWidth = ((maxWidth - 4.dp * (terminalKeys.size - 1)) / terminalKeys.size).coerceAtLeast(44.dp)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (key in terminalKeys) {
+                val toggled = when (key.key) {
+                    "Ctrl" -> modifiers.ctrl
+                    "Alt" -> modifiers.alt
+                    else -> null
                 }
+                KeyButton(key.label, key.description, {
+                    when (key.key) {
+                        "Ctrl" -> modifiers.toggleCtrl()
+                        "Alt" -> modifiers.toggleAlt()
+                        else -> onKey(modifiers.consume(key.key))
+                    }
+                }, capWidth = cellWidth, toggled = toggled)
             }
         }
     }

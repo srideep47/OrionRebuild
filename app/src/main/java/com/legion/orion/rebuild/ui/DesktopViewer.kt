@@ -10,13 +10,14 @@ import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.os.SystemClock
 import android.text.InputType
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,25 +25,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.legion.orion.rebuild.ui.theme.OrionActivitySpinner
+import com.legion.orion.rebuild.ui.theme.KeyRow
+import com.legion.orion.rebuild.ui.theme.OrionColors
+import com.legion.orion.rebuild.ui.theme.OrionContextMenu
+import com.legion.orion.rebuild.ui.theme.OrionIcons
+import com.legion.orion.rebuild.ui.theme.OrionKeyModifiers
+import com.legion.orion.rebuild.ui.theme.OrionKeyStroke
+import com.legion.orion.rebuild.ui.theme.OrionMenuAction
+import com.legion.orion.rebuild.ui.theme.OrionType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -52,29 +56,33 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import kotlin.concurrent.thread
+import kotlin.math.hypot
 
 @Composable
 internal fun DesktopViewer(
     socket: File,
     modifier: Modifier = Modifier,
     name: String = "Ubuntu desktop",
-    showOrbit: Boolean = false,
     resizeToView: Boolean = false,
 ) = key(socket, resizeToView) {
     var display by remember { mutableStateOf<DesktopFramebufferView?>(null) }
     var status by remember { mutableStateOf<String?>("Waiting for $name") }
-    var nextButton by remember { mutableIntStateOf(0) }
-    var controlsShown by remember { mutableStateOf(true) }
-    fun selectButton(button: Int) {
-        nextButton = if (nextButton == button) 0 else button
-        display?.nextPointerButton = nextButton
-    }
+    val renderVisible = LocalWindowRenderVisible.current
+    var rightNext by remember { mutableStateOf(false) }
+    var threeD by remember { mutableStateOf(usesThreeD(name)) }
+    var zoomed by remember { mutableStateOf(false) }
+    var keys by remember { mutableStateOf(false) }
+    val modifiers = remember { OrionKeyModifiers() }
     Column(modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                 factory = { context ->
-                    DesktopFramebufferView(context, socket, name, resizeToView, { status = it }, { nextButton = 0 })
-                        .also { display = it }
+                    DesktopFramebufferView(context, socket, name, resizeToView, modifiers, { status = it },
+                        { rightNext = false }, { zoomed = it }).also { display = it }
+                },
+                update = {
+                    it.setRenderVisible(renderVisible)
+                    it.setTouch(threeD, rightNext)
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -84,38 +92,41 @@ internal fun DesktopViewer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
+                    OrionActivitySpinner(size = 24.dp, color = OrionColors.accentText)
                     Text(message)
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(4.dp))
-            com.legion.orion.rebuild.ui.theme.PillButton(if (controlsShown) "Hide controls" else "Controls",
-                { controlsShown = !controlsShown })
-            if (controlsShown) {
-                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "Keys" else "Keyboard", { display?.showKeyboard() },
-                    modifier = Modifier.semantics { contentDescription = "Keyboard" }, enabled = status == null)
-                com.legion.orion.rebuild.ui.theme.PillButton(if (nextButton == 4) "Tap to right-click" else "Right click",
-                    { selectButton(4) }, enabled = status == null,
-                    style = if (nextButton == 4) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
-                if (showOrbit) {
-                    com.legion.orion.rebuild.ui.theme.PillButton(if (nextButton == 2) "Drag to orbit" else "Orbit",
-                        { selectButton(2) }, enabled = status == null,
-                        style = if (nextButton == 2) com.legion.orion.rebuild.ui.theme.PillStyle.Primary else com.legion.orion.rebuild.ui.theme.PillStyle.Neutral)
-                }
-                val upLabel = if (showOrbit) "Zoom in" else "Scroll up"
-                val downLabel = if (showOrbit) "Zoom out" else "Scroll down"
-                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "+" else upLabel, { display?.scroll(8) },
-                    modifier = Modifier.semantics { contentDescription = upLabel }, enabled = status == null)
-                com.legion.orion.rebuild.ui.theme.PillButton(if (showOrbit) "−" else downLabel, { display?.scroll(16) },
-                    modifier = Modifier.semantics { contentDescription = downLabel }, enabled = status == null)
+        val ready = status == null
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarIcon(OrionIcons.Keyboard, if (keys) "Hide keyboard" else "Keyboard", enabled = ready) {
+                keys = !keys
+                display?.showKeyboard(keys)
+            }
+            Text(when {
+                rightNext -> "Tap to right-click"
+                threeD -> "Two fingers orbit. Pinch to zoom."
+                else -> "Hold to right-click. Two fingers scroll."
+            }, Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = OrionType.secondary.copy(fontSize = 12.5.sp),
+                color = if (rightNext) OrionColors.accentText else OrionColors.secondaryLabel)
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                BarIcon(OrionIcons.More, "Desktop options", enabled = ready) { menu = true }
+                if (menu) OrionContextMenu(buildList {
+                    add(OrionMenuAction("Right-click next tap", { rightNext = !rightNext }, OrionIcons.Pointer, checked = rightNext))
+                    add(OrionMenuAction("3D controls", { threeD = !threeD }, OrionIcons.Cube, checked = threeD))
+                    if (zoomed) add(OrionMenuAction("Fit to window", { display?.fit() }, OrionIcons.Monitor))
+                }, { menu = false })
             }
         }
+        if (keys && ready) KeyRow(modifiers) { display?.press(it) }
     }
 }
+
+/** Apps where two fingers should turn the model instead of scrolling. */
+internal fun usesThreeD(name: String) =
+    Regex("(?i)\\b(blender|freecad|godot|meshlab|openscad|wings ?3d|sweet home|prusa|cura)").containsMatchIn(name)
 
 @SuppressLint("ViewConstructor") // AndroidView supplies the socket and callbacks.
 private class DesktopFramebufferView(
@@ -123,8 +134,10 @@ private class DesktopFramebufferView(
     path: File,
     name: String,
     private val resizeToView: Boolean,
+    private val modifiers: OrionKeyModifiers,
     private val onStatus: (String?) -> Unit,
     private val onPointerModeUsed: () -> Unit,
+    private val onZoomed: (Boolean) -> Unit,
 ) : View(context) {
     private val path = path.canonicalFile.also {
         require(it.toPath().startsWith(context.filesDir.canonicalFile.toPath()))
@@ -140,7 +153,22 @@ private class DesktopFramebufferView(
     private var buttons = 0
     private var lastMove = 0L
     private val syncDesktopSize = Runnable { client?.viewportChanged(width, height) }
-    var nextPointerButton = 0
+    private var renderVisible = false
+    private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
+    private val density = resources.displayMetrics.density
+    private val touch = DesktopTouch(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), 18 * density, object : DesktopTouch.Output {
+        override fun mouse(x: Float, y: Float, buttons: Int) = send(x, y, buttons)
+        override fun wheel(x: Float, y: Float, up: Boolean) {
+            locatePointer(x, y)
+            scroll(if (up) 8 else 16)
+        }
+        override fun zoom(factor: Float, x: Float, y: Float) = zoomAt(factor, x, y)
+        override fun pan(dx: Float, dy: Float) = panBy(dx, dy)
+        override val zoomed get() = zoom > 1f
+    })
+    private val hold = Runnable { if (touch.hold()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
 
     init {
         isFocusable = true
@@ -160,8 +188,19 @@ private class DesktopFramebufferView(
             resizeToView,
         )
         client = connection
-        connection.viewportChanged(width, height)
+        setRenderVisible(renderVisible)
         connection.start()
+    }
+
+    fun setRenderVisible(visible: Boolean) {
+        renderVisible = visible
+        client?.setVisible(visible && windowVisibility == VISIBLE)
+        if (visible && windowVisibility == VISIBLE) client?.viewportChanged(width, height)
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        setRenderVisible(renderVisible)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -174,6 +213,8 @@ private class DesktopFramebufferView(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(syncDesktopSize)
+        removeCallbacks(hold)
+        touch.cancel()
         client?.close()
         client = null
         pressedKeys.clear()
@@ -187,49 +228,117 @@ private class DesktopFramebufferView(
         client?.draw { frame ->
             frameWidth = frame.width
             frameHeight = frame.height
-            val scale = minOf(width.toFloat() / frameWidth, height.toFloat() / frameHeight)
-            val left = (width - frameWidth * scale) / 2f
-            val top = (height - frameHeight * scale) / 2f
-            viewport.set(left, top, width - left, height - top)
+            val scale = minOf(width.toFloat() / frameWidth, height.toFloat() / frameHeight) * zoom
+            // Zoomed in, the picture can move until its edge meets the edge of the window.
+            val roomX = maxOf(0f, (frameWidth * scale - width) / 2f)
+            val roomY = maxOf(0f, (frameHeight * scale - height) / 2f)
+            panX = panX.coerceIn(-roomX, roomX)
+            panY = panY.coerceIn(-roomY, roomY)
+            val left = (width - frameWidth * scale) / 2f + panX
+            val top = (height - frameHeight * scale) / 2f + panY
+            viewport.set(left, top, left + frameWidth * scale, top + frameHeight * scale)
             canvas.drawBitmap(frame, null, viewport, paint)
         }
     }
 
+    fun setTouch(threeD: Boolean, rightNext: Boolean) {
+        touch.threeD = threeD
+        touch.nextButton = if (rightNext) 4 else 0
+    }
+
+    fun fit() {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        onZoomed(false)
+        invalidate()
+    }
+
+    private fun zoomAt(factor: Float, x: Float, y: Float) {
+        val next = (zoom * factor).coerceIn(1f, 5f)
+        val change = next / zoom
+        // Keep the point between the fingers in place.
+        panX = (panX + width / 2f - x) * change + x - width / 2f
+        panY = (panY + height / 2f - y) * change + y - height / 2f
+        if ((next > 1f) != (zoom > 1f)) onZoomed(next > 1f)
+        zoom = next
+        invalidate()
+    }
+
+    private fun panBy(dx: Float, dy: Float) {
+        panX += dx
+        panY += dy
+        invalidate()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (viewport.isEmpty) return false
+        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return onMouse(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!viewport.contains(event.x, event.y)) return false
                 requestFocus()
-                locatePointer(event)
-                buttons = when {
-                    event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> 4
-                    event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> 2
-                    nextPointerButton != 0 -> nextPointerButton
-                    else -> 1
-                }
-                client?.pointer(pointerX, pointerY, buttons)
+                touch.down(event.x, event.y)
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                removeCallbacks(hold)
+                touch.second(middleX(event), middleY(event), span(event))
             }
             MotionEvent.ACTION_MOVE -> {
-                locatePointer(event)
-                val now = SystemClock.uptimeMillis()
-                if (now - lastMove >= 20) {
-                    client?.pointer(pointerX, pointerY, buttons, important = false)
-                    lastMove = now
-                }
+                if (event.pointerCount > 1) touch.moveTwo(middleX(event), middleY(event), span(event))
+                else touch.move(event.x, event.y)
+                if (!touch.waiting) removeCallbacks(hold)
             }
+            MotionEvent.ACTION_POINTER_UP -> touch.oneLeft()
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(hold)
+                val armed = touch.nextButton != 0
+                touch.up(event.x, event.y)
+                if (armed && touch.nextButton == 0) onPointerModeUsed()
+                performClick()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(hold)
+                touch.cancel()
+            }
+        }
+        return true
+    }
+
+    private fun middleX(event: MotionEvent) = (event.getX(0) + event.getX(1)) / 2
+    private fun middleY(event: MotionEvent) = (event.getY(0) + event.getY(1)) / 2
+    private fun span(event: MotionEvent) = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+
+    private fun onMouse(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!viewport.contains(event.x, event.y)) return false
+                requestFocus()
+                send(event.x, event.y, when {
+                    event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> 4
+                    event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> 2
+                    else -> 1
+                })
+            }
+            MotionEvent.ACTION_MOVE -> send(event.x, event.y, buttons)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                locatePointer(event)
-                client?.pointer(pointerX, pointerY, 0)
-                buttons = 0
-                if (nextPointerButton != 0) {
-                    nextPointerButton = 0
-                    onPointerModeUsed()
-                }
+                send(event.x, event.y, 0)
                 if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
         }
         return true
+    }
+
+    /** Presses and releases always go out. Moves are limited to 50 a second. */
+    private fun send(x: Float, y: Float, mask: Int) {
+        locatePointer(x, y)
+        val changed = mask != buttons
+        buttons = mask
+        val now = SystemClock.uptimeMillis()
+        if (!changed && now - lastMove < 20) return
+        lastMove = now
+        client?.pointer(pointerX, pointerY, mask, important = changed)
     }
 
     override fun performClick(): Boolean {
@@ -239,7 +348,7 @@ private class DesktopFramebufferView(
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!viewport.isEmpty && event.actionMasked == MotionEvent.ACTION_SCROLL) {
-            locatePointer(event)
+            locatePointer(event.x, event.y)
             val amount = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
             if (amount != 0f) scroll(if (amount > 0) 8 else 16)
             return true
@@ -247,9 +356,9 @@ private class DesktopFramebufferView(
         return super.onGenericMotionEvent(event)
     }
 
-    private fun locatePointer(event: MotionEvent) {
-        pointerX = ((event.x - viewport.left) / viewport.width() * frameWidth).toInt().coerceIn(0, frameWidth - 1)
-        pointerY = ((event.y - viewport.top) / viewport.height() * frameHeight).toInt().coerceIn(0, frameHeight - 1)
+    private fun locatePointer(x: Float, y: Float) {
+        pointerX = ((x - viewport.left) / viewport.width() * frameWidth).toInt().coerceIn(0, frameWidth - 1)
+        pointerY = ((y - viewport.top) / viewport.height() * frameHeight).toInt().coerceIn(0, frameHeight - 1)
     }
 
     fun scroll(button: Int) {
@@ -262,9 +371,33 @@ private class DesktopFramebufferView(
         client?.pointer(pointerX, pointerY, 0)
     }
 
-    fun showKeyboard() {
-        requestFocus()
-        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+    fun showKeyboard(show: Boolean) {
+        val keyboard = context.getSystemService(InputMethodManager::class.java) ?: return
+        if (show) {
+            requestFocus()
+            keyboard.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+        } else keyboard.hideSoftInputFromWindow(windowToken, 0)
+    }
+
+    /** A key from the row above the keyboard. */
+    fun press(stroke: OrionKeyStroke) = withModifiers(stroke) {
+        when (stroke.key) {
+            "Escape" -> client?.stroke(0xff1b)
+            "Tab" -> client?.stroke(0xff09)
+            "ArrowLeft" -> client?.stroke(0xff51)
+            "ArrowUp" -> client?.stroke(0xff52)
+            "ArrowRight" -> client?.stroke(0xff53)
+            "ArrowDown" -> client?.stroke(0xff54)
+            else -> client?.text(stroke.key, false)
+        }
+    }
+
+    private fun withModifiers(stroke: OrionKeyStroke, send: () -> Unit) {
+        if (stroke.ctrl) client?.key(0xffe3, down = true)
+        if (stroke.alt) client?.key(0xffe9, down = true)
+        send()
+        if (stroke.alt) client?.key(0xffe9, down = false)
+        if (stroke.ctrl) client?.key(0xffe3, down = false)
     }
 
     override fun onCheckIsTextEditor() = true
@@ -283,6 +416,12 @@ private class DesktopFramebufferView(
 
             override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 composing = text?.toString().orEmpty()
+                // A shortcut such as Ctrl+S must not wait for the keyboard to finish a word.
+                if (composing.isNotEmpty() && (modifiers.ctrl || modifiers.alt)) {
+                    sendText(composing)
+                    composing = ""
+                    context.getSystemService(InputMethodManager::class.java)?.restartInput(this@DesktopFramebufferView)
+                }
                 return true
             }
 
@@ -310,7 +449,8 @@ private class DesktopFramebufferView(
 
     private fun sendText(text: String) {
         val hardwareShiftHeld = KeyEvent.KEYCODE_SHIFT_LEFT in pressedKeys || KeyEvent.KEYCODE_SHIFT_RIGHT in pressedKeys
-        client?.text(text, hardwareShiftHeld)
+        if (text.isEmpty()) return
+        withModifiers(modifiers.consume(text)) { client?.text(text, hardwareShiftHeld) }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -351,16 +491,22 @@ private class RfbConnection(
     @Volatile private var closed = false
     @Volatile private var outgoing: ArrayBlockingQueue<ByteArray>? = null
     private val desktopResize = if (resizeToView) RfbDesktopResize { send(it) } else null
+    private val frames = RfbFrameDemand(::requestFrame)
     private val reader = thread(start = false, isDaemon = true, name = "orion-desktop-reader", block = ::connect)
 
     fun start() = reader.start()
 
+    fun setVisible(visible: Boolean) {
+        if (frames.setVisible(visible) && visible) invalidate()
+    }
+
     fun viewportChanged(width: Int, height: Int) {
-        desktopResize?.viewportChanged(width, height)
+        if (frames.isVisible()) desktopResize?.viewportChanged(width, height)
     }
 
     fun close() {
         synchronized(connectionLock) { closed = true }
+        frames.close()
         disconnect()
         reader.interrupt()
     }
@@ -369,6 +515,11 @@ private class RfbConnection(
 
     private fun connect() {
         while (!closed) {
+            try {
+                if (!frames.awaitVisibility()) return
+            } catch (_: InterruptedException) {
+                return
+            }
             val connection = LocalSocket()
             synchronized(connectionLock) {
                 if (closed) {
@@ -398,6 +549,7 @@ private class RfbConnection(
                         closeSocket(connection)
                     }
                 }
+                frames.setConnected(true)
                 readFrames(input)
             } catch (error: IOException) {
                 if (!closed) {
@@ -405,6 +557,7 @@ private class RfbConnection(
                         ?: if (established) "Reconnecting to Ubuntu desktop" else "Waiting for Ubuntu desktop")
                 }
             } finally {
+                frames.setConnected(false)
                 outgoing = null
                 desktopResize?.disconnected()
                 writer?.interrupt()
@@ -454,7 +607,6 @@ private class RfbConnection(
     }
 
     private fun readFrames(input: DataInputStream) {
-        requestFrame(incremental = false)
         var displayed = false
         while (!closed) {
             when (input.readUnsignedByte()) {
@@ -462,6 +614,7 @@ private class RfbConnection(
                     input.readUnsignedByte()
                     val rectangles = input.readUnsignedShort()
                     if (rectangles > 4096) throw IOException("Display update exceeds the rectangle limit")
+                    val paintUpdate = frames.isVisible()
                     var resized = false
                     var pixelsReceived = false
                     repeat(rectangles) {
@@ -471,7 +624,7 @@ private class RfbConnection(
                         val h = input.readUnsignedShort()
                         when (input.readInt()) {
                             0 -> {
-                                readRectangle(input, x, y, w, h)
+                                readRectangle(input, x, y, w, h, paintUpdate)
                                 pixelsReceived = true
                             }
                             -223 -> resized = resize(w, h) || resized
@@ -479,12 +632,14 @@ private class RfbConnection(
                             else -> throw IOException("Display sent an unsupported encoding")
                         }
                     }
-                    invalidate()
-                    if (!displayed && pixelsReceived) {
-                        status(null)
-                        displayed = true
+                    if (paintUpdate) {
+                        invalidate()
+                        if (!displayed && pixelsReceived) {
+                            status(null)
+                            displayed = true
+                        }
                     }
-                    requestFrame(incremental = !resized)
+                    frames.received(refresh = resized || !paintUpdate && pixelsReceived)
                 }
                 2 -> Unit // Bell.
                 3 -> {
@@ -525,10 +680,14 @@ private class RfbConnection(
         }
     }
 
-    private fun readRectangle(input: DataInputStream, x: Int, y: Int, width: Int, height: Int) {
+    private fun readRectangle(input: DataInputStream, x: Int, y: Int, width: Int, height: Int, paintUpdate: Boolean) {
         val bitmap = frame ?: throw IOException("Display has no framebuffer")
         if (width < 1 || height < 1 || x + width > bitmap.width || y + height > bitmap.height) {
             throw IOException("Display rectangle is outside the framebuffer")
+        }
+        if (!paintUpdate) {
+            input.discard(width * height * 4)
+            return
         }
         val rows = minOf(height, 32)
         if (pixelColors.size < width * rows) {
@@ -552,14 +711,14 @@ private class RfbConnection(
     }
 
     private fun requestFrame(incremental: Boolean) {
-        val bitmap = frame ?: return
+        val resolution = synchronized(frameLock) { frame?.let { DesktopResolution(it.width, it.height) } } ?: return
         send(message {
             writeByte(3)
             writeBoolean(incremental)
             writeShort(0)
             writeShort(0)
-            writeShort(bitmap.width)
-            writeShort(bitmap.height)
+            writeShort(resolution.width)
+            writeShort(resolution.height)
         })
     }
 

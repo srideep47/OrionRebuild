@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.GZIPInputStream
 
 class LinuxRuntime(
@@ -28,6 +30,25 @@ class LinuxRuntime(
     private val mutex = Mutex()
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val hasNetwork: Boolean get() = connectivity.activeNetwork != null
+    private val guestPath = "/root/.local/bin:/root/.local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    /** An unknown or externally resolved executable always takes the full verification path. */
+    internal fun executableStamp(binary: String): String? = runCatching {
+        val candidates = if (binary.startsWith('/')) listOf(binary) else guestPath.split(':').map { "$it/$binary" }
+        val entry = candidates.map(::guestFile).firstOrNull { it.isFile && it.canExecute() } ?: return null
+        val guestRoot = guest.canonicalFile.toPath()
+        val executable = entry.canonicalFile
+        val loader = guestFile("/lib/ld-linux-aarch64.so.1")
+        val node = guestFile("/root/.local/node/bin/node")
+        listOf(executable, loader, node).map { path ->
+            if (!path.isFile) "missing:${path.name}" else {
+                val resolved = path.canonicalFile.toPath()
+                if (!resolved.startsWith(guestRoot)) return null
+                val attrs = Files.readAttributes(resolved, BasicFileAttributes::class.java)
+                "${guestRoot.relativize(resolved)}:${attrs.fileKey()}:${attrs.size()}:${attrs.lastModifiedTime()}"
+            }
+        }.joinToString("|")
+    }.getOrNull()
 
     suspend fun prepare(onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -77,10 +98,14 @@ class LinuxRuntime(
         }
     }
 
-    fun terminal(project: File, command: List<String>? = null, record: (ByteArray) -> Unit = {}): TerminalSession {
+    fun interactiveTerminal(project: File, defaults: List<String>, record: (ByteArray) -> Unit): TerminalSession {
+        writePromptFile()
+        return terminal(project, defaults + listOf("/bin/bash", "--rcfile", "/etc/orion-bashrc", "-i"), record)
+    }
+
+    fun terminal(project: File, command: List<String>, record: (ByteArray) -> Unit = {}): TerminalSession {
         writeBrowserOpener()
-        val shell = command ?: listOf("/bin/bash", "--rcfile", "/etc/orion-bashrc", "-i").also { writePromptFile() }
-        return TerminalSession(arguments(project, shell), hostEnvironment(), project, record)
+        return TerminalSession(arguments(project, command), hostEnvironment(), project, record)
     }
 
     /** A launcher can exit after it prints the URL while its server keeps running under PRoot. */
@@ -171,31 +196,23 @@ class LinuxRuntime(
         }
     }
 
-    fun run(project: File, command: List<String>): ShellResult {
-        val process = ProcessBuilder(arguments(project, command))
+    private fun commandBuilder(project: File, command: List<String>) =
+        ProcessBuilder(arguments(project, command))
             .directory(project)
             .redirectErrorStream(true)
             .apply { environment().putAll(hostEnvironment()) }
-            .start()
+
+    fun run(project: File, command: List<String>): ShellResult {
+        val process = commandBuilder(project, command).start()
         return try {
-            process.outputStream.close()
-            val output = process.inputStream.bufferedReader().use { reader ->
-                val result = StringBuilder()
-                val buffer = CharArray(8192)
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    val capacity = (240_000 - result.length).coerceAtLeast(0)
-                    result.append(buffer, 0, minOf(capacity, count))
-                }
-                if (result.length == 240_000) result.append("\n[Output truncated]")
-                result.toString()
-            }
-            ShellResult(process.waitFor(), output)
+            process.readCommandResult()
         } finally {
             if (process.isAlive) process.destroyForcibly()
         }
     }
+
+    internal fun commandSession(project: File, command: List<String>, record: (ByteArray) -> Unit) =
+        TerminalSession.command(arguments(project, command), System.getenv() + hostEnvironment(), project, record)
 
     private fun arguments(project: File, command: List<String>, killOnExit: Boolean = true): List<String> {
         val onDrive = drivePath(project)
@@ -214,7 +231,8 @@ class LinuxRuntime(
             "-w", workspace,
             "/usr/bin/env", "-i",
             "HOME=/root", "USER=root", "TERM=xterm-256color", "COLORTERM=truecolor", "LANG=C.UTF-8",
-            "PATH=/root/.local/bin:/root/.local/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "TZ=${linuxTimeZone(java.util.TimeZone.getDefault()) { File(guest, "usr/share/zoneinfo/$it").isFile }}",
+            "PATH=$guestPath",
             "TMPDIR=/tmp", "ORION_WORKSPACE=$workspace", "PS1=\\w \\$ ", "BROWSER=/usr/local/bin/orion-open",
         ) + bridgeEnvironment(project) + command
     }

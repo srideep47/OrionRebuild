@@ -120,7 +120,7 @@ class DocumentReadersTest {
         assertEquals("src/Main.kt", resolveLocalTarget("${root.path}/src/Main.kt:42", root))
 
         val storeDir = temp.newFolder("store")
-        val store = AgentTranscriptStore(storeDir)
+        val store = testTranscriptStore(storeDir)
         val tool = ToolItem(
             key = "t1",
             title = "Edited 2 files",

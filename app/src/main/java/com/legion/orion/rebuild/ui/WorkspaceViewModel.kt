@@ -1,6 +1,6 @@
 package com.legion.orion.rebuild.ui
 
-import android.app.ActivityManager
+import android.app.Activity
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -8,21 +8,32 @@ import android.content.IntentSender
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import androidx.compose.runtime.mutableStateMapOf
 import com.legion.orion.rebuild.shell.*
+import com.legion.orion.rebuild.ui.shell.OrionScreenCapturer
+import com.legion.orion.rebuild.ui.shell.hasUnsavedDocuments
+import com.legion.orion.rebuild.ui.shell.DesktopPrefs
+import com.legion.orion.rebuild.ui.shell.StageReceipt
+import com.legion.orion.rebuild.ui.shell.StageResult
+import com.legion.orion.rebuild.ui.shell.assistantTarget
+import com.legion.orion.rebuild.ui.shell.HandoffRequest
+import com.legion.orion.rebuild.ui.shell.readHandoffHistory
+import com.legion.orion.rebuild.ui.shell.draftEndpoint
 import com.legion.orion.rebuild.ui.theme.OrionJobState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 import com.legion.orion.rebuild.runtime.AgentInstaller
+import com.legion.orion.rebuild.runtime.AndroidBlender
 import com.legion.orion.rebuild.runtime.GIT_ACCOUNT_ASK_EVERY_TIME
 import com.legion.orion.rebuild.runtime.GitAccount
+import com.legion.orion.rebuild.runtime.GitDestinations
+import com.legion.orion.rebuild.runtime.boundedGitText
+import com.legion.orion.rebuild.runtime.gitDisplay
 import com.legion.orion.rebuild.runtime.GitAccountStore
 import com.legion.orion.rebuild.runtime.GitAuthKind
 import com.legion.orion.rebuild.runtime.GitProvider
@@ -36,17 +47,22 @@ import com.legion.orion.rebuild.runtime.LinuxVm
 import com.legion.orion.rebuild.runtime.ShellResult
 import com.legion.orion.rebuild.runtime.VerifiedGitProfile
 import com.legion.orion.rebuild.runtime.WorkspaceBridge
+import com.legion.orion.rebuild.ui.shell.WorkspaceCommands
 import com.legion.orion.rebuild.runtime.VmGuest
 import com.legion.orion.rebuild.runtime.normalizeHost
 import com.legion.orion.rebuild.runtime.prepareGitCommand
+import com.legion.orion.rebuild.runtime.openGitCredential
 import com.legion.orion.rebuild.runtime.verifyGitTokenOverApi
 import com.legion.orion.rebuild.workspace.DRIVE_ID
 import com.legion.orion.rebuild.workspace.FOLDER_PREFIX
 import com.legion.orion.rebuild.workspace.Project
+import com.legion.orion.rebuild.workspace.ProjectBackup
+import com.legion.orion.rebuild.workspace.ProjectDoctor
 import com.legion.orion.rebuild.workspace.ProjectCommands
 import com.legion.orion.rebuild.workspace.Projects
 import com.legion.orion.rebuild.workspace.Starter
 import com.legion.orion.runtime.buildtools.ApkInstaller
+import com.legion.orion.rebuild.runtime.WorkstationBudget
 import com.legion.orion.runtime.buildtools.BuildResources
 import com.legion.orion.runtime.buildtools.BuildToolchain
 import com.legion.orion.runtime.buildtools.GradleBuildRunner
@@ -57,24 +73,31 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.ByteArrayOutputStream
+import java.lang.ref.WeakReference
 import java.net.URI
 import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -82,10 +105,26 @@ import org.json.JSONObject
 class WorkspaceViewModel private constructor(private val app: Application) {
     companion object {
         @Volatile private var instance: WorkspaceViewModel? = null
-        fun get(app: Application): WorkspaceViewModel = instance ?: synchronized(this) {
-            instance ?: WorkspaceViewModel(app).also { instance = it }
+
+        // Open preferences and inspect project folders off Main. Only a completed model can
+        // start observers. Activity recreation may join this load but never starts it twice.
+        internal suspend fun load(app: Application): WorkspaceViewModel {
+            val model = instance ?: withContext(Dispatchers.IO) {
+                synchronized(this@Companion) {
+                    instance ?: WorkspaceViewModel(app).also { instance = it }
+                }
+            }
+            withContext(Dispatchers.Main.immediate) { model.startOnce() }
+            return model
         }
     }
+
+    private data class SessionRetention(
+        val open: Set<String>,
+        val retained: Set<String>,
+        val detachedTabs: Map<String, Pair<String, String>>,
+        val archived: Set<String>,
+    )
 
     private data class Target(val project: Project, val key: String) {
         val id get() = project.id
@@ -94,19 +133,206 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var foregroundActivity: WeakReference<Activity>? = null
     private val shell = ShellStore.get(app)
+    internal var windowControls: com.legion.orion.rebuild.ui.shell.AssistantWindows? = null
     private val transcripts = JobTranscripts(app.filesDir)
     private val agentTranscripts = AgentTranscriptStore(app.filesDir)
+    private val blenderJobs = app.getSharedPreferences("blender-jobs", android.content.Context.MODE_PRIVATE)
+    private val agentPluginPrefs = app.getSharedPreferences("agent-plugins", android.content.Context.MODE_PRIVATE)
+    private val enabledBlenderProjects = MutableStateFlow(agentPluginPrefs.getStringSet("blender", null).orEmpty().toSet())
+    internal val blenderPluginProjects = enabledBlenderProjects.asStateFlow()
+    /** Set while Orion's workspace is on the phone, on screen or behind other apps. */
+    internal var agentBrowser: AgentBrowser? = null
+    internal var appControl: com.legion.orion.rebuild.ui.shell.AppControl? = null
+    internal var desktopPrefs: com.legion.orion.rebuild.ui.shell.DesktopPrefs? = null
+
+    /** Orion's own assistant works in one folder. Only commands from there may control the whole app. */
+    private fun isOwner(root: File) = com.legion.orion.rebuild.ui.shell.OwnerAccess.enabled(app) &&
+        root == File(linux.drive, com.legion.orion.rebuild.ui.shell.ASSISTANT_FOLDER).canonicalFile
+
+    /** What the assistant is and what it can use, in the file its agent reads first. */
+    internal suspend fun writeAssistantGuide(project: Project) = withContext(Dispatchers.IO) {
+        runCatching { com.legion.orion.rebuild.runtime.AssistantGuide.write(project.root) }
+    }
+    private val browserOff = MutableStateFlow(agentPluginPrefs.getStringSet("browser-off", null).orEmpty().toSet())
+    /** Projects where the user does not want agents to use the browser. */
+    internal val browserOffProjects = browserOff.asStateFlow()
+
+    internal fun setAgentBrowser(projectId: String, enabled: Boolean) {
+        val next = if (enabled) browserOff.value - projectId else browserOff.value + projectId
+        agentPluginPrefs.edit().putStringSet("browser-off", next).apply()
+        browserOff.value = next
+        if (!enabled) agentBrowser?.forget(projectId)
+    }
+
     fun jobLog(job: ShellJob): String = transcripts.read(job.id)
+
+    internal fun attachForegroundActivity(activity: Activity) {
+        foregroundActivity = WeakReference(activity)
+        refreshProviderReadiness()
+    }
+
+    internal fun detachForegroundActivity(activity: Activity) {
+        if (foregroundActivity?.get() === activity) foregroundActivity = null
+    }
+
+    internal fun openAndroidBlender(): String? {
+        val activity = foregroundActivity?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+            ?: error("Bring Orion to the foreground to open Blender.")
+        return AndroidBlender.open(activity)
+    }
+
+    internal fun isBlenderPluginEnabled(projectId: String?): Boolean =
+        projectId != null && projectId != DRIVE_ID && projectId in enabledBlenderProjects.value
+
+    internal fun setBlenderPluginEnabled(projectId: String?, enabled: Boolean) {
+        if (projectId == null || projectId == DRIVE_ID || _state.value.projects.none { it.id == projectId }) {
+            notice("Choose a project folder before enabling the Blender plugin.")
+            return
+        }
+        val current = enabledBlenderProjects.value
+        val updated = if (enabled) current + projectId else current - projectId
+        if (updated == current) return
+        agentPluginPrefs.edit().putStringSet("blender", updated).apply()
+        enabledBlenderProjects.value = updated
+    }
 
     private val projects = Projects(app)
     private val gitAccountStore = GitAccountStore(app.filesDir)
-    private data class GitAccountPromptChoice(val accountId: String?, val useLocalFallback: Boolean = false)
-    private val gitPromptCallbacks = mutableMapOf<String, CompletableDeferred<GitAccountPromptChoice?>>()
     private val workspaceBridge = WorkspaceBridge(scope, ::handleWorkspaceRequest)
     private val linux = LinuxRuntime(app, workspaceBridge::environment)
     private val vm = LinuxVm(app)
     private val tools = BuildToolchain(app)
+    // Only transfer a draft to the specific window opened by Ask Orion. Never submit implicitly.
+    private val checkpoints = EditorCheckpoints(scope, EditorCheckpointFiles(app.filesDir), ::notice)
+    internal fun flushEditorCheckpoints() = checkpoints.flush()
+
+    private val agentDrafts = AgentDrafts(scope, DraftFiles(app.filesDir), ::notice)
+    internal fun agentDraft(id: String, sessionKey: String? = null) = agentDrafts.forWindow(id, sessionKey)
+    internal fun assistantDraft(window: ShellWindow, config: com.legion.orion.rebuild.ui.shell.CustomAgentConfig,
+                                project: Project?): AgentDrafts.Draft {
+        if (window.ui["provider"] != "Orion" || !config.configured) return agentDraft(window.id)
+        val selected = window.ui["customProject"]?.ifBlank { null }
+        if (project?.id == DRIVE_ID || selected != project?.id) return agentDraft(window.id)
+        return agentDraft(window.id, customSessionKey(window.id, config.endpoint, config.model, selected))
+    }
+    internal fun stageAssistantDraft(
+        window: ShellWindow,
+        config: com.legion.orion.rebuild.ui.shell.CustomAgentConfig,
+        project: Project?,
+        text: String,
+        receipt: StageReceipt,
+        existing: Boolean = false,
+        selection: com.legion.orion.rebuild.ui.shell.DesktopPrefs? = null,
+    ): Boolean {
+        val editor = assistantDraft(window, config, project)
+        // Reject occupied or recovering conversations before changing focus or selection.
+        if (existing && !editor.stageIfEmpty(text)) return false
+        // An archived destination is intentionally reopened by the caller after staging.
+        val expected = window.copy(open = true)
+        val provider = window.ui.getValue("provider")
+        val agent = Agent.entries.firstOrNull { it.name == provider }
+        val revision = agent?.let { conversationBindings.revision(window, it) }
+        val connection = selection?.connectionRevision.takeIf { provider == "Orion" }
+        fun current() = shell.state.value.assistantTarget(provider, expected) != null &&
+            (agent == null || conversationBindings.revision(window, agent) == revision) &&
+            selection?.reviewCurrent(connection) != false
+        val select = selection?.draftSelection(provider, window.id, ::current)
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            var result = StageResult.Unconfirmed
+            try {
+                val saved = if (existing) editor.confirmStage(text) { shell.checkpointWindow(window.id) }
+                    else editor.stageNew(text) { shell.checkpointWindow(window.id) }
+                if (saved) {
+                    // A newer selection can win without invalidating a durable, unchanged chat.
+                    val selected = select == null || (current() && select())
+                    result = if (current()) StageResult.Saved else StageResult.Changed
+                    if (result == StageResult.Changed) notice("Draft saved, but the conversation changed. Check Conversations.")
+                    else if (!selected) notice("Draft saved. Open it from Conversations.")
+                }
+            } finally {
+                receipt.finish(result)
+            }
+            if (result == StageResult.Unconfirmed) notice("Could not confirm the saved draft. Check Ask Orion before closing this chat.")
+        }
+        return true
+    }
+
+    private val customSessions = mutableMapOf<String, CustomModelSession>()
+
+    internal fun customSession(id: String, endpoint: String, model: String, project: Project?): CustomModelSession {
+        val key = customSessionKey(id, endpoint, model, project?.id)
+        return customSessions.getOrPut("$id/$key") {
+            val tools = project?.takeUnless { it.id == DRIVE_ID }?.let { selected ->
+                OrionWorkspaceTools(selected.root) { argv -> runApprovedWorkspaceCommand(selected.root, argv) }
+            }
+            fun ownsWorkspace(windows: com.legion.orion.rebuild.shell.ShellState, workspace: WorkspaceUiState): Boolean {
+                val live = windows.windows.singleOrNull { it.id == id && it.open }
+                return live != null && live.type == WindowType.Agent && live.ui["provider"] == "Orion" &&
+                    project != null && CustomToolAccess.canUse(project.id, workspace.ready) && live.ui["customProject"] == project.id &&
+                    workspace.projects.singleOrNull { it.id == project.id }?.root == project.root
+            }
+            CustomModelSession(key, agentTranscripts, tools, combine(shell.state, _state, ::ownsWorkspace)) {
+                ownsWorkspace(shell.state.value, _state.value)
+            }
+        }
+    }
+
+    internal fun customModelBusy() = customSessions.values.any { it.state.value.busy }
+
+    internal fun interruptedPrompts(id: String, session: CustomModelSession) =
+        shell.state.value.interruptedCustomTurns(id).map { agentDrafts.interrupted(id, session.key, it) }
+
+    internal fun askCustomModel(id: String, session: CustomModelSession,
+                                prefs: com.legion.orion.rebuild.ui.shell.DesktopPrefs, revision: Long,
+                                config: com.legion.orion.rebuild.ui.shell.CustomAgentConfig,
+                                text: String, tools: Boolean, inlinePrompt: Boolean = false): Boolean {
+        val current = shell.state.value.windows.singleOrNull { it.id == id && it.open } ?: return false
+        val projectId = current.ui["customProject"]?.ifBlank { null }
+        if (current.ui["provider"] != "Orion" ||
+            session.key != customSessionKey(id, config.endpoint, config.model, projectId)) return false
+        if (hasLiveJob(id) || session.state.value.let { !it.loaded || it.busy || it.savePending } || text.isBlank()) return false
+        val turn = UUID.randomUUID().toString()
+        val details = mapOf("provider" to "Orion", CUSTOM_TURN to turn)
+        return tracked(id, JobKind.Agent, "Orion Agent", details, "Asking " + config.model) {
+            val admitted = prefs.withCurrentConnection(revision, config) {
+                // A settings commit can suspend admission while the user changes projects.
+                val owner = shell.state.value.windows.singleOrNull { it.id == id && it.open }
+                if (owner == null || owner.ui["provider"] != "Orion" ||
+                    owner.ui["customProject"]?.ifBlank { null } != projectId ||
+                    (tools && !CustomToolAccess.canUse(projectId, _state.value.ready))) {
+                    val message = "Workspace changed. Review your draft before sending."
+                    notice(message)
+                    error(message)
+                }
+                val editor = agentDraft(id, session.key)
+                try {
+                    session.turn(config, text, tools, turn, beforeRequest = {
+                        if (inlinePrompt) editor.checkpointInline(turn, text) else editor.checkpoint(turn, text)
+                    }) {
+                        val job = ModelStop(turn, null).jobId(id, shell.state.value.jobs)
+                            ?: error("This request is no longer active.")
+                        shell.jobs.beginWorkspaceReview(job, requireNotNull(projectId))
+                    }
+                } finally {
+                    withContext(kotlinx.coroutines.NonCancellable) { editor.retire(turn) }
+                }
+            }
+            if (!admitted) {
+                val message = "Model connection changed. Nothing was sent. Review your draft before sending."
+                notice(message)
+                error(message)
+            }
+            0
+        } != null
+    }
+
+    internal fun stopCustomModel(id: String, session: CustomModelSession, target: ModelStop?) {
+        if (target == null || !session.acceptsStop(target)) return
+        target.jobId(id, shell.state.value.jobs)?.let { shell.jobs.stop(it) }
+    }
+
     // Managed builds share the toolchain and one resource budget across all windows.
     private val buildLock = Mutex()
     private val agentArtifactRoot by lazy {
@@ -118,16 +344,46 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
     private val agentArtifacts = mutableMapOf<String, Pair<String, File>>()
     private val agentInstalls = mutableMapOf<String, Pair<String, String>>()
+    private data class RunningChat(
+        val client: NativeAgentChat,
+        val process: AtomicReference<Process?>,
+        val providerId: AtomicReference<String?>,
+        val queueObserver: QueueObserver,
+        val binding: AgentBindings.Writer,
+        var startup: Job? = null,
+        var persistence: Job? = null,
+    )
+    private val chats = mutableStateMapOf<String, RunningChat>()
+    private val agentTransitions = mutableSetOf<String>()
+    private val agentRecovery = AgentRecovery(scope)
+    private val terminalHandoffs = TerminalHandoffs(shell.state)
+    private val conversationBindings = AgentBindings(app.getSharedPreferences("agent-conversations", android.content.Context.MODE_PRIVATE))
     private val fileRequests = mutableMapOf<String, Long>()
     private val setupPreferences = app.getSharedPreferences("startup-setup", android.content.Context.MODE_PRIVATE)
+    private val toolVerification = app.getSharedPreferences("tool-verification", android.content.Context.MODE_PRIVATE)
+    private val buildUpdatedAt by lazy { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }
     private var setupJob: Job? = null
     private val _state = MutableStateFlow(WorkspaceUiState(ubuntuDesktopInstalled = vm.ubuntuInstalled,
         startup = StartupSetup(showOnLaunch = !setupPreferences.getBoolean("completed", false))))
     val state = _state.asStateFlow()
+    private val gitPrompts = GitPromptQueue { prompt ->
+        _state.update { it.copy(gitAccountPrompt = prompt) }
+    }
     private val installedLinuxApps = MutableStateFlow<List<LinuxDesktopApp>>(emptyList())
     internal val linuxApps = installedLinuxApps.asStateFlow()
 
     init {
+        val records = allProjects()
+        _state.update { it.copy(projects = records) }
+        val selected = projects.selected
+        (records.firstOrNull { it.id == selected } ?: records.firstOrNull())?.let(::select)
+    }
+
+    private var started = false
+
+    private fun startOnce() {
+        if (started) return
+        started = true
         scope.launch {
             linux.watchDns {
                 scope.launch {
@@ -145,26 +401,37 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 installedLinuxApps.value = withContext(Dispatchers.IO) { LinuxDesktopApps.list(applications, linux.guestFile("/")) }
             }
         }
-        val records = allProjects()
-        _state.update {
-            it.copy(
-                projects = records,
-                gitAccounts = gitAccountStore.list(),
-                projectGitBindings = buildGitBindings(records),
-            )
-        }
-        (records.firstOrNull { it.id == projects.selected } ?: records.firstOrNull())?.let(::select)
+        runAction { withContext(Dispatchers.IO) { refreshGitAccountState() } }
         scope.launch {
             shell.state.map { snapshot ->
-                snapshot.windows.filter { it.open }.mapTo(mutableSetOf()) { it.id }.apply {
-                    snapshot.jobs.filter { it.active }.forEach { add(it.windowId) }
+                val open = mutableSetOf<String>()
+                val archived = mutableSetOf<String>()
+                for (window in snapshot.windows) {
+                    if (window.open) open.add(window.id)
+                    else if (window.archivedAt != null) archived.add(window.id)
                 }
-            }.distinctUntilChanged().collect { retained ->
+                val active = snapshot.jobs.filter { it.active }
+                val retained = open + active.map { it.windowId }
+                val detachedTabs = active.filter { it.windowId !in open && TERMINAL_TAB_ID in it.details }
+                    .associate { it.id to (it.windowId to it.details.getValue(TERMINAL_TAB_ID)) }
+                SessionRetention(open, retained, detachedTabs, archived)
+            }.distinctUntilChanged().collect { (open, retained, detachedTabs, archived) ->
+                for ((jobId, owner) in detachedTabs) {
+                    val (windowId, tabId) = owner
+                    val tab = _state.value.sessions[windowId]?.extraTerminals?.firstOrNull { it.id == tabId }
+                    // An already attached PTY remains available in Activity. A starting tab has no user work yet.
+                    if (tab?.session == null) shell.jobs.stop(jobId)
+                }
+                for ((windowId, chat) in chats.toMap()) {
+                    if (windowId !in open) releaseClosedChat(windowId, chat)
+                }
                 _state.update { state ->
                     val keys = retained + state.projects.map { it.id }
                     state.copy(sessions = state.sessions.filterKeys { it in keys })
                 }
                 fileRequests.keys.retainAll(retained)
+                agentDrafts.retain(open, archived)
+                customSessions.keys.removeAll { it.substringBefore('/') !in retained }
             }
         }
         prepare()
@@ -182,12 +449,21 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     linux.prepare { message -> _state.update { it.copy(setup = message) } }
                     withContext(Dispatchers.IO) {
                         listOf("Projects", "Documents", "Downloads").forEach { File(linux.drive, it).mkdirs() }
-                        val probe = linux.run(linux.drive, listOf("/usr/bin/timeout", "12s", "/usr/bin/git", "--version"))
-                        check(probe.exitCode == 0) { probe.output.trim().take(260).ifEmpty { "Orion could not start Ubuntu." } }
+                        val stamp = toolStamp("/usr/bin/git")
+                        if (verifiedVersion("git", stamp) == null) {
+                            val probe = linux.run(linux.drive, listOf("/usr/bin/timeout", "12s", "/usr/bin/git", "--version"))
+                            check(probe.exitCode == 0) { probe.output.trim().take(260).ifEmpty { "Orion could not start Ubuntu." } }
+                            if (stamp == toolStamp("/usr/bin/git")) rememberVerification("git", stamp, probe.output.trim().take(180))
+                        }
                     }
-                    val records = allProjects()
-                    _state.update { it.copy(ready = true, setup = "Ubuntu 24.04 · ARM64", projects = records) }
-                    if (_state.value.selected == null) records.firstOrNull()?.let(::select)
+                    // First installation creates the drive. Existing installations already
+                    // loaded it, and the user may have opened more projects during preparation.
+                    val before = _state.value.projects
+                    val records = if (before.any { it.id == DRIVE_ID }) before
+                        else withContext(Dispatchers.IO) { allProjects() }
+                    _state.update { it.copy(ready = true, setup = "Ubuntu 24.04 · ARM64",
+                        projects = if (it.projects === before) records else it.projects) }
+                    if (_state.value.selected == null) _state.value.projects.firstOrNull()?.let(::select)
                 }
                 coroutineScope {
                     if (_state.value.startup.android.phase != SetupPhase.Ready) launch { prepareBuildTools() }
@@ -197,7 +473,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                _state.update { it.copy(setup = error.message ?: "Linux setup failed.", setupFailed = true) }
+                val detail = error.message ?: "Linux setup failed."
+                val translatedArm = android.os.Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true
+                val explanation = if (translatedArm && "CANNOT LINK EXECUTABLE" in detail && "/proot" in detail) {
+                    "This x86 emulator could not run Orion’s ARM64 Linux runtime. Use an ARM64 device for Ubuntu."
+                } else detail
+                _state.update { it.copy(setup = explanation, setupFailed = true) }
             } finally {
                 _state.update { it.copy(startup = it.startup.copy(running = false)) }
                 if (_state.value.startup.toolsReady) setupPreferences.edit().putBoolean("completed", true).apply()
@@ -205,13 +486,34 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
+    private fun toolStamp(binary: String): String? = linux.executableStamp(binary)?.let { "$buildUpdatedAt|$it" }
+
+    private fun verifiedVersion(key: String, stamp: String?): String? =
+        if (stamp != null && toolVerification.getString("stamp:$key", null) == stamp) {
+            toolVerification.getString("version:$key", null)
+        } else null
+
+    private fun rememberVerification(key: String, stamp: String?, version: String) {
+        if (stamp != null) toolVerification.edit().putString("stamp:$key", stamp)
+            .putString("version:$key", version.take(180).ifBlank { "Executable verified" }).apply()
+    }
+
     private suspend fun prepareBuildTools() {
         fun progress(step: SetupStep) = _state.update { it.copy(startup = it.startup.copy(android = step)) }
-        progress(SetupStep(SetupPhase.Running, "Opening the bundled Android build kit"))
+        val installer = ToolchainInstaller(tools, app.assets)
         try {
+            if (withContext(Dispatchers.IO) { installer.hasInstalledKit() }) {
+                progress(SetupStep(SetupPhase.Ready, "Android SDK 34, build tools and OpenJDK 17"))
+                return
+            }
+            if (withContext(Dispatchers.IO) { installer.compactBuild && !installer.hasBundledOrStaged() }) {
+                progress(SetupStep(SetupPhase.Optional, "Stage the Android build pack to build APKs in this edition."))
+                return
+            }
+            progress(SetupStep(SetupPhase.Running, "Opening the Android build kit"))
             buildLock.withLock {
                 val components = ToolchainInstaller.assetComponents()
-                val status = ToolchainInstaller(tools, app.assets).install(components) { line ->
+                val status = installer.install(components) { line ->
                     _state.update { state ->
                         val recent = (state.startup.android.output + line.trim()).takeLast(6)
                         state.copy(startup = state.startup.copy(android = SetupStep(SetupPhase.Running, line.trim(), recent)))
@@ -236,8 +538,17 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
         progress(SetupStep(SetupPhase.Running, "Checking the installed executable"))
         try {
-            val probe = withContext(Dispatchers.IO) { linux.run(linux.drive, AgentInstaller.probe(agent)) }
-            val version = if (probe.exitCode == 0) probe.output.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val stamp = withContext(Dispatchers.IO) { toolStamp(agent.binary) }
+            val cached = verifiedVersion(agent.name, stamp)
+            val probe = if (cached == null) withContext(Dispatchers.IO) { linux.run(linux.drive, AgentInstaller.probe(agent)) } else null
+            val version = if (cached != null) cached
+            else if (probe?.exitCode == 0) {
+                probe.output.lineSequence().lastOrNull { it.isNotBlank() }?.trim().orEmpty().also { version ->
+                    if (stamp == withContext(Dispatchers.IO) { toolStamp(agent.binary) }) {
+                        rememberVerification(agent.name, stamp, version)
+                    }
+                }
+            }
             else {
                 if (!linux.hasNetwork) {
                     progress(SetupStep(SetupPhase.WaitingForNetwork, "Connect to the internet to download ${agent.label}."))
@@ -259,7 +570,9 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     progress(SetupStep(if (linux.hasNetwork) SetupPhase.Failed else SetupPhase.WaitingForNetwork, reason, lines))
                     return
                 }
-                lines.lastOrNull().orEmpty()
+                lines.lastOrNull().orEmpty().also { version ->
+                    rememberVerification(agent.name, withContext(Dispatchers.IO) { toolStamp(agent.binary) }, version)
+                }
             }
             progress(SetupStep(SetupPhase.Ready, version.take(180).ifBlank { "Executable verified" }))
             shell.state.value.windows.filter { it.open && it.ui["provider"] == agent.name && it.ui["agentSetupPending"] == "1" }
@@ -276,7 +589,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     fun select(project: Project) {
-        projects.selected = project.id
+        if (projects.selected != project.id) projects.selected = project.id
         initialize(Target(project, project.id))
         _state.update { it.copy(selected = project, focusedWindowId = null) }
     }
@@ -288,16 +601,60 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         update(target) { it.copy(apk = apk, commands = projects.commands(target.project),
             canBuildApk = hasAndroidBuild(target), directory = saved["directory"].orEmpty(),
             selectedPath = saved["path"]?.ifEmpty { null }) }
-        saved["document"]?.takeIf { it.isNotEmpty() }?.let { path ->
-            runAction {
-                val value = withContext(Dispatchers.IO) { projects.read(target.project, path) }
-                val doc = WorkspaceDocument(path, value)
-                update(target) {
-                    val tabs = if (it.openDocuments.any { d -> d.relativePath == path }) it.openDocuments else it.openDocuments + doc
-                    it.copy(openDocuments = tabs, activeDocumentPath = path, document = it.document ?: doc)
+        if (window?.type == WindowType.Editor) restoreEditor(target, saved)
+    }
+
+    private fun restoreEditor(target: Target, saved: Map<String, String>) {
+        val selected = saved["document"]?.takeIf { it.isNotEmpty() }
+        val recent = runCatching {
+            val array = JSONArray(saved["editorTabs"] ?: "[]")
+            List(minOf(24, array.length())) { array.getString(it) }
+        }.getOrDefault(emptyList())
+        if (selected == null && recent.isEmpty()) return
+        runAction {
+            val paths = listOfNotNull(selected) + checkpoints.withDrafts(target.project, recent.filterNot { it == selected })
+            for (path in paths) {
+                try {
+                    if (owner(target.id, path) != null) continue
+                    val doc = loadEditorDocument(target.project, path)
+                    if (owner(target.id, path) != null) continue
+                    update(target) { cur ->
+                        if (cur.openDocuments.any { it.relativePath == path }) return@update cur
+                        val active = cur.document ?: doc
+                        cur.copy(openDocuments = cur.openDocuments + doc, activeDocumentPath = active.relativePath, document = active)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    notice("Could not reopen ${path.substringAfterLast('/')}. Check the file in Files.")
                 }
             }
+            if (selected != null && owner(target.id, selected)?.let { it.id != target.key } == true) {
+                val active = session(target).document?.relativePath.orEmpty()
+                shell.windows.saveUi(target.key, mapOf("document" to active, "path" to active))
+            }
         }
+    }
+
+    private fun rememberEditorTabs(target: Target, selected: String) {
+        val paths = session(target).openDocuments.asReversed().filterNot { it.isBinary }
+            .sortedByDescending { it.isDirty || it.recovery != null }.take(24).map { it.relativePath }
+        shell.windows.saveUi(target.key, mapOf("document" to selected, "path" to selected,
+            "editorTabs" to JSONArray(paths).toString()))
+    }
+
+    private suspend fun loadEditorDocument(project: Project, path: String): WorkspaceDocument {
+        val doc = withContext(Dispatchers.IO) {
+            val file = projects.resolve(project, path)
+            require(file.isFile) { "This file is no longer available." }
+            val format = classifyFileFormat(path)
+            val text = if (format == PreviewFormat.Text) projects.isLikelyText(project, path)
+                else isTextBackedFormat(format)
+            WorkspaceDocument(path, if (text) projects.read(project, path) else "", file = file,
+                isBinary = !text, format = format)
+        }
+        if (doc.isBinary) return doc
+        return doc.copy(recovery = checkpoints.read(EditorKey(project, path), doc.text))
     }
 
     private fun target(window: ShellWindow): Target? {
@@ -334,35 +691,117 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun create(name: String, starter: Starter, remote: String = "", initializeGit: Boolean = true) {
+    private val demoPrefs by lazy { app.getSharedPreferences("web-demo", android.content.Context.MODE_PRIVATE) }
+    internal val demoWorkflow by lazy {
+        DemoWorkflow(scope, _state, { demoPrefs.getString("last", null) }, ::createDemo, ::checkDemo)
+    }
+
+    private suspend fun createDemo(): Project {
+        val project = withContext(Dispatchers.IO) {
+            val name = "Orbit " + java.util.UUID.randomUUID().toString().take(6)
+            projects.create(name, Starter.Empty) { fresh ->
+                for (file in listOf("index.html", "tests.js")) {
+                    app.assets.open("starters/web-demo/$file").use { input ->
+                        File(fresh.root, file).outputStream().use { input.copyTo(it) }
+                    }
+                }
+            }.also { demoPrefs.edit().putString("last", it.id).apply() }
+        }
+        val records = allProjects()
+        _state.update { it.copy(projects = records, projectGitBindings = buildGitBindings(records)) }
+        return project
+    }
+
+    private suspend fun checkDemo(target: Project): String {
+        requireDemoSaved(target)
+        val (html, tests) = withContext(Dispatchers.IO) {
+            val tests = demoSource(target, "tests.js")
+            val bundled = app.assets.open("starters/web-demo/tests.js").bufferedReader().use { it.readText() }
+            require(tests == bundled) { "The test file changed. Restore the original tests.js before running this check." }
+            demoSource(target) to tests
+        }
+        runDemoTests(app, html, tests)
+        return demoDigest(html)
+    }
+
+    private fun requireDemoSaved(project: Project) {
+        check(!hasDemoEdits(project.id, shell.state.value.windows, _state.value.sessions)) { "Save or resolve the demo edits before testing." }
+    }
+
+    internal suspend fun openDemo(review: DemoProgress, dismiss: () -> Unit) {
+        val target = review.project ?: return
+        val digest = review.digest ?: return
+        if (_state.value.demo !== review) return
+        val document = try {
+            val doc = loadEditorDocument(target, "index.html")
+            requireDemoSaved(target)
+            check(doc.recovery == null && demoDigest(doc.text) == digest) {
+                "The source changed or has a draft. Resolve any edits and run the checks again."
+            }
+            doc
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (_state.value.demo === review) _state.update {
+                it.copy(demo = review.copy(digest = null, message = e.message ?: "Could not open the tested source."))
+            }
+            return
+        }
+        if (_state.value.demo !== review) return
+        val windows = shell.state.value.windows
+        val pairedPreview = windows.firstOrNull {
+            it.open && it.projectId == target.id && it.type == WindowType.Preview && DEMO_DIGEST in it.ui
+        }
+        val editor = demoEditor(windows, _state.value.sessions, target.id, pairedPreview)
+            ?: shell.windows.open(WindowType.Editor, target.id, "Editor", background = true)
+        val editorTarget = Target(target, editor.id)
+        initialize(editorTarget, editor)
+        shell.windows.saveUi(editor.id, mapOf(DEMO_SOURCE to document.bufferId.toString()))
+        update(editorTarget) { cur ->
+            cur.copy(openDocuments = cur.openDocuments.filterNot { it.relativePath == "index.html" } + document,
+                activeDocumentPath = document.relativePath, document = document, selectedPath = document.relativePath)
+        }
+        rememberEditorTabs(editorTarget, document.relativePath)
+        val title = "Preview · " + target.name
+        val preview = pairedPreview ?: shell.windows.open(WindowType.Preview, target.id, title,
+            background = true, initialUi = mapOf(DEMO_DIGEST to digest))
+        if (preview.title == "Orbit preview") shell.windows.rename(preview.id, title)
+        shell.windows.saveUi(preview.id, mapOf(DEMO_DIGEST to digest, DEMO_SOURCE to document.bufferId.toString()))
+        pairBeside(editor, preview)
+        _state.update { it.copy(demo = null) }
+        dismiss()
+    }
+
+    internal fun create(name: String, starter: Starter, review: CloneReview? = null, initializeGit: Boolean = true) {
         if (_state.value.creating) return
-        val clone = remote.trim().takeIf(String::isNotEmpty)
+        projectNameIssue(name)?.let { notice(it); return }
+        if (review != null && (name != review.destination || starter != Starter.Empty ||
+                !review.current(_state.value.gitAccounts))) {
+            notice("The clone selection changed. Review the repository and account again.")
+            return
+        }
         val sourceWindow = shell.state.value.activeId
-        libraryOperation(if (clone != null) "Clone project" else null, name) { log ->
+        libraryOperation(if (review != null) "Clone project" else null, name) { log ->
             _state.update { it.copy(creating = true) }
             try {
                 val project = withContext(Dispatchers.IO) {
-                    if (clone != null) {
-                        val uri = URI(clone)
-                        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null) {
-                            "Use an HTTPS Git URL without credentials. For SSH, run git clone in the terminal."
-                        }
+                    if (review != null && review.account != null) {
+                        check(review.current(gitAccountStore.list())) { "Git account changed. Review the clone again." }
                     }
                     projects.create(name, starter) {
-                        if (clone != null) {
-                            val (acc, proceed) = pickGitAccountForAction(
-                                it,
-                                title = "Clone repository",
-                                actionSummary = clone,
-                                networkCommand = true,
-                            )
-                            check(proceed) { "Clone cancelled." }
-                            cloneRepository(it, clone, requireNotNull(log), acc)
+                        if (review != null) {
+                            cloneRepository(it, review, requireNotNull(log))
                         } else if (initializeGit) {
                             val acc = gitAccountStore.defaultAccount()
                             runPreparedGit(it, acc, networkCommand = false, "init", "--initial-branch=main").requireSuccess()
                         }
                     }
+                }
+                if (review?.rememberAccount == true && review.account != null) {
+                    val linked = withContext(Dispatchers.IO) {
+                        runCatching { gitAccountStore.bindIfCurrent(project.id, review.account) }.getOrDefault(false)
+                    }
+                    if (!linked) notice("Project cloned. Review the Git account before linking it.")
                 }
                 if (shell.state.value.activeId == sourceWindow) select(project)
             } finally {
@@ -456,8 +895,45 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         val project = if (projectId == null) current.selected else current.projects.find { it.id == projectId }
         if (project == null) return
         libraryOperation("Export project", project.name) {
-            withContext(Dispatchers.IO) { projects.exportArchive(project, uri) }
-            notice("Exported ${project.name}")
+            val skipped = withContext(Dispatchers.IO) { projects.exportArchive(project, uri) }
+            notice("Exported source · $skipped files or folders excluded. Review the ZIP before sharing.")
+        }
+    }
+
+    internal fun transferBackup(uri: Uri, sourceId: String?, name: String, password: CharArray) {
+        if (_state.value.creating) {
+            password.fill(0.toChar())
+            return
+        }
+        val restoring = sourceId == null
+        val title = if (restoring) "Restore encrypted project" else "Encrypt project"
+        libraryOperation(title, "Keep Orion open until the transfer completes") {
+            _state.update { it.copy(creating = true) }
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    if (restoring) {
+                        val project = projects.restore(name, uri, password)
+                        "Restored " + project.name + " as a new project. Review commands before running."
+                    } else {
+                        val project = _state.value.projects.single { it.id == sourceId && it.id != DRIVE_ID }
+                        requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                            ProjectBackup.save(project, projects.commands(project), password, output)
+                        }
+                        "Encrypted backup completed for " + project.name
+                    }
+                }
+                notice(result)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val message = if (restoring) "Restore failed. Check the password, backup integrity and free space."
+                    else "Backup failed. Discard the incomplete file. " + e.message.orEmpty()
+                notice(message)
+                error(message)
+            } finally {
+                password.fill(0.toChar())
+                val records = allProjects()
+                _state.update { it.copy(creating = false, projects = records, projectGitBindings = buildGitBindings(records)) }
+            }
         }
     }
 
@@ -520,7 +996,15 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 val hideDotFiles = project.id == DRIVE_ID || project.id.startsWith(FOLDER_PREFIX)
                 root.listFiles().orEmpty().filter { it.name != ".git" && !(hideDotFiles && it.name.startsWith(".")) }.map { file ->
                     val relative = listOf(path, file.name).filter(String::isNotEmpty).joinToString("/")
-                    WorkspaceEntry(file.name, file.isDirectory, relative)
+                    val isDir = file.isDirectory
+                    WorkspaceEntry(
+                        name = file.name,
+                        isDirectory = isDir,
+                        relativePath = relative,
+                        sizeBytes = if (isDir) 0L else runCatching { file.length() }.getOrDefault(0L),
+                        lastModifiedMs = runCatching { file.lastModified() }.getOrDefault(0L),
+                        childCount = if (isDir) runCatching { file.list()?.size ?: 0 }.getOrDefault(0) else -1,
+                    )
                 }.sortedWith(compareBy<WorkspaceEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
             }
             if (fileRequests[project.key] != request) return@runAction
@@ -654,6 +1138,9 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         else openFileInEditor(entry.relativePath, origin, beside = false)
     }
 
+    private fun owner(projectId: String, path: String) =
+        editorOwner(shell.state.value.windows, _state.value.sessions, projectId, path)
+
     fun openFileInEditor(
         relativePath: String,
         origin: ShellWindow? = null,
@@ -662,33 +1149,28 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     ) = current(origin) { originTarget ->
         val project = projectOverride?.let { Target(it, originTarget.key) } ?: originTarget
         runAction {
-            val resolvedFile = withContext(Dispatchers.IO) { projects.resolve(project.project, relativePath) }
-            val format = classifyFileFormat(relativePath)
-            val isText = when {
-                isTextBackedFormat(format) && format != PreviewFormat.Text -> true
-                format == PreviewFormat.Text -> withContext(Dispatchers.IO) { projects.isLikelyText(project.project, relativePath) }
-                else -> false
-            }
-            val doc = if (isText) {
-                val value = withContext(Dispatchers.IO) { projects.read(project.project, relativePath) }
-                WorkspaceDocument(relativePath, value, savedText = value, file = resolvedFile, isBinary = false, format = format)
-            } else {
-                WorkspaceDocument(relativePath, "", savedText = "", file = resolvedFile, isBinary = true, format = format)
-            }
-            val editorWindow = if (origin?.type == WindowType.Editor && origin.projectId == project.id) origin
-            else shell.state.value.windows.firstOrNull { it.open && it.type == WindowType.Editor && it.projectId == project.id }
+            val existing = owner(project.id, relativePath)
+            val held = existing?.let { _state.value.sessions[it.id]?.openDocuments }
+                ?.firstOrNull { it.relativePath == relativePath && (it.isDirty || it.recovery != null) }
+            val doc = held ?: loadEditorDocument(project.project, relativePath)
+            // Another window can finish opening the file while disk I/O suspends.
+            val windows = shell.state.value.windows
+            val editorWindow = owner(project.id, relativePath)
+                ?: savedEditorWindow(windows, _state.value.sessions, project.id, relativePath)
+                ?: windows.firstOrNull { it.id == origin?.id && it.open && it.type == WindowType.Editor && it.projectId == project.id }
+                ?: windows.firstOrNull { it.open && it.type == WindowType.Editor && it.projectId == project.id }
                 ?: shell.windows.open(WindowType.Editor, project.id, relativePath.substringAfterLast('/'))
             val editorTarget = Target(project.project, editorWindow.id)
             initialize(editorTarget, editorWindow)
             update(editorTarget) { cur ->
                 val tabs = if (cur.openDocuments.any { it.relativePath == relativePath }) {
-                    cur.openDocuments.map { if (it.relativePath == relativePath && !it.isDirty) doc else it }
+                    cur.openDocuments.map { if (it.relativePath == relativePath && !it.isDirty && it.recovery == null) doc else it }
                 } else cur.openDocuments + doc
                 val active = tabs.first { it.relativePath == relativePath }
                 cur.copy(openDocuments = tabs, activeDocumentPath = relativePath, document = active, selectedPath = relativePath)
             }
             update(originTarget) { it.copy(selectedPath = relativePath) }
-            shell.windows.saveUi(editorWindow.id, mapOf("document" to relativePath, "path" to relativePath))
+            rememberEditorTabs(editorTarget, relativePath)
             if (beside && origin != null && origin.id != editorWindow.id) pairBeside(origin, editorWindow)
             else shell.windows.focus(editorWindow.id)
         }
@@ -699,10 +1181,22 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             val doc = cur.openDocuments.firstOrNull { it.relativePath == relativePath } ?: return@update cur
             cur.copy(activeDocumentPath = relativePath, document = doc, selectedPath = relativePath)
         }
-        shell.windows.saveUi(project.key, mapOf("document" to relativePath, "path" to relativePath))
+        rememberEditorTabs(project, relativePath)
     }
 
-    fun closeEditorTab(relativePath: String, origin: ShellWindow? = null) = current(origin) { project ->
+    fun closeEditorTab(relativePath: String, origin: ShellWindow? = null, confirmed: WorkspaceDocument? = null) = current(origin) { project ->
+        val tab = session(project).openDocuments.firstOrNull { it.relativePath == relativePath } ?: return@current
+        if (confirmed != null && confirmed !== tab) return@current
+        if (!tab.isDirty) return@current removeEditorTab(project, relativePath)
+        if (confirmed == null) return@current
+        runAction {
+            if (session(project).openDocuments.none { it === tab }) return@runAction
+            if (checkpoints.discard(EditorKey(project.project, relativePath)) &&
+                session(project).openDocuments.any { it === tab }) removeEditorTab(project, relativePath)
+        }
+    }
+
+    private fun removeEditorTab(project: Target, relativePath: String) {
         var nextActivePath = ""
         update(project) { cur ->
             val remaining = cur.openDocuments.filterNot { it.relativePath == relativePath }
@@ -710,7 +1204,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             nextActivePath = next?.relativePath.orEmpty()
             cur.copy(openDocuments = remaining, activeDocumentPath = next?.relativePath, document = next)
         }
-        shell.windows.saveUi(project.key, mapOf("document" to nextActivePath))
+        rememberEditorTabs(project, nextActivePath)
     }
 
     fun newEntry(name: String, folder: Boolean, origin: ShellWindow? = null) = current(origin) { project ->
@@ -814,12 +1308,79 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun edit(text: String, origin: ShellWindow? = null) = current(origin) { project ->
+    fun edit(text: String, bufferId: java.util.UUID, origin: ShellWindow? = null) = current(origin) { project ->
+        if (session(project).document?.bufferId != bufferId) return@current
         update(project) { cur ->
             val currentDoc = cur.document ?: return@update cur
+            if (currentDoc.recovery != null) return@update cur
             val edited = currentDoc.copy(text = text)
             val tabs = cur.openDocuments.map { if (it.relativePath == currentDoc.relativePath) edited else it }
             cur.copy(openDocuments = tabs, document = edited)
+        }
+        session(project).document?.let { checkpoints.update(EditorKey(project.project, it.relativePath), it) }
+    }
+
+    internal fun retryRecovery(origin: ShellWindow?, expected: WorkspaceDocument) = current(origin) { target ->
+        if (session(target).document !== expected || expected.recovery == null) return@current
+        runAction {
+            val key = EditorKey(target.project, expected.relativePath)
+            if (session(target).document !== expected || !recoveryOperations.add(key)) return@runAction
+            val refreshed = try {
+                loadEditorDocument(target.project, expected.relativePath)
+            } finally {
+                recoveryOperations.remove(key)
+            }
+            if (session(target).document !== expected) return@runAction
+            update(target) { cur ->
+                cur.copy(document = refreshed, openDocuments = cur.openDocuments.map {
+                    if (it === expected) refreshed else it
+                })
+            }
+            if (refreshed.recovery?.let { it.text == null } == true)
+                notice("The draft is still unavailable. The encrypted copy has been kept.")
+        }
+    }
+
+    private val recoveryOperations = mutableSetOf<EditorKey>()
+
+    internal fun resolveRecovery(origin: ShellWindow?, expected: WorkspaceDocument, restore: Boolean) = current(origin) { target ->
+        val recovery = expected.recovery ?: return@current
+        if (session(target).document !== expected || (restore && recovery.diskChanged)) return@current
+        val key = EditorKey(target.project, expected.relativePath)
+        if (key in recoveryOperations) return@current
+        fun resolve() {
+            val text = if (restore) requireNotNull(recovery.text) else expected.savedText
+            val next = expected.copy(text = text, recovery = null)
+            update(target) { cur ->
+                cur.copy(document = if (cur.document === expected) next else cur.document,
+                    openDocuments = cur.openDocuments.map { if (it === expected) next else it })
+            }
+        }
+        if (restore) resolve() else runAction {
+            if (session(target).document !== expected || !recoveryOperations.add(key)) return@runAction
+            try {
+                if (checkpoints.discard(key)) resolve()
+            } finally {
+                recoveryOperations.remove(key)
+            }
+        }
+    }
+
+    internal fun saveRecoveryCopy(origin: ShellWindow?, expected: WorkspaceDocument) = current(origin) { target ->
+        val draft = expected.recovery?.text ?: return@current
+        if (session(target).document !== expected) return@current
+        runAction {
+            val key = EditorKey(target.project, expected.relativePath)
+            if (session(target).document !== expected || !recoveryOperations.add(key)) return@runAction
+            val name = try {
+                withContext(Dispatchers.IO) {
+                    writeRecoveredCopy(projects.resolve(target.project, expected.relativePath), draft)
+                }
+            } finally {
+                recoveryOperations.remove(key)
+            }
+            if (session(target).document === expected) resolveRecovery(origin, expected, restore = false)
+            notice("Recovered into $name beside the original.")
         }
     }
 
@@ -829,22 +1390,15 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     fun save(origin: ShellWindow? = null) = current(origin) { project ->
-        val document = session(project).document?.takeUnless { it.isBinary } ?: return@current
+        val document = session(project).document?.takeUnless { it.isBinary || it.recovery != null } ?: return@current
         runAction {
             withContext(Dispatchers.IO) {
                 projects.save(project.project, document.relativePath, document.savedText, document.text)
             }
-            update(project) { cur ->
-                val tabs = cur.openDocuments.map { tab ->
-                    if (tab.relativePath == document.relativePath && tab.savedText == document.savedText) tab.copy(savedText = document.text)
-                    else tab
-                }
-                val open = cur.document
-                val updatedDoc = if (open?.relativePath == document.relativePath && open.savedText == document.savedText) {
-                    open.copy(savedText = document.text)
-                } else open
-                cur.copy(openDocuments = tabs, document = updatedDoc)
-            }
+            update(project) { it.finishEditorSave(document) }
+            val latest = session(project).openDocuments.firstOrNull { it.bufferId == document.bufferId }
+            if (latest != null && owner(project.id, document.relativePath)?.id == project.key)
+                checkpoints.update(EditorKey(project.project, document.relativePath), latest)
             notice("Saved ${document.relativePath}")
         }
     }
@@ -856,8 +1410,10 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     private fun hasLiveJob(windowId: String) = shell.state.value.jobs.any { it.windowId == windowId && it.active }
 
     private fun launchWindow(existing: ShellWindow): ShellWindow =
-        if (hasLiveJob(existing.id)) shell.windows.open(existing.type, existing.projectId,
-            background = shell.state.value.activeId != existing.id) else existing
+        if (shell.state.value.jobs.any { it.windowId == existing.id && it.active && TERMINAL_TAB_ID !in it.details }) {
+            shell.windows.open(existing.type, existing.projectId,
+                background = shell.state.value.activeId != existing.id)
+        } else existing
 
     fun openShell() = current { startShell(window(it, WindowType.Terminal)) }
     fun ensureShell() = current { ensureShell(it) }
@@ -866,22 +1422,45 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         if (window.jobIds.isEmpty()) startShell(window)
     }
 
-    fun startShell(window: ShellWindow, android: Boolean = false) {
-        if (!android && window.ui.containsKey(LINUX_APP_ID)) {
-            restartLinuxApp(window)
-            return
+    /** A reviewed command gets its own Ubuntu PTY and tracked job. Never inject
+     * model text into an existing shell, an agent prompt or a password request. */
+    internal fun runDeskCommand(project: Project, command: String, background: Boolean = false): String? {
+        val window = shell.windows.open(WindowType.Terminal, project.id, "Orion command",
+            background = background,
+            initialUi = if (background) mapOf("deskCommand" to "1", "min" to "1") else mapOf("deskCommand" to "1"))
+        val target = target(window) ?: return null
+        return trackedWithId(window.id, JobKind.Terminal, "Orion command", mapOf("shell" to "ubuntu", "ownerCommand" to "1"),
+            "Command in ${project.name}") { log, _ ->
+            linux.prepare {}
+            val argv = buildResources().toolEnvironment() + listOf("/bin/bash", "-c", command)
+            terminalJob({ linux.terminal(target.root, argv, log::append) }) { session ->
+                update(target) { it.copy(terminal = session) }
+            }
         }
-        val origin = launchWindow(window)
-        val target = target(origin) ?: return
+    }
+
+    fun startShell(window: ShellWindow, android: Boolean = false) {
+        startShell(window, android, null)
+    }
+
+    private fun startShell(window: ShellWindow, android: Boolean, recovery: RestartReview?): Boolean {
+        if (!android && window.ui.containsKey(LINUX_APP_ID)) {
+            return restartLinuxApp(window, recovery)
+        }
+        val origin = if (recovery == null) launchWindow(window) else window
+        val target = target(origin) ?: return false
         val title = if (android) "Android shell" else "Ubuntu terminal"
-        tracked(origin.id, JobKind.Terminal, title, mapOf("shell" to if (android) "android" else "ubuntu"),
-            "Interactive session in ${target.name}") { log ->
+        return trackedSession(origin.id, JobKind.Terminal, title, mapOf("shell" to if (android) "android" else "ubuntu"),
+            "Interactive session in ${target.name}", recovery) { log, ready ->
             if (!android) linux.prepare {}
             terminalJob({
                 if (android) linux.androidTerminal(target.root, log::append)
-                else linux.terminal(target.root, record = log::append)
-            }) { next -> update(target) { it.copy(terminal = next) } }
-        }
+                else linux.interactiveTerminal(target.root, WorkstationBudget.sample(app, shell.state.value).toolEnvironment(), log::append)
+            }) { next ->
+                update(target) { it.copy(terminal = next) }
+                if (next.isRunning) ready()
+            }
+        } != null
     }
 
     internal fun openLinuxApp(app: LinuxDesktopApp) {
@@ -894,23 +1473,23 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         startLinuxApp(window, app)
     }
 
-    internal fun restartLinuxApp(window: ShellWindow): Boolean {
+    internal fun restartLinuxApp(window: ShellWindow, recovery: RestartReview? = null): Boolean {
         val entry = linuxApps.value.firstOrNull { it.id == window.ui[LINUX_APP_ID] }
         if (entry == null) {
             notice("This Linux launcher is no longer installed.")
             return false
         }
         if (hasLiveJob(window.id)) { shell.windows.focus(window.id); return false }
-        return startLinuxApp(window, entry)
+        return startLinuxApp(window, entry, recovery)
     }
 
-    private fun startLinuxApp(window: ShellWindow, entry: LinuxDesktopApp): Boolean {
+    private fun startLinuxApp(window: ShellWindow, entry: LinuxDesktopApp, recovery: RestartReview? = null): Boolean {
         val target = target(window) ?: return false
         val kind = if (entry.opensWeb) JobKind.Server else JobKind.Terminal
         if (entry.opensWeb) shell.windows.saveUi(window.id, mapOf(LINUX_APP_ERROR to ""))
-        tracked(window.id, kind, entry.name, mapOf(LINUX_APP_ID to entry.id), "Linux application") { log ->
+        return trackedSession(window.id, kind, entry.name, mapOf(LINUX_APP_ID to entry.id), "Linux application", recovery) { log, ready ->
             linux.prepare {}
-            if (entry.graphical) return@tracked runGraphicalApp(target, entry, log)
+            if (entry.graphical) return@trackedSession runGraphicalApp(target, entry, log, ready.takeIf { recovery != null })
             coroutineScope {
                 val address = CompletableDeferred<String>()
                 val reader = if (entry.opensWeb) LinuxAppUrlReader { address.complete(it) } else null
@@ -923,8 +1502,14 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     }) { session ->
                         if (entry.opensWeb) preview = launch {
                             val url = withTimeoutOrNull(18_000) { address.await() }
-                            if (url == null) session.close() else shell.windows.saveUi(window.id, mapOf("url" to url))
-                        } else update(target) { it.copy(terminal = session) }
+                            if (url == null) session.close() else if (session.isRunning) {
+                                shell.windows.saveUi(window.id, mapOf("url" to url))
+                                ready()
+                            }
+                        } else {
+                            update(target) { it.copy(terminal = session) }
+                            if (session.isRunning) ready()
+                        }
                     }
                 } finally {
                     if (!address.isCompleted) preview?.cancel()
@@ -936,25 +1521,43 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 }
                 code
             }
-        }
-        return shell.state.value.windows.any { it.id == window.id && it.jobIds != window.jobIds }
+        } != null
     }
 
-    private suspend fun runGraphicalApp(target: Target, entry: LinuxDesktopApp, log: JobTranscripts.Writer): Int {
+    private suspend fun runGraphicalApp(target: Target, entry: LinuxDesktopApp, log: JobTranscripts.Writer,
+                                        ready: (() -> Unit)?): Int = coroutineScope {
         val socket = "/tmp/og-${UUID.randomUUID().toString().take(8)}"
         val geometry = if (app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "1024x576" else "800x832"
-        return try {
-            terminalJob({ linux.graphicalApp(target.root, socket, geometry, entry.command, log::append) }) {
-                update(target) { it.copy(graphicalSocket = linux.guestFile(socket)) }
+        val file = linux.guestFile(socket)
+        var probe: Job? = null
+        try {
+            terminalJob({ linux.graphicalApp(target.root, socket, geometry, entry.command, log::append) }) { session ->
+                update(target) { it.copy(graphicalSocket = file) }
+                if (ready != null) probe = launch {
+                    if (awaitDisplaySocket({ session.isRunning }, {
+                        withContext(Dispatchers.IO) {
+                            try {
+                                android.system.OsConstants.S_ISSOCK(android.system.Os.lstat(file.path).st_mode)
+                            } catch (_: android.system.ErrnoException) { false }
+                        }
+                    })) ready()
+                }
             }
         } finally {
+            probe?.cancel()
             update(target) { it.copy(graphicalSocket = null) }
         }
     }
 
-    fun agent(agent: Agent, origin: ShellWindow? = null) = current(origin) { startAgent(window(it, WindowType.Agent), agent) }
-
-    private val chats = mutableStateMapOf<String, NativeAgentChat>()
+    fun agent(agent: Agent, origin: ShellWindow? = null) = current(origin) {
+        val target = window(it, WindowType.Agent)
+        val bound = target.ui["provider"]
+        if (bound != null && bound != agent.name) {
+            val next = shell.windows.open(WindowType.Agent, target.projectId, agent.label,
+                initialUi = mapOf("provider" to agent.name, "view" to "chat"))
+            startAgent(next, agent)
+        } else startAgent(target, agent)
+    }
 
     private fun sourceBuildPath(agent: Agent): String? = when (agent) {
         Agent.Codex, Agent.Grok -> "/opt/orion/source-builds/${agent.binary}/bin/${agent.binary}"
@@ -976,11 +1579,180 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     private fun executable(window: ShellWindow, agent: Agent): String =
         if (window.ui["agentBuild"] == "source") sourceBuildPath(agent) ?: agent.binary else agent.binary
 
-    /** The native chat running in a window, if any. */
-    internal fun chat(windowId: String): NativeAgentChat? = chats[windowId]
+    private fun agentCommand(window: ShellWindow, agent: Agent, command: List<String>): List<String> =
+        if (window.ui["agentBuild"] == "source" && command.firstOrNull() == agent.binary)
+            listOf(executable(window, agent)) + agent.sessionOptions(app.packageName, sourceBuild = true) + command.drop(1)
+        else command
 
-    internal suspend fun savedChat(windowId: String): List<ChatItem> =
-        withContext(Dispatchers.IO) { agentTranscripts.read(windowId) }
+    private fun conversationId(window: ShellWindow, agent: Agent): String? =
+        conversationBindings.read(window, agent)
+
+    private fun saveConversationId(window: ShellWindow, agent: Agent, id: String) =
+        conversationBindings.bind(shell.state.value, window, agent, id)
+
+    internal fun queueBackup(window: ShellWindow, agent: Agent, root: File): QueueCheckpoint? {
+        chats[window.id]?.let { running ->
+            val backup = running.queueObserver.backup ?: return null
+            val id = running.providerId.get() ?: return null
+            return backup.takeIf { it.identity == queueIdentity(window, agent, root.absolutePath, id) }
+        }
+        val id = conversationId(window, agent) ?: return null
+        return agentDrafts.queue(queueIdentity(window, agent, root.absolutePath, id))
+    }
+
+    private fun transcriptKey(windowId: String, providerId: String?): String =
+        if (providerId == null) windowId else "$windowId-$providerId"
+
+    private val claudeHistory get() = ClaudeConversationHistory(linux.guestFile("/root/.claude/projects"))
+
+    internal suspend fun agentConversations(window: ShellWindow, agent: Agent): List<AgentConversation> = withContext(Dispatchers.IO) {
+        val project = _state.value.projects.firstOrNull { it.id == window.projectId } ?: return@withContext emptyList()
+        val workspace = linux.workspacePath(project.root)
+        val launch: suspend (List<String>) -> Process = { command -> linux.process(project.root, agentCommand(window, agent, command)) }
+        val found = when (agent) {
+            Agent.Claude -> claudeHistory.list(workspace)
+            Agent.Codex -> {
+                linux.prepare {}
+                listCodexSessions(launch, workspace)
+            }
+            Agent.Grok, Agent.Antigravity -> {
+                linux.prepare {}
+                listAcpSessions(agent, workspace, launch)
+            }
+        }
+        found.filter { agent.conversationId(it.id) != null }.distinctBy { it.id }.sortedByDescending { it.updatedAt }
+    }
+
+    internal fun unlistedAgentConversations(
+        current: ShellWindow,
+        agent: Agent,
+        found: List<AgentConversation>,
+    ): List<AgentConversation> {
+        val listed = shell.state.value.windows.asSequence().filter {
+            it.type == WindowType.Agent && it.projectId == current.projectId && it.ui["provider"] == agent.name &&
+                it.ui["agentBuild"] == current.ui["agentBuild"]
+        }.mapNotNull { conversationId(it, agent) }.toSet()
+        return found.filterNot { it.id in listed }
+    }
+
+    internal fun openProviderConversation(window: ShellWindow, agent: Agent, selected: AgentConversation, chat: Boolean) {
+        val id = agent.conversationId(selected.id) ?: return
+        if (shell.state.value.agentHandoffTarget(window, agent) == null) {
+            notice("Workspace changed. Open Conversations again.")
+            return
+        }
+        val existing = shell.state.value.windows.firstOrNull {
+            it.type == WindowType.Agent && it.projectId == window.projectId && it.ui["provider"] == agent.name &&
+                it.ui["agentBuild"] == window.ui["agentBuild"] && conversationId(it, agent) == id
+        }
+        val target = existing ?: shell.windows.open(WindowType.Agent, window.projectId, agent.label,
+            initialUi = mapOf("provider" to agent.name, "view" to if (chat) "chat" else "terminal") +
+                window.ui.filterKeys { it == "agentBuild" } +
+                selected.title.lineSequence().firstOrNull(String::isNotBlank)?.take(160)
+                    ?.let { mapOf("chatPreview" to it) }.orEmpty())
+        if (!saveConversationId(target, agent, id)) return
+        openAgentConversation(target, chat)
+    }
+
+    internal fun openAgentConversation(window: ShellWindow, chat: Boolean) {
+        val agent = Agent.entries.firstOrNull { it.name == window.ui["provider"] } ?: return
+        if (shell.state.value.agentPickerTarget(window, agent) == null) {
+            notice("Conversation changed. Open Conversations again.")
+            return
+        }
+        shell.windows.focus(window.id)
+        switchAgentView(window, agent, chat)
+    }
+
+    internal fun awaitingAgentTerminalExit(windowId: String) = terminalHandoffs.pending(windowId)
+
+    internal fun cancelAgentTerminalHandoff(windowId: String) = terminalHandoffs.cancel(windowId)
+
+    /** The native chat running in a window, if any. */
+    internal fun chat(windowId: String): NativeAgentChat? = chats[windowId]?.client
+
+    private fun releaseClosedChat(windowId: String, running: RunningChat) {
+        if (chats[windowId] !== running || shell.state.value.windows.any { it.id == windowId && it.open }) return
+        val state = running.client.state.value
+        if (!state.ended && (state.working || state.items.any {
+                (it is UserMessage && it.queued) || (it is PermissionItem && it.chosen == null)
+            })) return
+        chats.remove(windowId)
+        disposeChat(running)
+    }
+
+    private fun disposeChat(running: RunningChat) = scope.launch(Dispatchers.IO) {
+        running.startup?.cancel()
+        runCatching { running.client.close() }
+        runCatching {
+            running.process.getAndSet(null)?.let { process ->
+                if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    process.waitFor(2, TimeUnit.SECONDS)
+                }
+            }
+        }.onFailure { android.util.Log.w("Orion", "Unable to stop a released agent process.", it) }
+        withTimeoutOrNull(2_000) { running.startup?.join() }
+    }
+
+    internal fun stopChat(windowId: String) {
+        val job = shell.state.value.jobs.firstOrNull { it.windowId == windowId && it.kind == JobKind.Agent && it.active }
+        if (job != null) shell.jobs.stop(job.id) else cancelChatTurn(windowId, null)
+    }
+
+    private fun cancelChatTurn(windowId: String, jobId: String?) = scope.launch {
+        val running = chats[windowId] ?: return@launch
+        val client = running.client
+        fun activeMessage() = client.state.value.items.lastOrNull { it is UserMessage && !it.queued }?.key
+        val message = if (jobId == null) activeMessage() else null
+        fun current() = if (jobId == null) activeMessage() == message else
+            shell.state.value.jobs.any { it.id == jobId && it.windowId == windowId && it.active }
+        if (!client.state.value.working || !current()) return@launch
+        val request = scope.launch(Dispatchers.IO) { client.cancelIfCurrent(::current) }
+        val acknowledged = withTimeoutOrNull(5_000) {
+            if (jobId != null) shell.state.first { state -> state.jobs.none { it.id == jobId && it.active } }
+            else client.state.first { !it.working || !current() }
+            true
+        }
+        request.cancel()
+        if (acknowledged == null && chats[windowId] === running) {
+            // Unblock a writer stuck behind an unresponsive provider before closing the chat.
+            withContext(Dispatchers.IO) {
+                val process = running.process.get()
+                if (!current() || !client.state.value.working) return@withContext
+                runCatching { process?.destroyForcibly() }
+                if (current()) client.close()
+            }
+            jobId?.let { shell.jobs.finish(it, 130, "Stopped") }
+        }
+    }
+
+    /** Read the committed conversation directly. Do not create an agent session or workspace tools. */
+    internal suspend fun savedCustomExchange(
+        request: HandoffRequest, prefs: DesktopPrefs, project: Project?,
+    ): List<ChatItem>? {
+        fun currentKey(): String? {
+            if (!prefs.reviewCurrent(request.reviewed.revision)) return null
+            return request.historyKey(shell.state.value, state.value.projects, project, prefs.draftEndpoint("Orion"))
+        }
+        fun busy(key: String) = customSessions[request.source.id + "/" + key]?.state?.value?.let {
+            it.busy || it.savePending
+        } == true
+        return readHandoffHistory(::currentKey, ::busy) { key ->
+            withContext(Dispatchers.IO) { agentTranscripts.read(key) }
+        }
+    }
+
+    internal suspend fun savedChat(windowId: String): List<ChatItem> = withContext(Dispatchers.IO) {
+        val window = shell.state.value.windows.firstOrNull { it.id == windowId }
+        val agent = Agent.entries.firstOrNull { it.name == window?.ui?.get("provider") }
+        val id = if (window != null && agent != null) conversationId(window, agent) else null
+        try {
+            agentTranscripts.read(transcriptKey(windowId, id))
+        } catch (e: TranscriptUnavailable) {
+            listOf(ChatNotice("transcript-unavailable", e.message.orEmpty(), true))
+        }
+    }
 
     internal fun exportChat(uri: Uri, content: String) = runAction {
         withContext(Dispatchers.IO) {
@@ -1017,20 +1789,48 @@ class WorkspaceViewModel private constructor(private val app: Application) {
      * notifications like any other work.
      */
     internal fun startChat(window: ShellWindow, agent: Agent) {
+        switchAgentView(window, agent, chat = true)
+    }
+
+    private suspend fun connectChat(window: ShellWindow, agent: Agent) {
+        val terminalId = shell.state.value.latestAgentTerminal(window.id)?.id
         if (!agentCanLaunch(window, agent, "chat")) return
-        if (chats[window.id]?.state?.value?.ended == false) return
-        chats.remove(window.id)?.close()
+        if (chats[window.id]?.client?.state?.value?.ended == false) return
+        chats.remove(window.id)?.let { prior ->
+            disposeChat(prior).join()
+            prior.persistence?.join()
+        }
+        if (shell.state.value.agentHandoffTarget(window, agent) == null) return
         val project = _state.value.projects.find { it.id == window.projectId }
             ?: run { notice("Choose a project first."); return }
-        shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to "chat"))
+        val workspace = linux.workspacePath(project.root)
+        val binding = conversationBindings.Writer(window, agent)
+        val resume = conversationId(window, agent)
+        val restoredHistory = withContext(Dispatchers.IO) {
+            val local = agentTranscripts.read(transcriptKey(window.id, resume))
+            if (agent == Agent.Claude && resume != null) claudeHistory.messages(workspace, resume).ifEmpty { local } else local
+        }
+        if (resume == null && restoredHistory.any { it is UserMessage }) {
+            notice("Open Conversations to find the provider session for this saved chat.")
+            return
+        }
+        val snapshot = shell.state.value
+        if (snapshot.agentHandoffTarget(window, agent) == null || !binding.current() || conversationId(window, agent) != resume ||
+            snapshot.latestAgentTerminal(window.id)?.id != terminalId) {
+            notice("Conversation changed while loading. Open Conversations to choose it again.")
+            return
+        }
+        shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to "chat", "agentChooseChatSession" to ""))
         var jobId: String? = null
         val events = object : ChatEvents {
+            private var approval: String? = null
             override fun turnStarted(summary: String) {
                 val current = jobId
                 if (current != null && shell.state.value.jobs.any { it.id == current && it.active }) shell.jobs.updateSummary(current, summary)
                 else jobId = runCatching {
-                    shell.jobs.start(window.id, JobKind.Agent, agent.label, summary, mapOf("provider" to agent.name)) {
-                        chats[window.id]?.cancel()
+                    val binding = window.ui.filterKeys { it == "agentBuild" } + ("provider" to agent.name)
+                    shell.jobs.startWithId(window.id, JobKind.Agent, agent.label, summary, binding) { stoppedId ->
+                        cancelChatTurn(window.id, stoppedId)
                     }
                 }.getOrNull()
             }
@@ -1039,13 +1839,25 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 jobId = null
             }
             override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) {
-                jobId?.let { id -> shell.jobs.awaitInput(id, JobInput.Approval, title) { value -> if (value == "allow") allow() else deny(); true } }
+                approval = jobId?.let { id ->
+                    shell.jobs.awaitInput(id, JobInput.Approval, title) { value ->
+                        if (value == "allow") allow() else deny()
+                        true
+                    }
+                }
+            }
+            override fun needsChatReview(title: String) {
+                approval = jobId?.let { id ->
+                    shell.jobs.awaitInput(id, JobInput.AgentReview, "Review in chat · $title") { false }
+                }
             }
             override fun permissionSettled() {
-                // Answered in the chat itself: move the job back to running.
-                jobId?.let { shell.jobs.respond(it, "allow") }
+                val request = approval ?: return
+                approval = null
+                jobId?.let { shell.jobs.settleApproval(it, request) }
             }
         }
+        val process = AtomicReference<Process?>()
         val launch: suspend (List<String>) -> Process = { command ->
             linux.prepare {}
             if (agent == Agent.Grok && isSignedIn(agent) == false) {
@@ -1058,41 +1870,77 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     "Sign in to continue with Grok Build."
                 }
             }
-            val argv = if (window.ui["agentBuild"] == "source" && command.firstOrNull() == agent.binary)
-                listOf(executable(window, agent)) + agent.sessionOptions(app.packageName, sourceBuild = true) + command.drop(1) else command
-            linux.process(project.root, argv)
+            linux.process(project.root, buildResources().toolEnvironment() + agentCommand(window, agent, command)).also(process::set)
         }
-        val workspace = linux.workspacePath(project.root)
+        val sessionId = AtomicReference(resume)
+        val identified: (String) -> Unit = { value ->
+            agent.conversationId(value)?.let { id ->
+                if (sessionId.getAndSet(id) != id) scope.launch {
+                    val owner = chats[window.id]
+                    if (owner != null && owner.providerId === sessionId) {
+                        owner.queueObserver.observe(sessionId.get(), owner.client.state.value)
+                    }
+                }
+            }
+        }
         val chat = when (agent) {
             Agent.Codex -> {
-                val tools = if (project.id == DRIVE_ID) null else OrionWorkspaceTools(project.root) { argv ->
+                val tools = if (project.id == DRIVE_ID) null else OrionWorkspaceTools(project.root,
+                    // Orion's own controls ask by themselves where it matters.
+                    automatic = { argv -> argv.size >= 2 && argv[0] == "orionctl" && argv[1] == "app" && isOwner(project.root.canonicalFile) }) { argv ->
                     runApprovedWorkspaceCommand(project.root, argv)
                 }
-                CodexAppChat(scope, workspace, launch, events, tools)
+                CodexAppChat(scope, workspace, launch, events, tools, initialItems = restoredHistory,
+                    resumeThreadId = resume, onThreadIdentified = identified)
             }
-            Agent.Claude -> ClaudeCliChat(scope, launch, events, agent.sessionOptions(app.packageName))
-            Agent.Antigravity, Agent.Gemini, Agent.Grok -> AcpChat(agent, scope, workspace, launch, events)
+            Agent.Claude -> ClaudeCliChat(scope, launch, events, agent.sessionOptions(app.packageName), initialItems = restoredHistory,
+                resumeSessionId = resume, onSessionId = identified)
+            Agent.Antigravity, Agent.Grok -> AcpChat(agent, scope, workspace, launch, events, initialItems = restoredHistory,
+                resumeSessionId = resume, onSessionId = identified)
         }
-        chats[window.id] = chat
+        val observer = QueueObserver(resume, current = { chats[window.id]?.providerId === sessionId },
+            bind = { provider -> binding.bind(shell.state.value, provider) },
+            open = { provider -> agentDrafts.queue(queueIdentity(window, agent, project.root.absolutePath, provider)) })
+        val running = RunningChat(chat, process, sessionId, observer, binding)
+        chats[window.id] = running
+        // Transcript writes can suspend. Queue changes must still be observed while storage is busy.
         scope.launch {
+            chat.state.first { frame ->
+                running.queueObserver.observe(sessionId.get(), frame)
+                frame.ended
+            }
+        }
+        running.persistence = scope.launch {
             chat.state.transformWhile { state ->
-                if (!state.working) emit(state.items.filter { it.messageText() != null })
+                if (!state.working) {
+                    val persistable = state.items.filterNot { item ->
+                        (item is PermissionItem && item.chosen == null) || (item is UserMessage && item.queued)
+                    }
+                    emit(persistable)
+                    releaseClosedChat(window.id, running)
+                }
                 !state.ended
             }.filter { it.isNotEmpty() }.distinctUntilChanged().collect { messages ->
-                withContext(Dispatchers.IO) {
-                    runCatching { agentTranscripts.save(window.id, messages) }
-                        .onFailure { android.util.Log.w("Orion", "Could not save the conversation.", it) }
+                val id = running.providerId.get()?.takeIf { messages.any { it is UserMessage } }
+                id?.let { binding.bind(shell.state.value, it) }
+                try {
+                    withContext(Dispatchers.IO) { agentTranscripts.save(transcriptKey(window.id, id), messages) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    notice("Could not save the conversation. Export it before closing.")
                 }
             }
         }
-        chat.start()
+        running.startup = chat.start()
     }
 
     private suspend fun runApprovedWorkspaceCommand(project: File, argv: List<String>): ShellResult {
         val output = ByteArrayOutputStream()
         val limit = 24_000
         var truncated = false
-        val code = terminalJob({ linux.terminal(project, argv) { bytes ->
+        val environment = buildResources().toolEnvironment()
+        val code = terminalJob({ linux.terminal(project, environment + argv) { bytes ->
             val count = minOf(bytes.size, limit - output.size())
             output.write(bytes, 0, count)
             if (count < bytes.size) truncated = true
@@ -1101,21 +1949,124 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         return ShellResult(code, if (truncated) "$text\n[Output truncated]" else text)
     }
 
-    /** Switches an agent window between Orion's chat view and the tool's own terminal interface. */
+    /** Only one client may write a provider conversation at a time. */
     internal fun switchAgentView(window: ShellWindow, agent: Agent, chat: Boolean) {
-        shell.windows.saveUi(window.id, mapOf("view" to if (chat) "chat" else "terminal"))
-        if (chat) startChat(window, agent)
-        else if (_state.value.sessions[window.id]?.agent == null) {
-            startAgent(window.copy(ui = window.ui + ("view" to "terminal")), agent)
+        transitionAgent(window, agent, chat, null)
+    }
+
+    private fun transitionAgent(window: ShellWindow, agent: Agent, chat: Boolean, recovery: RestartReview?): Boolean {
+        if (recovery != null && agentRecovery.pending(window.id)) return false
+        if (!agentTransitions.add(window.id)) return false
+        if (!chat) agentRecovery.cancel(window.id)
+        runAction {
+            try {
+                val current = shell.state.value.agentHandoffTarget(window, agent) ?: return@runAction
+                if (chat) {
+                    val terminal = shell.state.value.jobs.firstOrNull {
+                        it.windowId == window.id && it.active && it.details[AGENT_TERMINAL] == "true"
+                    }
+                    if (terminal != null) {
+                        when (terminalHandoffs.await(current, agent, terminal)) {
+                            HandoffResult.Ready -> Unit
+                            HandoffResult.Failed -> {
+                                notice("Terminal ended unexpectedly. Choose Chat again to resume.")
+                                return@runAction
+                            }
+                            else -> return@runAction
+                        }
+                    }
+                    val latest = shell.state.value.agentHandoffTarget(current, agent) ?: return@runAction
+                    if (shell.state.value.jobs.any { it.windowId == latest.id && it.active && it.details[AGENT_TERMINAL] == "true" }) return@runAction
+                    if (latest.ui["view"] == "terminal" && latest.jobIds.isNotEmpty() && conversationId(current, agent) == null) {
+                        shell.windows.saveUi(current.id, mapOf("agentChooseChatSession" to "1"))
+                        return@runAction
+                    }
+                    connectChat(latest, agent)
+                    if (recovery != null) {
+                        val running = chats[window.id] ?: return@runAction
+                        agentRecovery.observe(window.id, running.client.state, current = {
+                            chats[window.id] === running && running.binding.current()
+                        }) { shell.jobs.acknowledgeAgent(recovery, _state.value.projects) }
+                    }
+                } else {
+                    val running = chats[window.id]
+                    val state = running?.client?.state?.value
+                    if (state != null && !state.ended && (state.working || state.configuring || state.items.any {
+                            (it is UserMessage && it.queued) || (it is PermissionItem && it.chosen == null)
+                        })) {
+                        notice("Finish the current reply and approvals before switching to Terminal.")
+                        return@runAction
+                    }
+                    if (running != null) {
+                        if (state?.items?.any { it is UserMessage && !it.queued } == true) {
+                            running.providerId.get()?.let {
+                                if (!running.binding.bind(shell.state.value, it)) {
+                                    notice("Conversation changed. Open Conversations again.")
+                                    return@runAction
+                                }
+                            }
+                        }
+                        chats.remove(current.id)
+                        disposeChat(running).join()
+                        running.persistence?.join()
+                    }
+                    if (current.ui["view"] == "chat" && conversationId(current, agent) == null &&
+                        withContext(Dispatchers.IO) { agentTranscripts.read(current.id).any { it is UserMessage } }) {
+                        notice("Open Conversations to find the provider session for this saved chat.")
+                        return@runAction
+                    }
+                    val latest = shell.state.value.agentHandoffTarget(current, agent) ?: return@runAction
+                    beginAgentTerminal(latest, agent, recovery)
+                }
+            } finally {
+                agentTransitions.remove(window.id)
+            }
         }
+        return true
+    }
+
+    /** Anthropic keeps Claude subscriptions for its own programs, so a signed-in owner works in Claude Code's own screen. */
+    internal fun worksInOwnScreen(agent: Agent) = agent == Agent.Claude && isSignedIn(agent) == true
+
+    /** Messages written before the agent's own screen was open. It gets them as it starts. */
+    private val firstPrompts = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    internal fun startInOwnScreen(window: ShellWindow, agent: Agent, prompt: String?) {
+        if (!prompt.isNullOrBlank()) firstPrompts[window.id] = prompt
+        switchAgentView(window, agent, chat = false)
+    }
+
+    internal fun openOwnScreen(origin: ShellWindow, agent: Agent, prompt: String?) {
+        val window = shell.windows.open(WindowType.Agent, origin.projectId, agent.label,
+            initialUi = mapOf("provider" to agent.name, "view" to "terminal") +
+                (if (prompt.isNullOrBlank()) emptyMap() else mapOf("chatPreview" to prompt.take(120))))
+        startInOwnScreen(window, agent, prompt)
     }
 
     fun startAgent(window: ShellWindow, agent: Agent) {
+        if (window.ui["view"] != "terminal" && worksInOwnScreen(agent) && conversationId(window, agent) == null) {
+            shell.windows.saveUi(window.id, mapOf("view" to "terminal"))
+            switchAgentView(window, agent, chat = false)
+            return
+        }
         if (window.ui["view"] != "terminal") {
             startChat(window, agent)
             return
         }
+        switchAgentView(window, agent, chat = false)
+    }
+
+    internal fun newAgentConversation(origin: ShellWindow, agent: Agent, chat: Boolean) {
+        val window = shell.windows.open(WindowType.Agent, origin.projectId, agent.label,
+            initialUi = mapOf("provider" to agent.name, "view" to if (chat) "chat" else "terminal") +
+                origin.ui.filterKeys { it == "agentBuild" })
+        startAgent(window, agent)
+    }
+
+    private fun beginAgentTerminal(window: ShellWindow, agent: Agent, recovery: RestartReview?) {
         if (!agentCanLaunch(window, agent, "terminal")) return
+        if (hasLiveJob(window.id)) return
+        shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to "terminal", "agentChooseChatSession" to ""))
         val script = """
             cmd="$1"; shift
             if command -v "${'$'}cmd" >/dev/null 2>&1; then
@@ -1126,15 +2077,47 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         """.trimIndent()
         val binary = executable(window, agent)
         val options = agent.sessionOptions(app.packageName, sourceBuild = binary != agent.binary)
-        openAgent(window, agent.label, listOf("/bin/bash", "-c", script, "orion", binary) + options + agent.launchArgs,
-            mapOf("provider" to agent.name))
+        val binding = conversationBindings.Writer(window, agent)
+        val resume = conversationId(window, agent)
+        val fresh = agent.freshTerminalConversationId().takeIf { resume == null }
+        val preset = if (agent == Agent.Codex && resume == null)
+            listOf("--model", ORION_CODEX_MODEL, "-c", "model_reasoning_effort=\"$ORION_CODEX_EFFORT\"")
+        else emptyList()
+        val command = listOf("/bin/bash", "-c", script, "orion", binary) + options + agent.launchArgs + preset +
+            agent.terminalConversationArgs(resume, fresh) +
+            firstPrompts.remove(window.id)?.takeIf { resume == null }?.let { listOf("--", it) }.orEmpty()
+        val hint = AgentTerminalResumeHint(agent)
+        openAgent(window, agent.label, command, mapOf("provider" to agent.name) +
+            window.ui.filterKeys { it == "agentBuild" }, onOutput = hint::accept, onReady = { id ->
+            if (recovery != null && binding.current()) shell.jobs.acknowledgeAgent(recovery, _state.value.projects, id)
+        }) { code ->
+            val candidate = hint.conversationId().takeIf { code == 0 } ?: fresh
+            if (candidate != null && candidate != resume) {
+                val known = try {
+                    agentConversations(window, agent).firstOrNull { it.id == candidate }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                if (known != null && shell.state.value.ownsAgentBinding(window, agent) &&
+                    conversationId(window, agent) == resume && binding.bind(shell.state.value, candidate)) {
+                    val preview = shell.state.value.windows.firstOrNull { it.id == window.id }?.ui?.get("chatPreview")
+                    val title = known.title.lineSequence().firstOrNull(String::isNotBlank)?.take(160)
+                    if (title != null && (preview.isNullOrBlank() || resume != null)) {
+                        shell.windows.saveUi(window.id, mapOf("chatPreview" to title))
+                    }
+                }
+            }
+        }
     }
 
     private fun agentCanLaunch(window: ShellWindow, agent: Agent, view: String): Boolean {
         val installed = _state.value.startup.agent(agent).phase == SetupPhase.Ready
-        if (!installed || window.ui["agentSetupPending"] == "1") {
-            shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to view,
-                "agentSetupPending" to if (installed) "" else "1"))
+        if (!installed) {
+            shell.windows.saveUi(window.id, mapOf("provider" to agent.name, "view" to view, "agentSetupPending" to "1"))
+        } else if (window.ui["agentSetupPending"] == "1") {
+            shell.windows.saveUi(window.id, mapOf("agentSetupPending" to ""))
         }
         return installed
     }
@@ -1151,21 +2134,39 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             return
         }
         current(origin) { project ->
-            openAgent(window(project, WindowType.Agent), "${agent.label} setup", AgentInstaller.command(agent, update = true),
-                mapOf("provider" to agent.name, "setup" to "true"))
+            toolVerification.edit().remove("stamp:${agent.name}").remove("version:${agent.name}").apply()
+            val details = mapOf("provider" to agent.name, "setup" to "true")
+            val title = "${agent.label} setup"
+            // A setup terminal must never replace the project conversation that opened it.
+            val terminal = shell.windows.open(WindowType.Agent, project.id, title,
+                initialUi = details + ("view" to "terminal"))
+            openAgent(terminal, title, AgentInstaller.command(agent, update = true), details)
         }
     }
 
-    private fun openAgent(window: ShellWindow, name: String, commands: List<String>, details: Map<String,String>,
-                          recordOutput: Boolean = true) {
+    private fun openAgent(
+        window: ShellWindow,
+        name: String,
+        commands: List<String>,
+        details: Map<String, String>,
+        recordOutput: Boolean = true,
+        onOutput: (ByteArray) -> Unit = {},
+        onReady: (String) -> Unit = {},
+        onExit: suspend (Int) -> Unit = {},
+    ) {
         val origin = launchWindow(window)
         val target = target(origin) ?: return
         val jobDetails = if (details["setup"] == "true") details else details + (AGENT_TERMINAL to "true")
-        tracked(origin.id, JobKind.Agent, name, jobDetails, "Agent terminal in ${target.name}") { log ->
+        trackedWithId(origin.id, JobKind.Agent, name, jobDetails, "Agent terminal in ${target.name}") { log, registered ->
             linux.prepare {}
-            terminalJob({ linux.terminal(target.root, commands) { if (recordOutput) log.append(it) } }) { next ->
+            val environment = if (details["setup"] == "true") emptyList() else buildResources().toolEnvironment()
+            terminalJob({ linux.terminal(target.root, environment + commands) { bytes ->
+                if (recordOutput) log.append(bytes)
+                onOutput(bytes)
+            } }) { next ->
                 update(target) { it.copy(agent = next, agentName = name) }
-            }
+                if (next.isRunning) onReady(registered)
+            }.also { code -> onExit(code) }
         }
     }
 
@@ -1223,11 +2224,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     fun pull(origin: ShellWindow? = null, forceAccountPicker: Boolean = false) = current(origin) { project ->
         gitAction(project) {
+            val destinations = GitDestinations(remoteListing(project.project), push = false)
             val (acc, proceed) = pickGitAccountForAction(
                 project.project,
                 title = "Pull changes",
                 actionSummary = "git pull --ff-only · ${project.name}",
                 networkCommand = true,
+                destinations = destinations,
                 forcePrompt = forceAccountPicker,
             )
             if (!proceed) return@gitAction
@@ -1238,11 +2241,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     fun push(origin: ShellWindow? = null, forceAccountPicker: Boolean = false) = current(origin) { project ->
         gitAction(project) {
+            val destinations = GitDestinations(remoteListing(project.project), push = true)
             val (acc, proceed) = pickGitAccountForAction(
                 project.project,
                 title = "Push commits",
                 actionSummary = "git push · ${project.name}",
                 networkCommand = true,
+                destinations = destinations,
                 forcePrompt = forceAccountPicker,
             )
             if (!proceed) return@gitAction
@@ -1253,11 +2258,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     fun fetch(origin: ShellWindow? = null, forceAccountPicker: Boolean = false) = current(origin) { project ->
         gitAction(project) {
+            val destinations = GitDestinations(remoteListing(project.project), push = false)
             val (acc, proceed) = pickGitAccountForAction(
                 project.project,
                 title = "Fetch remotes",
                 actionSummary = "git fetch --all --prune · ${project.name}",
                 networkCommand = true,
+                destinations = destinations,
                 forcePrompt = forceAccountPicker,
             )
             if (!proceed) return@gitAction
@@ -1316,10 +2323,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         val projectId = origin?.projectId ?: _state.value.selected?.id
         val snapshot = shell.state.value
         val agentWin = snapshot.windows.firstOrNull { it.open && it.type == WindowType.Agent && it.projectId == projectId && chats.containsKey(it.id) }
-            ?: snapshot.windows.firstOrNull { it.open && it.type == WindowType.Agent && chats.containsKey(it.id) }
         if (agentWin != null) {
-            chats[agentWin.id]?.let { chat ->
-                chat.send(text)
+            chats[agentWin.id]?.client?.let { chat ->
+                if (!chat.acceptDraft(text)) {
+                    notice("The project chat is unavailable. Retry after it reconnects.")
+                    return
+                }
                 if (origin != null && origin.id != agentWin.id) {
                     val group = "g" + origin.id.take(8)
                     shell.windows.saveUi(origin.id, mapOf("mode" to "left", "group" to group, "splitShare" to ".5"))
@@ -1329,7 +2338,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 } else {
                     shell.windows.focus(agentWin.id)
                 }
-                notice("Sent to ${agentWin.title}")
+                notice("Accepted by ${agentWin.title}")
                 return
             }
         }
@@ -1340,25 +2349,48 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     fun addExtraShellTab(window: ShellWindow, android: Boolean) {
-        val target = target(window) ?: return
+        addExtraShellTab(window, android, null)
+    }
+
+    private fun addExtraShellTab(window: ShellWindow, android: Boolean, recovery: RestartReview?): Boolean {
+        val owner = shell.state.value.windows.firstOrNull { it.id == window.id && it.open } ?: return false
+        val target = target(owner) ?: return false
         val tabId = UUID.randomUUID().toString().take(6)
         val label = if (android) "android" else "bash"
         update(target) { it.copy(extraTerminals = it.extraTerminals + TerminalTabState(tabId, label, android, null)) }
-        scope.launch {
-            if (!android) linux.prepare {}
-            val session = withContext(Dispatchers.IO) {
-                if (android) linux.androidTerminal(target.root) {} else linux.terminal(target.root) {}
-            }
-            update(target) { cur ->
-                cur.copy(extraTerminals = cur.extraTerminals.map { if (it.id == tabId) it.copy(session = session) else it })
+        val title = if (android) "Android shell tab" else "Ubuntu shell tab"
+        val details = mapOf("shell" to if (android) "android" else "ubuntu", TERMINAL_TAB_ID to tabId)
+        val job = trackedSession(owner.id, JobKind.Terminal, title, details, "Interactive tab in ${target.name}", recovery) { log, ready ->
+            try {
+                if (!android) linux.prepare {}
+                terminalJob({
+                    if (android) linux.androidTerminal(target.root, log::append)
+                    else linux.interactiveTerminal(target.root, WorkstationBudget.sample(app, shell.state.value).toolEnvironment(), log::append)
+                }) { child ->
+                    val tabIsOpen = session(target).extraTerminals.any { it.id == tabId }
+                    val windowIsOpen = shell.state.value.windows.any { it.id == owner.id && it.open }
+                    if (!tabIsOpen || !windowIsOpen) throw CancellationException("The starting tab was closed")
+                    update(target) { cur ->
+                        cur.copy(extraTerminals = cur.extraTerminals.map { if (it.id == tabId) it.copy(session = child) else it })
+                    }
+                    if (child.isRunning) ready()
+                }
+            } finally {
+                if (session(target).extraTerminals.any { it.id == tabId && it.session == null }) removeTerminalTab(target, tabId)
             }
         }
+        if (job == null) removeTerminalTab(target, tabId)
+        return job != null
     }
 
     fun closeExtraShellTab(window: ShellWindow, tabId: String) {
         val target = target(window) ?: return
-        val tab = session(target).extraTerminals.firstOrNull { it.id == tabId }
-        tab?.session?.close()
+        val job = shell.state.value.jobs.firstOrNull { it.windowId == window.id && it.details[TERMINAL_TAB_ID] == tabId && it.active }
+        if (job != null) shell.jobs.stop(job.id)
+        removeTerminalTab(target, tabId)
+    }
+
+    private fun removeTerminalTab(target: Target, tabId: String) {
         update(target) { cur -> cur.copy(extraTerminals = cur.extraTerminals.filterNot { it.id == tabId }) }
     }
 
@@ -1370,7 +2402,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 val sections = withContext(Dispatchers.IO) {
                     action()
                     // One PRoot process for every read: each process start costs noticeable time on a phone.
-                    val output = linux.run(project.project.root, listOf("/bin/bash", "-c", GIT_SNAPSHOT)).requireSuccess()
+                    val output = linux.runCancellable(project.project.root, listOf("/bin/bash", "-c", GIT_SNAPSHOT)).requireSuccess()
                     output.split(GIT_MARK).drop(1).associate { it.substringBefore('\n') to it.substringAfter('\n') }
                 }
                 update(project) {
@@ -1388,6 +2420,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     private suspend fun git(project: Project, vararg args: String): ShellResult =
         runPreparedGit(project, gitAccountStore.resolveForProject(project.id).account, networkCommand = false, *args)
 
+    private suspend fun remoteListing(project: Project): String {
+        linux.prepare {}
+        val result = linux.runCancellable(project.root, listOf("/usr/bin/git", "remote", "-v"))
+        check(result.exitCode == 0 && result.output.length < 240_000) { "Cannot inspect Git destinations." }
+        return result.output
+    }
+
     private suspend fun runPreparedGit(
         project: Project,
         account: GitAccount?,
@@ -1395,24 +2434,26 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         vararg args: String,
     ): ShellResult {
         linux.prepare {}
-        val guestDir = linux.guestFile("/")
-        return prepareGitCommand(guestDir, account, args.toList(), networkCommand).use { invocation ->
-            linux.run(project.root, invocation.argv)
+        if (networkCommand && account != null) {
+            check(gitAccountStore.get(account.id) == account) { "Git account changed. Choose again." }
+        }
+        return prepareGitCommand({ openGitCredential(app.cacheDir, it) }, account, args.toList(), networkCommand).use { invocation ->
+            currentCoroutineContext().ensureActive()
+            val result = linux.runCancellable(project.root, invocation.argv)
+            if (networkCommand) result.copy(output = gitDisplay(result.output, account)) else result
         }
     }
 
-    private suspend fun cloneRepository(
-        project: Project,
-        remote: String,
-        log: JobTranscripts.Writer,
-        account: GitAccount? = null,
-    ) {
+    private suspend fun cloneRepository(project: Project, review: CloneReview, log: JobTranscripts.Writer) {
         linux.prepare {}
-        val guestDir = linux.guestFile("/")
-        val code = prepareGitCommand(guestDir, account, listOf("clone", "--", remote, "."), networkCommand = true).use { invocation ->
-            terminalJob({ linux.terminal(project.root, invocation.argv, log::append) }) {}
+        if (review.account != null) {
+            check(review.current(gitAccountStore.list())) { "Git account changed. Review the clone again." }
         }
-        check(code == 0) { "Git clone exited with status $code. See its job output for details." }
+        prepareGitCommand({ openGitCredential(app.cacheDir, it) }, review.account, review.arguments(),
+            networkCommand = true, isolateClone = review.account != null).use { invocation ->
+            val code = terminalJob({ linux.terminal(project.root, invocation.argv, log::append) }) {}
+            check(code == 0) { "Git clone exited with status $code. See its job output for details." }
+        }
     }
 
     // -- Multi-Account Git & Sign-in --------------------------------------------------------------
@@ -1429,36 +2470,36 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    internal fun saveGitAccount(account: GitAccount) {
-        gitAccountStore.upsert(account)
-        refreshGitAccountState()
-        notice("Saved Git account ${account.displayTitle}")
+    private fun updateAccounts(action: () -> Unit, message: String? = null) = runAction {
+        withContext(Dispatchers.IO) {
+            action()
+            refreshGitAccountState()
+        }
+        if (message != null) notice(message)
     }
 
-    internal fun setDefaultGitAccount(id: String) {
-        gitAccountStore.setDefault(id)
-        refreshGitAccountState()
+    internal fun saveGitAccount(account: GitAccount) =
+        updateAccounts({ gitAccountStore.upsert(account) }, "Saved Git account " + account.displayTitle)
+
+    internal fun setDefaultGitAccount(id: String) = updateAccounts({ gitAccountStore.setDefault(id) })
+
+    internal fun removeGitAccount(id: String) = updateAccounts({ gitAccountStore.remove(id) }, "Removed Git account")
+
+    internal fun setProjectGitAccount(projectId: String, selection: String?) = runAction {
+        withContext(Dispatchers.IO) {
+            gitAccountStore.setProjectSelection(projectId, selection)
+            refreshGitAccountState()
+            val chosen = gitAccountStore.get(selection) ?: return@withContext
+            val proj = _state.value.projects.firstOrNull { it.id == projectId } ?: return@withContext
+            configureAuthor(proj, chosen)
+        }
     }
 
-    internal fun removeGitAccount(id: String) {
-        gitAccountStore.remove(id)
-        refreshGitAccountState()
-        notice("Removed Git account")
-    }
-
-    internal fun setProjectGitAccount(projectId: String, selection: String?) {
-        gitAccountStore.setProjectSelection(projectId, selection)
-        refreshGitAccountState()
-        val chosen = gitAccountStore.get(selection) ?: return
-        val proj = _state.value.projects.firstOrNull { it.id == projectId } ?: return
+    private suspend fun configureAuthor(proj: Project, chosen: GitAccount) {
         if (File(proj.root, ".git").exists() && (chosen.gitName.isNotBlank() || chosen.gitEmail.isNotBlank())) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    linux.prepare {}
-                    if (chosen.gitName.isNotBlank()) linux.run(proj.root, listOf("/usr/bin/git", "config", "user.name", chosen.gitName))
-                    if (chosen.gitEmail.isNotBlank()) linux.run(proj.root, listOf("/usr/bin/git", "config", "user.email", chosen.gitEmail))
-                }
-            }
+            linux.prepare {}
+            if (chosen.gitName.isNotBlank()) linux.runCancellable(proj.root, listOf("/usr/bin/git", "config", "user.name", chosen.gitName)).requireSuccess()
+            if (chosen.gitEmail.isNotBlank()) linux.runCancellable(proj.root, listOf("/usr/bin/git", "config", "user.email", chosen.gitEmail)).requireSuccess()
         }
     }
 
@@ -1624,23 +2665,21 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         detected
     }
 
-    internal fun resolveGitAccountPrompt(promptId: String, accountId: String?, rememberForProject: Boolean) {
-        val current = _state.value.gitAccountPrompt
-        if (rememberForProject && current != null && accountId != null) {
-            setProjectGitAccount(current.projectId, accountId)
+    internal fun resolveGitAccountPrompt(promptId: String, account: GitAccount, rememberForProject: Boolean) {
+        if (_state.value.gitAccountPrompt?.id != promptId) return
+        if (_state.value.gitAccounts.singleOrNull { it.id == account.id } != account) {
+            notice("Account changed. Choose again.")
+            return
         }
-        _state.update { if (it.gitAccountPrompt?.id == promptId) it.copy(gitAccountPrompt = null) else it }
-        gitPromptCallbacks.remove(promptId)?.complete(GitAccountPromptChoice(accountId, useLocalFallback = false))
+        gitPrompts.respond(promptId, GitAccountPromptChoice(account, rememberForProject))
     }
 
     internal fun resolveGitAccountPromptFallback(promptId: String) {
-        _state.update { if (it.gitAccountPrompt?.id == promptId) it.copy(gitAccountPrompt = null) else it }
-        gitPromptCallbacks.remove(promptId)?.complete(GitAccountPromptChoice(null, useLocalFallback = true))
+        gitPrompts.respond(promptId, GitAccountPromptChoice(null))
     }
 
     internal fun cancelGitAccountPrompt(promptId: String) {
-        _state.update { if (it.gitAccountPrompt?.id == promptId) it.copy(gitAccountPrompt = null) else it }
-        gitPromptCallbacks.remove(promptId)?.complete(null)
+        gitPrompts.respond(promptId, null)
     }
 
     private suspend fun pickGitAccountForAction(
@@ -1651,44 +2690,46 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         explicitQuery: String? = null,
         forcePrompt: Boolean = false,
         fromAgent: Boolean = false,
+        destinations: GitDestinations? = null,
     ): Pair<GitAccount?, Boolean> {
         if (!explicitQuery.isNullOrBlank()) {
             val found = gitAccountStore.findByIdOrLabel(explicitQuery)
-                ?: error("Git account \"$explicitQuery\" not found. Add or pick an account in Git Accounts.")
+                ?: error("Git account unavailable. Add or pick an account in Git Accounts.")
+            destinations?.checkAccount(found)
             return found to true
         }
         val accounts = gitAccountStore.list()
         val resolved = gitAccountStore.resolveForProject(project.id)
         if (!forcePrompt) {
-            if (resolved.account != null && !resolved.needsPrompt) return resolved.account to true
+            if (resolved.account != null && !resolved.needsPrompt) {
+                destinations?.checkAccount(resolved.account)
+                return resolved.account to true
+            }
             if (accounts.isEmpty() && !networkCommand) return null to true
         }
-        val deferred = CompletableDeferred<GitAccountPromptChoice?>()
         val prompt = GitAccountPromptState(
             title = title,
-            actionSummary = actionSummary,
+            actionSummary = gitDisplay(actionSummary).boundedGitText(8192),
+            destinations = destinations?.review,
             projectId = project.id,
             projectName = project.name,
             preselectedAccountId = resolved.account?.id ?: gitAccountStore.defaultAccount()?.id,
             allowLocalFallback = true,
             fromAgent = fromAgent,
         )
-        withContext(Dispatchers.Main.immediate) {
-            gitPromptCallbacks.values.forEach { it.complete(null) }
-            gitPromptCallbacks.clear()
-            gitPromptCallbacks[prompt.id] = deferred
-            _state.update { it.copy(gitAccountPrompt = prompt) }
+        val picked = gitPrompts.await(prompt) ?: return null to false
+        destinations?.recheck(remoteListing(project))
+        currentCoroutineContext().ensureActive()
+        if (picked.useLocalFallback) return null to true
+        val chosen = picked.account
+        check(chosen != null && gitAccountStore.get(chosen.id) == chosen) { "Git account changed. Choose again." }
+        destinations?.checkAccount(chosen)
+        if (picked.remember) {
+            check(gitAccountStore.bindIfCurrent(project.id, chosen)) { "Git account changed. Choose again." }
+            refreshGitAccountState()
+            configureAuthor(project, chosen)
         }
-        return try {
-            val picked = deferred.await() ?: return null to false
-            if (picked.useLocalFallback) null to true
-            else gitAccountStore.get(picked.accountId)?.let { it to true } ?: (null to false)
-        } catch (error: CancellationException) {
-            withContext(NonCancellable) {
-                cancelGitAccountPrompt(prompt.id)
-            }
-            throw error
-        }
+        return chosen to true
     }
 
     private fun ShellResult.requireSuccess(): String {
@@ -1732,10 +2773,9 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     }
                 }
                 code = if (action == ProjectAction.Build) buildLock.withLock {
-                    val workers = buildResources().workers
-                    log.append("Orion build budget: $workers CPU worker(s)\n".toByteArray())
-                    execute(listOf("/usr/bin/env", "MAKEFLAGS=-j$workers", "CMAKE_BUILD_PARALLEL_LEVEL=$workers",
-                        "CARGO_BUILD_JOBS=$workers", "GOMAXPROCS=$workers") + shellCommand)
+                    val budget = buildResources()
+                    log.append(("Orion build budget: " + budget.workers + " CPU worker(s)\n").toByteArray())
+                    execute(budget.toolEnvironment() + shellCommand)
                 } else {
                     execute(shellCommand)
                 }
@@ -1757,7 +2797,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         val state = session(project)
         if (state.building || state.projectTask?.active == true) return false
         val sameProject = shell.state.value.windows.filter { it.projectId == project.id }.map { it.id } + project.id
-        if (sameProject.any { _state.value.sessions[it]?.document?.isDirty == true }) {
+        if (sameProject.any { _state.value.sessions[it].hasUnsavedDocuments() }) {
             notice("Save the open file before building or running.")
             return false
         }
@@ -1776,22 +2816,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     fun build(origin: ShellWindow? = null) = current(origin) { build(it) }
 
     private suspend fun buildResources(): BuildResources = withContext(Dispatchers.IO) {
-        val memory = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-        val power = app.getSystemService(PowerManager::class.java)
-        val constrained = power.isPowerSaveMode || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE)
-        val snapshot = shell.state.value
-        val previewOpen = snapshot.windows.any { window ->
-            window.open && window.ui["min"] != "1" && (window.type == WindowType.Preview || window.type == WindowType.Browser)
-        }
-        BuildResources.plan(
-            cpuCount = Runtime.getRuntime().availableProcessors(),
-            totalMemoryMib = memory.totalMem / (1024 * 1024),
-            availableMemoryMib = memory.availMem / (1024 * 1024),
-            reservedMemoryMib = maxOf(memory.threshold / (1024 * 1024), 512),
-            sharingDevice = previewOpen || snapshot.jobs.count { it.active } > 1,
-            powerConstrained = constrained,
-        )
+        WorkstationBudget.sample(app, shell.state.value)
     }
 
     private fun build(project: Target, agentRequest: Boolean = false): String? {
@@ -1805,27 +2830,51 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             val buildTarget = Target(project.project, origin.id)
             update(project) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null, projectTask = null) }
             if (agentRequest) update(buildTarget) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null) }
+            val pendingLog = StringBuilder()
+            var publishLog: Job? = null
+            fun flushBuildLog() {
+                val chunk = synchronized(pendingLog) {
+                    publishLog = null
+                    pendingLog.toString().also { pendingLog.clear() }
+                }
+                if (chunk.isEmpty()) return
+                update(project) { it.copy(buildLog = (it.buildLog + chunk).takeLast(100_000)) }
+                if (agentRequest) update(buildTarget) { it.copy(buildLog = (it.buildLog + chunk).takeLast(100_000)) }
+            }
             val log: (String) -> Unit = { line ->
-                transcript.append((line + "\n").toByteArray())
-                update(project) { it.copy(buildLog = (it.buildLog + line + "\n").takeLast(100_000)) }
-                if (agentRequest) update(buildTarget) { it.copy(buildLog = (it.buildLog + line + "\n").takeLast(100_000)) }
+                val text = line + "\n"
+                transcript.append(text.toByteArray())
+                synchronized(pendingLog) {
+                    pendingLog.append(text)
+                    if (pendingLog.length > 100_000) pendingLog.delete(0, pendingLog.length - 100_000)
+                    if (publishLog == null) publishLog = scope.launch {
+                        delay(50)
+                        flushBuildLog()
+                    }
+                }
             }
             try {
                 if (agentRequest && wrapper.isFile) {
                     val approval = CompletableDeferred<Boolean>()
-                    shell.jobs.awaitInput(transcript.id, JobInput.Approval,
-                        "Run the Gradle build for ${project.name} on Android?") { value ->
-                        approval.complete(value == "allow")
-                    }
+                    shell.jobs.awaitInput(
+                        transcript.id,
+                        JobInput.Approval,
+                        "Run the Gradle build for ${project.name} on Android?",
+                    ) { value -> approval.complete(value == "allow") }
                     check(approval.await()) { "The Android Gradle build was declined." }
                 }
                 buildLock.withLock {
                     check(hasAndroidBuild(project)) { "No Android project found. Set a Linux build command in Commands." }
                     val resources = buildResources()
-                    check(resources.jvmHeapMib >= 512) { "Available memory is too low to build an APK. Close other work and retry." }
+                    check(resources.canStartApk) { "Available memory is too low to build an APK. Close other work and retry." }
                     val start = android.os.SystemClock.elapsedRealtime()
                     val status = ToolchainInstaller(tools, app.assets).install(ToolchainInstaller.assetComponents(), log)
                     check(status.provisioned) { status.describe() }
+                    _state.update { state ->
+                        if (state.startup.android.phase == SetupPhase.Optional) {
+                            state.copy(startup = state.startup.copy(android = SetupStep(SetupPhase.Ready, "Android SDK 34, build tools and OpenJDK 17")))
+                        } else state
+                    }
                     val apk = if (wrapper.isFile) {
                         val result = GradleBuildRunner(tools, resources).assembleDebugApk(project.root, onLog = log)
                         check(result.success) { "Gradle exited with status ${result.exitCode}." }
@@ -1850,6 +2899,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 log(error.message ?: "Build failed.")
                 throw error
             } finally {
+                synchronized(pendingLog) { publishLog?.cancel() }
+                flushBuildLog()
                 update(project) { it.copy(building = false) }
                 if (agentRequest) update(buildTarget) { it.copy(building = false) }
             }
@@ -1860,23 +2911,183 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         shell.state.value.windows.firstOrNull { it.open && it.type == WindowType.Build && it.projectId == projectId }
             ?: shell.windows.open(WindowType.Build, projectId, background = true)
 
+    internal suspend fun inspectProject(project: Project, relative: String = "") = withContext(Dispatchers.IO) {
+        val root = projects.resolve(project, relative)
+        val inventory = ProjectDoctor.scan(root, nested = root != linux.drive.canonicalFile)
+        check(_state.value.ready) { "Ubuntu is still starting. Retry when it is ready." }
+        val tools = listOf("git", "node", "npm", "yarn", "pnpm", "bun", "python3", "pip", "cargo", "rustc",
+            "go", "cc", "c++", "gcc", "g++", "clang", "clang++", "cmake", "make", "java", "mvn", "gdb", "lldb", "clangd",
+            "rust-analyzer", "gopls", "ssh", "rsync")
+        // Fixed program and static arguments only. Never execute a repository script for an inventory.
+        val checkTools = "for name do command -v \"\$name\" >/dev/null && echo \"\$name\"; done; exit 0"
+        val response = linux.run(linux.drive, listOf("/usr/bin/timeout", "8", "/bin/sh", "-c", checkTools, "doctor") + tools)
+        check(response.exitCode == 0) { "Could not check the Ubuntu tool path. Retry after startup." }
+        val ready = response.output.lineSequence().filter { it in tools }.toSet()
+        val budget = buildResources()
+        ProjectDoctor.Report(inventory, ready, budget.workers, _state.value.startup.android.phase == SetupPhase.Ready,
+            WorkstationBudget.profile.label, budget.jvmHeapMib)
+    }
+
+    /** No socket credentials or model-provided root. Only exported project operations are callable. */
+    internal suspend fun liveProjectQuery(project: Project, operation: String): JSONObject {
+        require(project in _state.value.projects)
+        val request = when (operation) {
+            "blender.status" -> JSONObject().put("operation", "blender").put("reference", "status")
+            "doctor", "android.build", "blender.inspect", "workspace.status", "jobs.list" ->
+                JSONObject().put("operation", operation)
+            else -> error("Unsupported project operation")
+        }
+        return handleWorkspaceRequest(project.root.canonicalFile, request)
+    }
+
     private suspend fun handleWorkspaceRequest(root: File, request: JSONObject): JSONObject {
         val operation = request.optString("operation")
         val reference = request.optString("reference")
-        val project = _state.value.projects.firstOrNull { it.root.canonicalFile == root }
+        val own = _state.value.projects.firstOrNull { it.root.canonicalFile == root }
             ?: error("Open this folder as an Orion workspace first.")
+        val named = request.optString("project")
+        if (operation == "app" || named.isNotBlank()) {
+            check(isOwner(root)) { "Only Orion's own assistant can control the whole app. This workspace controls its own project." }
+            checkNotNull(appControl) { "Ask the user to open Orion first." }
+        }
+        if (operation == "app") {
+            val words = request.optJSONArray("args") ?: JSONArray()
+            return appControl!!.run(List(words.length()) { words.getString(it) }) { isOwner(root) }
+        }
+        val project = if (named.isBlank()) own else appControl!!.project(named)
         val target = Target(project, project.id)
+        val blenderEnabled = isBlenderPluginEnabled(project.id)
+        val blenderEnableHint = "Open a project agent, then turn on Blender in Conversation actions → Plugins. In agent Terminal mode, use Plugins in its toolbar."
         return when (operation) {
+            in WorkspaceCommands.queries -> {
+                val snapshot = shell.state.value
+                withContext(Dispatchers.IO) { WorkspaceCommands.query(app, snapshot, project, operation) }
+            }
+            "doctor" -> inspectProject(project, reference).json()
             "capabilities" -> JSONObject().put("version", 1).put("workspace", linux.workspacePath(root))
                 .put("androidProject", hasAndroidBuild(target))
                 .put("gitAccounts", gitAccountStore.agentSummaryJson(project.id))
                 .put("storage", "The Orion drive is writable Ubuntu storage. Copy phone files or folders into it from Files.")
-                .put("operations", JSONArray(listOf(
-                    "capabilities", "git.accounts", "git.use ACCOUNT_ID_OR_LABEL",
-                    "git [--account ACCOUNT] <git args...>",
-                    "android.build", "android.install BUILD_JOB_OR_APK_PATH", "android.launch INSTALL_JOB",
-                    "jobs.status JOB", "jobs.cancel JOB",
-                )))
+                .put("plugins", JSONObject().put("browser", project.id !in browserOff.value).put("blender", JSONObject()
+                    .put("enabled", blenderEnabled).put("howToEnable", blenderEnableHint)))
+                .put("operations", JSONArray(buildList {
+                    addAll(WorkspaceCommands.queries)
+                    addAll(listOf(
+                        "capabilities", "doctor",
+                        "window.focus WINDOW_ID", "window.minimize WINDOW_ID", "window.restore WINDOW_ID",
+                        "window.list", "window.split FIRST_ID PERCENT --revision REVISION",
+                        "window.swap ACTIVE_ID --revision REVISION", "window.unsplit ACTIVE_ID --revision REVISION",
+                        "window.adjust WINDOW_ID <left|right|up|down|wider|narrower|taller|shorter> PIXELS [--revision REVISION]",
+                        "window.open <preview|browser|files|editor|git|taskmanager|desktop> [url-or-path]",
+                        "screenshot [--target app|preview|desktop] [--url URL] [--out PATH]",
+                        "browser <open URL|tabs|read|click REF|type REF TEXT [--enter]|scroll|wait TEXT|back|forward|reload|screenshot|console|js CODE|show|close>",
+                        "git.accounts", "git.use ACCOUNT_ID_OR_LABEL",
+                        "git [--account ACCOUNT] <git args...>",
+                        "android.build", "android.install BUILD_JOB_OR_APK_PATH", "android.launch INSTALL_JOB",
+                        "blender status", "blender open", "jobs.status JOB", "jobs.cancel JOB",
+                    ))
+                    if (blenderEnabled) addAll(listOf("blender status JOB", "blender inspect",
+                        "blender run SCRIPT [--wait] [--out DIR]", "blender fetch JOB [--out DIR]"))
+                }))
+            "blender" -> when (reference) {
+                "status" -> withContext(Dispatchers.IO) {
+                    val result = AndroidBlender.status(app)
+                    val bridgeAvailable = result.getBoolean("sceneControl")
+                    result.put("pluginEnabled", blenderEnabled).put("bridgeAvailable", bridgeAvailable)
+                        .put("sceneControl", blenderEnabled && bridgeAvailable)
+                        .put("artifactFetch", blenderEnabled && bridgeAvailable)
+                        .put("howToEnable", blenderEnableHint)
+                }
+                "open" -> {
+                    val packageName = openAndroidBlender()
+                        ?: error("Install Blender for Android from the Blender entry on Orion Home first.")
+                    JSONObject().put("package", packageName).put("launchRequested", true)
+                }
+                else -> error("Use orionctl blender status or orionctl blender open.")
+            }
+            "blender.run", "blender.inspect", "blender.job", "blender.fetch" -> {
+                check(blenderEnabled) { "The Blender plugin is off for this workspace. $blenderEnableHint" }
+                withContext(Dispatchers.IO) { handleBlenderJob(project, operation, reference, request) }
+            }
+            "window.list", "window.split", "window.swap", "window.unsplit", "window.adjust", "window.focus", "window.minimize", "window.restore" -> withContext(Dispatchers.Main.immediate) {
+                checkNotNull(windowControls) { "Bring the Orion desktop to the foreground." }
+                    .handle(project.id, operation, request)
+            }
+            "window.open" -> {
+                val kind = reference.trim().lowercase()
+                val arg = request.optString("arg").trim()
+                val win = when (kind) {
+                    "preview", "browser" -> {
+                        val url = arg.ifBlank { null }
+                        require(url == null || PreviewPolicy.accepts(url)) { "Use HTTPS or a localhost URL." }
+                        val winType = if (kind == "browser") WindowType.Browser else WindowType.Preview
+                        val title = url?.substringAfter("://")?.substringBefore('/')?.ifBlank { winType.label } ?: winType.label
+                        shell.windows.open(winType, project.id, title,
+                            initialUi = if (url != null) mapOf("url" to url) else emptyMap()).also { opened ->
+                            if (url != null) shell.windows.saveUi(opened.id, mapOf("url" to url))
+                        }
+                    }
+                    "files" -> shell.windows.open(WindowType.Files, project.id, arg.ifBlank { "Files" })
+                    "editor" -> {
+                        if (arg.isNotBlank()) {
+                            openChatTarget(arg, beside = false)
+                            shell.state.value.activeWindow ?: shell.windows.open(WindowType.Editor, project.id, "Editor")
+                        } else shell.windows.open(WindowType.Editor, project.id, "Editor")
+                    }
+                    "git" -> shell.windows.open(WindowType.Git, project.id, "Git")
+                    "taskmanager" -> shell.windows.open(WindowType.TaskManager, null, "Task Manager")
+                    "desktop" -> shell.windows.open(WindowType.Desktop, null, "Linux desktop")
+                    else -> error("Supported window types: preview, browser, files, editor, git, taskmanager, desktop")
+                }
+                JSONObject().put("windowId", win.id).put("type", win.type.name)
+            }
+            "browser" -> {
+                check(project.id !in browserOff.value) {
+                    "The browser is off for agents in this project. The user can turn it on in the agent's settings, Workspace, Plugins." }
+                val browser = checkNotNull(agentBrowser) { "Ask the user to open Orion first." }
+                browser.handle(project, request) { path ->
+                    require(!File(path).isAbsolute && ".." !in path.split('/') && path.endsWith(".png", true)) {
+                        "Use a new workspace-relative PNG output path." }
+                    projects.resolve(project, path).also { require(!it.exists()) { "That file exists. Choose another name." } }
+                }
+            }
+            "screenshot" -> {
+                val targetKind = request.optString("target", reference.ifBlank { "app" }).lowercase()
+                val url = request.optString("url").takeIf { it.isNotBlank() }
+                val rawOut = request.optString("out").takeIf { it.isNotBlank() }
+                val relOut = rawOut ?: ".orion/screenshots/${targetKind}-${System.currentTimeMillis()}.png"
+                require(targetKind in setOf("preview", "app", "desktop")) { "Unknown capture target." }
+                require(!File(relOut).isAbsolute && ".." !in relOut.split('/') && relOut.endsWith(".png", true)) {
+                    "Use a new workspace-relative PNG output path."
+                }
+                val outFile = projects.resolve(project, relOut)
+                require(!outFile.exists()) { "Capture output already exists. Choose another filename." }
+                val requested = url?.let {
+                    require(PreviewPolicy.accepts(it)) { "Use HTTPS or a localhost URL." }
+                    val title = it.substringAfter("://").substringBefore('/').ifBlank { "Preview" }
+                    shell.windows.open(WindowType.Preview, project.id, title, initialUi = mapOf("url" to it))
+                }
+                val result = if (targetKind == "preview") {
+                    val page = requested ?: shell.state.value.windows.firstOrNull {
+                        it.open && it.projectId == project.id && it.type in setOf(WindowType.Preview, WindowType.Browser) &&
+                            it.ui["officialApp"] == null
+                    } ?: error("Open a preview for this project first.")
+                    if (requested == null && shell.state.value.activeId != page.id) shell.windows.focus(page.id)
+                    kotlinx.coroutines.delay(if (requested != null) 1400L else 450L)
+                    OrionScreenCapturer.capturePreviewWebView(outFile, page.id)
+                } else {
+                    if (requested != null) kotlinx.coroutines.delay(1400L)
+                    OrionScreenCapturer.captureAppWindow(outFile)
+                }
+                val (w, h) = result.getOrThrow()
+                JSONObject()
+                    .put("target", targetKind)
+                    .put("relativePath", relOut)
+                    .put("path", linux.workspacePath(outFile))
+                    .put("width", w)
+                    .put("height", h)
+                    .put("bytes", outFile.length())
+            }
             "git.accounts" -> gitAccountStore.agentSummaryJson(project.id)
             "git.use" -> {
                 val query = reference.trim()
@@ -1898,7 +3109,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 val gitArgs = List(rawArgs.length()) { idx -> rawArgs.getString(idx) }
                 require(gitArgs.none { '\u0000' in it }) { "Invalid Git arguments." }
                 val explicitAccount = request.optString("account").takeIf { it.isNotBlank() }
-                val subcommand = gitArgs.firstOrNull { !it.startsWith("-") } ?: "git"
+                val subcommand = gitArgs.firstOrNull { !it.startsWith("-") }
+                    ?.takeIf { it.matches(Regex("[a-z][a-z0-9-]{0,40}")) } ?: "git"
                 val networkOps = setOf("push", "pull", "fetch", "clone", "ls-remote", "submodule")
                 val authOps = networkOps + setOf("commit", "tag", "merge", "rebase", "cherry-pick")
                 val isNetwork = subcommand in networkOps
@@ -1909,26 +3121,33 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     JobKind.Task,
                     "Agent Git $subcommand",
                     mapOf("bridge" to "git.exec"),
-                    "git ${gitArgs.take(3).joinToString(" ")}",
+                    "git $subcommand",
                 ) { writer ->
-                    val (account, proceed) = if (subcommand in authOps || explicitAccount != null) {
-                        pickGitAccountForAction(
-                            project,
-                            title = "Agent request: git $subcommand",
-                            actionSummary = "git ${gitArgs.joinToString(" ")}",
-                            networkCommand = isNetwork,
-                            explicitQuery = explicitAccount,
-                            fromAgent = true,
-                        )
-                    } else {
-                        gitAccountStore.resolveForProject(project.id).account to true
+                    withContext(Dispatchers.IO) {
+                        val destinations = if (subcommand in setOf("pull", "push", "fetch") && File(project.root, ".git").exists()) {
+                            GitDestinations(remoteListing(project), push = subcommand == "push",
+                                defaultRemote = gitArgs.first() == subcommand && gitArgs.drop(1).all { it.startsWith("-") })
+                        } else null
+                        val (account, proceed) = if (subcommand in authOps || explicitAccount != null) {
+                            pickGitAccountForAction(
+                                project,
+                                title = "Agent request: git $subcommand",
+                                actionSummary = gitDisplay("git ${gitArgs.joinToString(" ")}"),
+                                networkCommand = isNetwork,
+                                destinations = destinations,
+                                explicitQuery = explicitAccount,
+                                fromAgent = true,
+                            )
+                        } else {
+                            gitAccountStore.resolveForProject(project.id).account to true
+                        }
+                        check(proceed) { "The user cancelled the Git account prompt." }
+                        account?.let { writer.append("[Git account: ${it.displayTitle} (${it.commitAuthor})]\n".toByteArray()) }
+                        val res = runPreparedGit(project, account, networkCommand = isNetwork, *gitArgs.toTypedArray())
+                        if (res.output.isNotEmpty()) writer.append(gitDisplay(res.output, account).toByteArray())
+                        scope.launch(Dispatchers.Main.immediate) { refreshGit(Target(project, originWin.id)) }
+                        res.exitCode
                     }
-                    check(proceed) { "The user cancelled the Git account prompt." }
-                    account?.let { writer.append("[Git account: ${it.displayTitle} (${it.commitAuthor})]\n".toByteArray()) }
-                    val res = runPreparedGit(project, account, networkCommand = isNetwork, *gitArgs.toTypedArray())
-                    if (res.output.isNotEmpty()) writer.append(res.output.toByteArray())
-                    scope.launch(Dispatchers.Main.immediate) { refreshGit(Target(project, originWin.id)) }
-                    res.exitCode
                 } ?: error("Could not start the Git job.")
                 JSONObject().put("job", jobId)
             }
@@ -2002,6 +3221,28 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
+    private fun handleBlenderJob(project: Project, operation: String, reference: String, request: JSONObject): JSONObject {
+        if (operation == "blender.run" || operation == "blender.inspect") {
+            val script = if (operation == "blender.run") {
+                require(reference.isNotBlank() && !File(reference).isAbsolute) { "Use a workspace-relative Python script path." }
+                AndroidBlender.readScript(projects.resolve(project, reference))
+            } else null
+            val id = AndroidBlender.submit(app, script)
+            check(blenderJobs.edit().putString(id, project.id).commit()) { "Could not save the Blender job to this workspace." }
+            return JSONObject().put("job", id)
+        }
+        require(AndroidBlender.validJobId(reference) && blenderJobs.getString(reference, null) == project.id) {
+            "Blender job not found in this workspace."
+        }
+        if (operation == "blender.job") return AndroidBlender.job(app, reference).json(reference)
+        val relative = request.optString("out").ifBlank { ".orion/blender/$reference" }
+        require(!File(relative).isAbsolute) { "Use a workspace-relative output directory." }
+        val output = projects.resolve(project, relative)
+        val filenames = AndroidBlender.fetch(app, reference, output)
+        return JSONObject().put("job", reference).put("path", linux.workspacePath(output))
+            .put("artifacts", JSONArray(filenames.map { linux.workspacePath(File(output, it)) }))
+    }
+
     fun install(origin: ShellWindow? = null) = current(origin) { project ->
         val apk = session(project).apk ?: return@current
         runAction {
@@ -2017,12 +3258,14 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
     }
 
-    fun launchApk(origin: ShellWindow? = null) = current(origin) { project ->
-        val apk = session(project).apk ?: return@current
-        runAction {
-            val packageName = app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
-            checkNotNull(packageName) { "The APK is invalid." }
-            launchAndroidPackage(packageName)
+    fun launchApk(origin: ShellWindow? = null) {
+        current(origin) { project ->
+            val apk = session(project).apk ?: return@current
+            runAction {
+                val packageName = app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
+                checkNotNull(packageName) { "The APK is invalid." }
+                launchAndroidPackage(packageName)
+            }
         }
     }
 
@@ -2063,7 +3306,14 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     private var signInTerminal: TerminalSession? = null
 
     /** True or false from the tool's own saved credentials; null when the tool keeps them somewhere Orion can't see. */
-    internal fun isSignedIn(agent: Agent): Boolean? = signedIn(agent, linux::guestFile)
+    private fun isSignedIn(agent: Agent): Boolean? = signedIn(agent, linux::guestFile)
+
+    private val providerRefresh = MutableStateFlow(0L)
+    internal fun refreshProviderReadiness() = providerRefresh.update { it + 1 }
+
+    internal val providerReadiness = providerReadinessFlow(state, signIn, providerRefresh, ::isSignedIn)
+        .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0),
+            Agent.entries.associateWith { ProviderReadiness.Checking })
 
     /** Browser handoffs run in a dedicated visible PTY. Code-based sign-ins use the sign-in sheet. */
     internal fun startSignIn(agent: Agent, origin: ShellWindow? = null) {
@@ -2092,6 +3342,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         val attempt = ++signInAttempt
         _signIn.value = SignInState(agent, attempt)
         signInJob = scope.launch {
+            val token = Any()
             val linkReady = CompletableDeferred<Unit>()
             val reader = SignInReader(agent) { url, code ->
                 _signIn.update { s -> if (s?.attempt != attempt) s else s.copy(url = url, code = code,
@@ -2099,7 +3350,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 if (url != null) linkReady.complete(Unit)
             }
             try {
-                val code = coroutineScope {
+                shell.beginSignIn(token)
+                val code = withTimeoutOrNull(15 * 60_000L) {
                     val login = async {
                         linux.prepare {}
                         terminalJob({ linux.terminal(project.root, command, reader::append) }) { child ->
@@ -2123,7 +3375,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                         phase = if (code == 0) SignInPhase.SignedIn else SignInPhase.Failed,
                         url = null, code = null,
                         message = when (code) {
-                        null -> "${agent.label} didn't return a sign-in link. Try again to request a new one."
+                            null -> "Sign-in timed out. Try again for a fresh link."
                             0 -> ""
                             127 -> "${agent.label} is not installed yet. Install it first."
                             else -> "${agent.label} ended sign-in with status $code. Start again for a fresh sign-in link."
@@ -2135,6 +3387,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 _signIn.update { s -> if (s?.attempt != attempt) s else s.copy(phase = SignInPhase.Failed,
                     url = null, code = null, message = "Could not start ${agent.label} in Linux.") }
             } finally {
+                shell.endSignIn(token)
                 if (_signIn.value?.attempt == attempt) signInTerminal = null
             }
         }
@@ -2228,23 +3481,32 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     /** Start fresh work only on an explicit recovery action. Secrets and arbitrary commands aren't persisted. */
-    fun restartJob(job: ShellJob): Boolean {
-        val state = shell.state.value
-        val saved = state.jobs.find { it.id == job.id } ?: return false
-        if (saved.active || hasLiveJob(saved.windowId)) return false
-        val origin = state.windows.find { it.id == saved.windowId } ?: return false
+    internal fun restartJob(review: RestartReview): Boolean {
+        val saved = review.job
+        val origin = review.resolve(shell.state.value, _state.value.projects)
+        if (origin == null) {
+            notice("Job or workspace changed. Check Activity before restarting.")
+            return false
+        }
+        val extraTab = saved.kind == JobKind.Terminal && TERMINAL_TAB_ID in saved.details
         val project = target(origin)
         if (saved.details.containsKey(LINUX_APP_ID)) {
-            if (!restartLinuxApp(origin)) return false
+            if (!origin.open) shell.windows.focus(origin.id)
+            return restartLinuxApp(origin, review)
         } else when (saved.kind) {
-            JobKind.Terminal -> startShell(origin, saved.details["shell"] == "android")
+            JobKind.Terminal -> {
+                val android = saved.details["shell"] == "android"
+                if (extraTab || !origin.open) shell.windows.focus(origin.id)
+                return if (extraTab) addExtraShellTab(origin, android, review) else startShell(origin, android, review)
+            }
             JobKind.Agent -> {
                 val provider = Agent.entries.find { it.name == saved.details["provider"] }
                 if (provider == null || saved.details["setup"] == "true") {
                     notice("Open the agent window to choose the setup or enter the custom command again.")
                     return false
                 }
-                startAgent(origin, provider)
+                shell.windows.focus(origin.id)
+                return transitionAgent(origin, provider, origin.ui["view"] != "terminal", review)
             }
             JobKind.Build, JobKind.Server, JobKind.Task -> {
                 if (project == null) {
@@ -2266,7 +3528,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 return false
             }
         }
-        val started = shell.state.value.windows.find { it.id == origin.id }?.jobIds != origin.jobIds
+        val started = shell.state.value.windows.singleOrNull { it.id == origin.id }
+            ?.jobIds?.any { it !in origin.jobIds } == true
         if (started && saved.state == OrionJobState.Interrupted) shell.jobs.acknowledge(saved.id)
         if (started && saved.state == OrionJobState.Failed) shell.jobs.markSeen(saved.id)
         return started
@@ -2305,29 +3568,58 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         return line?.take(200) ?: "Exited with status $code"
     }
 
+    private fun trackedSession(
+        windowId: String, kind: JobKind, title: String, details: Map<String, String>, summary: String,
+        recovery: RestartReview?, work: suspend (JobTranscripts.Writer, () -> Unit) -> Int,
+    ): String? {
+        val metadata = if (recovery == null) details else details + (RESTART_OF to recovery.job.id)
+        return trackedWithId(windowId, kind, title, metadata, summary) { writer, id ->
+            work(writer) {
+                if (recovery != null) shell.jobs.acknowledgeSession(recovery, _state.value.projects, id)
+            }
+        }
+    }
+
     /** Register the stop handle before starting any work. Publish completion after cleanup finishes. */
     private fun tracked(
         windowId: String, kind: JobKind, title: String, details: Map<String, String>, summary: String,
         work: suspend (JobTranscripts.Writer) -> Int,
+    ): String? = trackedWithId(windowId, kind, title, details, summary) { writer, _ -> work(writer) }
+
+    private fun trackedWithId(
+        windowId: String, kind: JobKind, title: String, details: Map<String, String>, summary: String,
+        work: suspend (JobTranscripts.Writer, String) -> Int,
     ): String? {
         lateinit var id: String
+        // Return control to the UI while the job record is committed. Setup, chat and library actions
+        // still use their synchronous registration path because their callers rely on immediate state.
+        val durable = when (kind) {
+            JobKind.Build, JobKind.Terminal, JobKind.Package -> CompletableDeferred<Unit>()
+            else -> null
+        }
         val operation = scope.launch(start = CoroutineStart.LAZY) {
             val writer = transcripts.writer(id)
             try {
-                val code = work(writer)
+                durable?.await()
+                val code = work(writer, id)
+                currentCoroutineContext().ensureActive()
                 shell.jobs.finish(id, code, if (code == 0) "Completed" else failureSummary(id, code))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 val message = error.message ?: "The operation could not be completed."
                 shell.jobs.fail(id, message)
-                notice(message)
+                // The foreground custom conversation already renders this failure with its retry controls.
+                if (details["provider"] == "Orion" && shell.state.value.activeId == windowId &&
+                    foregroundActivity?.get()?.hasWindowFocus() == true) {
+                    shell.jobs.markSeen(id)
+                } else notice(message)
             } finally {
                 writer.close()
             }
         }
         try {
-            id = shell.jobs.start(windowId, kind, title, summary, details, onStop = { operation.cancel() })
+            id = shell.jobs.start(windowId, kind, title, summary, details, durability = durable, onStop = { operation.cancel() })
         } catch (error: Exception) {
             operation.cancel()
             notice(error.message ?: "Could not start the background job.")
@@ -2338,28 +3630,6 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         }
         operation.start()
         return id
-    }
-
-    private suspend fun terminalJob(create: () -> TerminalSession, ready: (TerminalSession) -> Unit): Int {
-        var child: TerminalSession? = null
-        try {
-            val terminal = withContext(Dispatchers.IO) { create().also { child = it } }
-            ready(terminal)
-            return terminal.awaitExit()
-        } finally {
-            child?.closeAndWait()
-        }
-    }
-
-    private suspend fun TerminalSession.closeAndWait() {
-        if (isRunning) {
-            close()
-            withContext(NonCancellable) { awaitExit() }
-        }
-    }
-
-    private suspend fun TerminalSession.awaitExit(): Int = suspendCancellableCoroutine { continuation ->
-        onExit { continuation.resume(it) }
     }
 
     private fun runAction(action: suspend () -> Unit) {
@@ -2374,6 +3644,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
 }
+
+private const val TERMINAL_TAB_ID = "terminalTab"
 
 /** Marks each section of [GIT_SNAPSHOT]'s output. The record separator never appears in Git output. */
 private const val GIT_MARK = "\u001eORION:"

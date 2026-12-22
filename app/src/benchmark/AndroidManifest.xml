@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="Orion Benchmark" tools:replace="android:label">
+        <activity android:name=".OverviewBenchmarkActivity" android:exported="true" />
+        <profileable android:shell="true" />
+    </application>
+</manifest>

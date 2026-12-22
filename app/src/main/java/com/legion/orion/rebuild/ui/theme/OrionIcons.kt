@@ -77,6 +77,13 @@ object OrionIcons {
         }
     }
 
+    val Cube: ImageVector by lazy {
+        glyph("Cube") {
+            stroke("M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
+                1.7f, join = StrokeJoin.Round)
+        }
+    }
+
     val Pointer: ImageVector by lazy {
         glyph("Pointer", 18f, 22f) {
             fill("M2 2l13 11h-7l-4 6z")
@@ -179,6 +186,62 @@ object OrionIcons {
         }
     }
 
+    val ChevronRight: ImageVector by lazy {
+        glyph("ChevronRight") {
+            stroke("M9 6l6 6-6 6", 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val ChevronUpDown: ImageVector by lazy {
+        glyph("ChevronUpDown") {
+            stroke("M7.5 9.5L12 5l4.5 4.5M7.5 14.5L12 19l4.5-4.5", 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Xmark: ImageVector by lazy {
+        glyph("Xmark") {
+            stroke("M6.5 6.5l11 11M17.5 6.5l-11 11", 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val ClearCircle: ImageVector by lazy {
+        glyph("ClearCircle") {
+            stroke(circle(12f, 12f, 9f), 1.8f)
+            stroke("M9 9l6 6M15 9l-6 6", 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Camera: ImageVector by lazy {
+        glyph("Camera") {
+            stroke("M4 8.5a2 2 0 0 1 2-2h2.2l1.3-2h5l1.3 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            stroke(circle(12f, 13f, 3.2f), 1.8f)
+        }
+    }
+
+    val Photo: ImageVector by lazy {
+        glyph("Photo") {
+            stroke(box(3.5f, 4.5f, 17f, 15f, 2.5f), 1.8f)
+            fill(circle(8.5f, 9.5f, 1.4f))
+            stroke("M4.5 17l4.8-4.8a1.2 1.2 0 0 1 1.7 0l2.2 2.2 2.3-2.3a1.2 1.2 0 0 1 1.7 0L19.5 15", 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val Video: ImageVector by lazy {
+        glyph("Video") {
+            stroke(box(3f, 6.5f, 13f, 11f, 2.5f), 1.8f)
+            stroke("M16 10l5-2.5v9L16 14z", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val AgentOrion: ImageVector by lazy {
+        glyph("AgentOrion") {
+            stroke(circle(12f, 12f, 8.5f), 1.8f)
+            fill(circle(8.2f, 13.2f, 1.4f))
+            fill(circle(12f, 12f, 1.5f))
+            fill(circle(15.8f, 10.8f, 1.4f))
+        }
+    }
+
     val Editor: ImageVector by lazy {
         glyph("Editor") {
             stroke("M8 7l-5 5 5 5M16 7l5 5-5 5", 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -220,6 +283,15 @@ object OrionIcons {
         glyph("Recover") {
             stroke("M4 12a8 8 0 1 0 2.3-5.6", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             stroke("M4 4v5h5", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
+    }
+
+    val AllApps: ImageVector by lazy {
+        glyph("AllApps") {
+            stroke(box(4f, 4f, 6f, 6f, 1.8f), 1.8f)
+            stroke(box(14f, 4f, 6f, 6f, 1.8f), 1.8f)
+            stroke(box(4f, 14f, 6f, 6f, 1.8f), 1.8f)
+            stroke(box(14f, 14f, 6f, 6f, 1.8f), 1.8f)
         }
     }
 
@@ -458,6 +530,13 @@ object OrionIcons {
         }
     }
 
+    val Rename: ImageVector by lazy {
+        glyph("Rename") {
+            stroke("M4 20l1-4.2L16.6 4.2a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19z", 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            stroke("M14.4 6.4l3.2 3.2", 1.8f, cap = StrokeCap.Round)
+        }
+    }
+
     val Archive: ImageVector by lazy {
         glyph("Archive") {
             stroke(box(3f, 4f, 18f, 4f, 1.5f), 1.8f, join = StrokeJoin.Round)
@@ -491,9 +570,12 @@ object OrionIcons {
     val catalog: Map<String, ImageVector> by lazy {
         listOf(
             Dictate, StopSession, Overview, Add, Return, Back, Forward, Reload,
-            Phone, Play, Monitor, Pointer, Search, More, Check, Copy, Redo, Archive, Find, Swap, WorkbenchFolder,
+            Phone, Play, Monitor, Pointer, Search, More, Check, Copy, Redo, Rename, Archive, Find, Swap, WorkbenchFolder,
             Share, Files, Download, Delete, SelectFiles, Settings, Browser,
-            Git, Send, Attach, ChevronDown, Editor, Build, LinuxDesktop,
+            Git, Send, Attach, ChevronDown, ChevronRight, ChevronUpDown, Xmark, ClearCircle,
+            Camera, Photo, Video,
+            AgentOrion,
+            Editor, Build, LinuxDesktop,
             RemotePC, Recover, Appearance, Shelf, Keyboard, AgentTools, Notifications,
             Battery, Activity, VirtualMachine, RemoteMachines, Update, Backup, OpenWindow,
             Split, ReviewDiff, Pin, CloseWindow, StopJob, NewSession, InstallTool,

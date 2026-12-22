@@ -8,7 +8,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /** The host owns file boundaries even when the guest cannot start its kernel sandbox. */
-internal class OrionWorkspaceTools(project: File, private val command: suspend (List<String>) -> ShellResult) {
+internal class OrionWorkspaceTools(project: File, val automatic: (List<String>) -> Boolean = { false },
+                                   private val command: suspend (List<String>) -> ShellResult) {
     private val root = project.canonicalFile
 
     fun fileOperation(name: String, params: JSONObject, writable: Boolean): String {

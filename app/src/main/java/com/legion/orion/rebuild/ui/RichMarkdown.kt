@@ -1,6 +1,5 @@
 package com.legion.orion.rebuild.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,10 +35,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.legion.orion.rebuild.ui.theme.OrionColors
+import com.legion.orion.rebuild.ui.theme.OrionDivider
 import com.legion.orion.rebuild.ui.theme.OrionIcons
 import com.legion.orion.rebuild.ui.theme.OrionShapes
 import com.legion.orion.rebuild.ui.theme.OrionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
 
@@ -51,6 +51,8 @@ private val inlineRichRegex = Regex(
 
 private val markdownImageRegex = Regex("^!\\[([^\\]]*)]\\(([^)]+)\\)\\s*$")
 private val tableSeparatorRegex = Regex("^\\|?(\\s*:?-{3,}:?\\s*\\|)+(\\s*:?-{3,}:?\\s*)?\\|?$")
+private val markdownLinkRegex = Regex("\\[([^\\]]+)]\\(([^)]+)\\)")
+private val numberedListRegex = Regex("^\\d+\\.\\s+.*")
 
 private val artifactFilePathRegex = Regex(
     "(?:file://[^\\s<>()\\]\"'`]+)|(?:(?:/|~/)?(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+\\.(?:md|markdown|txt|csv|tsv|xlsx|xlsm|xls|docx|doc|pptx|pdf|html|htm|png|jpg|jpeg|webp|gif|bmp|svg|json|yaml|yml|xml|apk|zip|mp3|wav|m4a|ogg|mp4|webm|kt|java|py|ts|tsx|js|jsx|rs|go|c|cpp|h|sh|log|diff|patch))\\b",
@@ -70,8 +72,7 @@ internal fun extractReferencedTargets(text: String): List<ExtractedReference> {
         if (cleaned.isBlank() || !seen.add(cleaned)) return
         results.add(ExtractedReference(cleaned, isUrl))
     }
-    val linkRegex = Regex("\\[([^\\]]+)]\\(([^)]+)\\)")
-    linkRegex.findAll(text).forEach { m ->
+    markdownLinkRegex.findAll(text).forEach { m ->
         val target = m.groupValues[2].trim().removePrefix("<").removeSuffix(">")
         val isRemote = target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)
         add(target, isRemote)
@@ -125,7 +126,7 @@ internal fun richInlineText(
         append(content.substring(cursor, match.range.first))
         when {
             match.groups[1] != null -> withStyle(
-                SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, background = Color(0xFF23252C), color = Color(0xFFE5E7EB))
+                SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, background = OrionColors.surface2, color = OrionColors.label)
             ) { append(" ${match.groupValues[1]} ") }
             match.groups[2] != null -> {
                 val label = match.groupValues[2]
@@ -163,6 +164,20 @@ internal fun richInlineText(
         cursor = match.range.last + 1
     }
     append(content.substring(cursor))
+}
+
+@Composable
+private fun rememberedInlineText(content: String, onOpenTarget: ((String) -> Unit)?): AnnotatedString {
+    val latestOpen by rememberUpdatedState(onOpenTarget)
+    val openTarget = remember(onOpenTarget != null) {
+        if (onOpenTarget == null) null else { target: String -> latestOpen?.invoke(target) ?: Unit }
+    }
+    if (content.length <= 2_048) return remember(content, openTarget) { richInlineText(content, openTarget) }
+    var annotated by remember { mutableStateOf(AnnotatedString(content)) }
+    LaunchedEffect(content, openTarget) {
+        annotated = withContext(Dispatchers.Default) { richInlineText(content, openTarget) }
+    }
+    return annotated
 }
 
 @Composable
@@ -220,16 +235,21 @@ internal fun RichMarkdownProse(
                 MarkdownTableCard(headers = headers, rows = rows, onOpenTarget = onOpenTarget)
                 continue
             }
-            val imgMatch = markdownImageRegex.matchEntire(trimmed)
+            val imgMatch = remember(trimmed) { markdownImageRegex.matchEntire(trimmed) }
             if (imgMatch != null) {
                 val alt = imgMatch.groupValues[1]
                 val target = imgMatch.groupValues[2].trim()
-                val file = resolveImageFile?.invoke(target)
-                if (file != null && file.isFile) {
-                    InlineMarkdownImage(file = file, alt = alt, onClick = { onOpenTarget?.invoke(target) })
+                val latestResolver by rememberUpdatedState(resolveImageFile)
+                var file by remember(target) { mutableStateOf<File?>(null) }
+                LaunchedEffect(target, resolveImageFile != null) {
+                    file = withContext(Dispatchers.IO) { latestResolver?.invoke(target)?.takeIf { it.isFile } }
+                }
+                val resolvedFile = file
+                if (resolvedFile != null) {
+                    InlineMarkdownImage(file = resolvedFile, alt = alt, onClick = { onOpenTarget?.invoke(target) })
                 } else {
-                    Text(
-                        richInlineText("[$alt]($target)", onOpenTarget),
+                    TranscriptText(
+                        rememberedInlineText("[$alt]($target)", onOpenTarget),
                         style = OrionType.body.copy(fontSize = 14.sp),
                     )
                 }
@@ -238,22 +258,22 @@ internal fun RichMarkdownProse(
             }
             when {
                 trimmed == "---" || trimmed == "***" || trimmed == "___" ->
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = .5.dp, color = OrionColors.separator)
+                    OrionDivider(Modifier.padding(vertical = 4.dp))
                 trimmed.startsWith("### ") ->
-                    Text(richInlineText(trimmed.removePrefix("### "), onOpenTarget),
+                    TranscriptText(rememberedInlineText(trimmed.removePrefix("### "), onOpenTarget),
                         style = OrionType.rowTitle.copy(fontSize = 15.5.sp), color = OrionColors.label)
                 trimmed.startsWith("## ") ->
-                    Text(richInlineText(trimmed.removePrefix("## "), onOpenTarget),
+                    TranscriptText(rememberedInlineText(trimmed.removePrefix("## "), onOpenTarget),
                         style = OrionType.section.copy(fontSize = 17.sp), color = OrionColors.label)
                 trimmed.startsWith("# ") ->
-                    Text(richInlineText(trimmed.removePrefix("# "), onOpenTarget),
+                    TranscriptText(rememberedInlineText(trimmed.removePrefix("# "), onOpenTarget),
                         style = OrionType.sheetTitle.copy(fontSize = 19.sp), color = OrionColors.label)
                 trimmed.startsWith("> ") -> {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(OrionColors.surface1.copy(alpha = .5f))
                         .padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Box(Modifier.width(3.dp).heightIn(min = 18.dp).background(OrionColors.accentText.copy(alpha = .7f), RoundedCornerShape(2.dp)))
                         Spacer(Modifier.width(10.dp))
-                        Text(richInlineText(trimmed.removePrefix("> "), onOpenTarget),
+                        TranscriptText(rememberedInlineText(trimmed.removePrefix("> "), onOpenTarget),
                             style = OrionType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, fontStyle = FontStyle.Italic), color = OrionColors.secondaryLabel)
                     }
                 }
@@ -269,28 +289,28 @@ internal fun RichMarkdownProse(
                         ) {
                             if (checked) Icon(OrionIcons.Check, null, Modifier.size(10.dp), tint = OrionColors.finished)
                         }
-                        Text(richInlineText(body, onOpenTarget), Modifier.weight(1f),
+                        TranscriptText(rememberedInlineText(body, onOpenTarget), Modifier.weight(1f),
                             style = OrionType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp), color = OrionColors.label)
                     }
                 }
                 trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
                     Row(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                         Text("•", style = OrionType.body.copy(fontSize = 15.5.sp), color = OrionColors.secondaryLabel)
-                        Text(richInlineText(trimmed.drop(2), onOpenTarget), Modifier.weight(1f),
+                        TranscriptText(rememberedInlineText(trimmed.drop(2), onOpenTarget), Modifier.weight(1f),
                             style = OrionType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp), color = OrionColors.label)
                     }
                 }
-                trimmed.matches(Regex("^\\d+\\.\\s+.*")) -> {
+                trimmed.matches(numberedListRegex) -> {
                     val num = trimmed.substringBefore('.')
                     val body = trimmed.substringAfter('.').trimStart()
                     Row(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                         Text("$num.", style = OrionType.rowTitle.copy(fontSize = 14.5.sp), color = OrionColors.secondaryLabel)
-                        Text(richInlineText(body, onOpenTarget), Modifier.weight(1f),
+                        TranscriptText(rememberedInlineText(body, onOpenTarget), Modifier.weight(1f),
                             style = OrionType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp), color = OrionColors.label)
                     }
                 }
                 else -> {
-                    Text(richInlineText(line, onOpenTarget), style = OrionType.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp), color = OrionColors.label)
+                    TranscriptText(rememberedInlineText(line, onOpenTarget), style = OrionType.body.copy(fontSize = 15.5.sp, lineHeight = 23.sp), color = OrionColors.label)
                 }
             }
             i++
@@ -308,39 +328,60 @@ private fun MarkdownTableCard(
     onOpenTarget: ((String) -> Unit)?,
 ) {
     val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(OrionColors.surface1)
-            .border(.5.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(12.dp))
-            .horizontalScroll(rememberScrollState()),
+            .border(.5.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(12.dp)),
     ) {
-        Column {
-            Row(Modifier.background(OrionColors.surface2.copy(alpha = .85f))) {
-                for (c in 0 until colCount) {
-                    val cell = headers.getOrElse(c) { "" }
-                    Box(Modifier.widthIn(min = 96.dp, max = 220.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Text(
-                            richInlineText(cell, onOpenTarget),
-                            style = OrionType.rowTitle.copy(fontSize = 12.5.sp),
+        val room = constraints.maxWidth
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
+            androidx.compose.ui.layout.Layout(content = {
+                for (r in 0..rows.size) Box(Modifier.background(when {
+                    r == 0 -> OrionColors.surface2.copy(alpha = .85f)
+                    r % 2 == 0 -> OrionColors.surface2.copy(alpha = .25f)
+                    else -> Color.Transparent
+                }))
+                for (r in 0..rows.size) for (c in 0 until colCount) {
+                    val cell = (if (r == 0) headers else rows[r - 1]).getOrElse(c) { "" }
+                    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        TranscriptText(
+                            rememberedInlineText(cell, onOpenTarget),
+                            style = if (r == 0) OrionType.rowTitle.copy(fontSize = 12.5.sp)
+                                else OrionType.body.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                             color = OrionColors.label,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-            }
-            rows.forEachIndexed { idx, row ->
-                HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
-                Row(Modifier.background(if (idx % 2 == 1) OrionColors.surface2.copy(alpha = .25f) else Color.Transparent)) {
-                    for (c in 0 until colCount) {
-                        val cell = row.getOrElse(c) { "" }
-                        Box(Modifier.widthIn(min = 96.dp, max = 220.dp).padding(horizontal = 10.dp, vertical = 7.dp)) {
-                            Text(
-                                richInlineText(cell, onOpenTarget),
-                                style = OrionType.body.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
-                                color = OrionColors.label,
-                            )
+            }) { measurables, _ ->
+                val lines = rows.size + 1
+                val cells = measurables.drop(lines)
+                val narrow = 64.dp.roundToPx()
+                val wide = 240.dp.roundToPx()
+                // Every row shares one width per column, and a small table fills the card.
+                val widths = IntArray(colCount) { c ->
+                    (0 until lines).maxOf { r -> cells[r * colCount + c].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
+                        .coerceIn(narrow, wide)
+                }
+                val spare = room - widths.sum()
+                if (spare > 0) for (c in widths.indices) widths[c] += spare / colCount + if (c < spare % colCount) 1 else 0
+                val placed = cells.mapIndexed { i, cell ->
+                    cell.measure(androidx.compose.ui.unit.Constraints.fixedWidth(widths[i % colCount]))
+                }
+                val heights = IntArray(lines) { r -> (0 until colCount).maxOf { c -> placed[r * colCount + c].height } }
+                val total = widths.sum()
+                val bands = measurables.take(lines).mapIndexed { r, band ->
+                    band.measure(androidx.compose.ui.unit.Constraints.fixed(total, heights[r]))
+                }
+                layout(total, heights.sum()) {
+                    var y = 0
+                    for (r in 0 until lines) {
+                        bands[r].place(0, y)
+                        var x = 0
+                        for (c in 0 until colCount) {
+                            placed[r * colCount + c].placeRelative(x, y)
+                            x += widths[c]
                         }
+                        y += heights[r]
                     }
                 }
             }
@@ -350,15 +391,7 @@ private fun MarkdownTableCard(
 
 @Composable
 private fun InlineMarkdownImage(file: File, alt: String, onClick: () -> Unit) {
-    val bitmap = remember(file.path, file.lastModified()) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.path, opts)
-            var sample = 1
-            while (opts.outWidth / sample > 1200 || opts.outHeight / sample > 1200) sample *= 2
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-        }.getOrNull()
-    }
+    val bitmap = rememberChatImage(file, 1200)
     if (bitmap != null) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -382,11 +415,11 @@ internal fun MarkdownCodeWell(language: String, code: String, onCopy: () -> Unit
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF14151A))
+            .background(OrionColors.bg)
             .border(.5.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(14.dp)),
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF1C1D24)).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().background(OrionColors.surface2).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(language.ifBlank { "code" }.lowercase(), Modifier.weight(1f),
@@ -405,7 +438,7 @@ internal fun MarkdownCodeWell(language: String, code: String, onCopy: () -> Unit
             }
         }
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
-            Text(code, style = OrionType.code.copy(fontSize = 13.sp, lineHeight = 19.sp, color = Color(0xFFE5E7EB)))
+            TranscriptText(AnnotatedString(code), style = OrionType.code.copy(fontSize = 13.sp, lineHeight = 19.sp, color = OrionColors.label))
         }
     }
 }

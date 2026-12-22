@@ -9,7 +9,11 @@ import sys
 import time
 
 
-def request(operation, reference=None, extra=None):
+# Set with --project. Only Orion's own assistant may work outside its folder.
+PROJECT = ""
+
+
+def request(operation, reference=None, extra=None, timeout=15):
     packet = {
         "version": 1,
         "scope": os.environ["ORION_HOST_SCOPE"],
@@ -17,22 +21,24 @@ def request(operation, reference=None, extra=None):
     }
     if reference is not None:
         packet["reference"] = reference
+    if PROJECT:
+        packet["project"] = PROJECT
     if extra:
         packet.update(extra)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
-        channel.settimeout(15)
+        channel.settimeout(timeout)
         channel.connect("\0" + os.environ["ORION_HOST_SOCKET"])
         channel.sendall(json.dumps(packet).encode() + b"\n")
         with channel.makefile("rb") as reply:
-            return json.loads(reply.readline(65536))
+            return json.loads(reply.readline(262144))
 
 
-def wait_for_job(job_id):
+def wait_for_job(job_id, operation="jobs.status"):
     deadline = time.monotonic() + 900
     previous = None
     result = {}
     while time.monotonic() < deadline:
-        result = request("jobs.status", job_id)
+        result = request(operation, job_id)
         if not result.get("ok") or not result.get("active"):
             break
         summary = result.get("summary")
@@ -70,15 +76,269 @@ def run_git_command(argv):
         return 1
 
 
+def run_screenshot_command(argv):
+    sc_parser = argparse.ArgumentParser(prog="orionctl screenshot", add_help=True)
+    sc_parser.add_argument("--target", default="app", choices=["app", "preview", "desktop"], help="Surface to capture")
+    sc_parser.add_argument("--url", help="Optional localhost or HTTPS URL to open in Orion Preview before capturing")
+    sc_parser.add_argument("--out", help="Workspace-relative PNG output path")
+    ns = sc_parser.parse_args(argv)
+    extra = {"target": ns.target}
+    if ns.url:
+        extra["url"] = ns.url
+    if ns.out:
+        extra["out"] = ns.out
+    try:
+        result = request("screenshot", reference=ns.target, extra=extra)
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion screenshot failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+def run_window_open(argv):
+    if not argv:
+        print("Usage: orionctl window.open <preview|browser|files|editor|git|taskmanager|desktop> [url-or-path]", file=sys.stderr)
+        return 1
+    kind = argv[0]
+    arg = argv[1] if len(argv) > 1 else ""
+    try:
+        result = request("window.open", reference=kind, extra={"arg": arg} if arg else None)
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion window.open failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+def run_app_command(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        argv = ["help"]
+    try:
+        # The owner may have to answer a question first.
+        result = request("app", extra={"args": argv}, timeout=300)
+        print(json.dumps(result, indent=1, ensure_ascii=False))
+        return 0 if result.get("ok") else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion app request failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+def run_browser_command(argv):
+    parser = argparse.ArgumentParser(prog="orionctl browser", description="Use Orion's browser in this project.")
+    actions = parser.add_subparsers(dest="action", required=True)
+
+    def add(name, help_text):
+        command = actions.add_parser(name, help=help_text)
+        if name not in ("open", "tabs"):
+            command.add_argument("--tab", default="", help="Tab ID from 'browser tabs'. Default: the last one used")
+        return command
+
+    page = add("open", "Load a page in the background and read it")
+    page.add_argument("text", metavar="URL")
+    page.add_argument("--show", action="store_true", help="Bring the tab in front of the user")
+    add("tabs", "List this project's tabs")
+    add("read", "Page text and numbered elements").add_argument("--from", dest="start", type=int, default=0, help="Text offset, from 'next'")
+    add("click", "Click an element").add_argument("ref")
+    field = add("type", "Replace the text of a field, or choose an option")
+    field.add_argument("ref")
+    field.add_argument("text")
+    field.add_argument("--enter", action="store_true", help="Press Enter afterwards")
+    add("scroll", "Scroll one screen").add_argument("text", nargs="?", default="down", choices=("up", "down"))
+    wait = add("wait", "Wait until the page shows some words")
+    wait.add_argument("text")
+    wait.add_argument("--seconds", type=int, default=15)
+    for name in ("back", "forward", "reload", "show", "close", "console"):
+        add(name, name.capitalize())
+    add("screenshot", "Save a picture of the page").add_argument("--out", default="", help="New workspace-relative PNG path")
+    add("js", "Run a script on a local development page").add_argument("text", metavar="CODE")
+    args = parser.parse_args(argv)
+    extra = {key: value for key, value in vars(args).items() if key not in ("action", "start") and value not in ("", False, None)}
+    if getattr(args, "start", 0):
+        extra["from"] = args.start
+    try:
+        # The user may have to answer a question first.
+        result = request("browser", args.action, extra, timeout=300)
+        print(json.dumps(result, indent=1, ensure_ascii=False))
+        return 0 if result.get("ok") else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion browser request failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+def run_blender_command(argv):
+    parser = argparse.ArgumentParser(prog="orionctl blender", description="Control the Orion Blender companion.")
+    commands = parser.add_subparsers(dest="action", required=True)
+    status = commands.add_parser("status", help="Check the companion or a Blender job")
+    status.add_argument("job", nargs="?", help="Blender job ID from this workspace")
+    commands.add_parser("open", help="Open the native Blender window")
+    inspect = commands.add_parser("inspect", help="Inspect the live Blender scene and graphics backend")
+    inspect.add_argument("--wait", action="store_true", help="Wait for the inspection result")
+    run = commands.add_parser("run", help="Run a workspace Python script in Blender")
+    run.add_argument("script", help="Workspace-relative .py file")
+    run.add_argument("--wait", action="store_true", help="Wait for Blender to finish")
+    run.add_argument("--out", help="Wait and fetch outputs into a new workspace-relative directory")
+    fetch = commands.add_parser("fetch", help="Copy outputs from a completed Blender job into the workspace")
+    fetch.add_argument("job", help="Blender job ID from this workspace")
+    fetch.add_argument("--out", help="New workspace-relative directory, defaults to .orion/blender/JOB")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "status":
+            result = request("blender.job", args.job) if args.job else request("blender", "status")
+        elif args.action == "open":
+            result = request("blender", "open")
+        elif args.action == "fetch":
+            result = request("blender.fetch", args.job, {"out": args.out or ""}, timeout=180)
+        else:
+            script = args.script if args.action == "run" else None
+            out = args.out if args.action == "run" else None
+            result = request("blender." + args.action, script)
+            job = result.get("job")
+            if result.get("ok") and job and (args.wait or out):
+                result = wait_for_job(job, "blender.job")
+                if out and result.get("success") and not result.get("waitExpired"):
+                    artifacts = request("blender.fetch", job, {"out": out}, timeout=180)
+                    if artifacts.get("ok"):
+                        result.update(output=artifacts.get("path"), files=artifacts.get("artifacts", []))
+                    else:
+                        result.update(ok=False, error=artifacts.get("error", "Could not copy Blender output files."))
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") and not result.get("waitExpired") and (result.get("active") or result.get("success", True)) else 1
+    except (OSError, KeyError, ValueError) as error:
+        print("Orion Blender request failed: " + str(error), file=sys.stderr)
+        return 1
+
+
+# Opt-in stdio client for the same local, project-scoped socket. It never inherits
+# an owner grant. Keep tool names and arguments independent of the raw packet.
+MCP_QUERIES = {
+    "orion_resources": ("system.status", "Read resource limits, available RAM, CPU count and heat."),
+    "orion_workspace": ("workspace.status", "Read windows and job states for this workspace."),
+    "orion_jobs": ("jobs.list", "List recent jobs in this workspace."),
+    "orion_windows": ("window.list", "List workspace window handles and layout revisions."),
+    "orion_doctor": ("doctor", "Inspect project tooling and prerequisites."),
+}
+
+
+def serve_stdio(reader, writer):
+    state = "new"
+    for raw in reader:
+        try:
+            if len(raw) > 65536:
+                raise ValueError()
+            msg = json.loads(raw)
+        except (ValueError, RecursionError):
+            print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Bad JSON"}}),
+                  file=writer, flush=True)
+            continue
+        valid = isinstance(msg, dict) and msg.get("jsonrpc") == "2.0" and isinstance(msg.get("method"), str)
+        method = msg.get("method") if valid else None
+        if valid and "id" not in msg:
+            if method == "notifications/initialized" and state == "starting":
+                state = "ready"
+            continue
+        ident = msg.get("id") if valid else None
+        reply = {"jsonrpc": "2.0", "id": ident if type(ident) in (int, str) else None}
+        if reply["id"] is None:
+            reply["error"] = {"code": -32600, "message": "Invalid request"}
+        elif method == "initialize" and state == "new":
+            state = "starting"
+            reply["result"] = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+                               "serverInfo": {"name": "orionctl", "version": "1.0"}}
+        elif method == "ping":
+            reply["result"] = {}
+        elif state != "ready":
+            reply["error"] = {"code": -32002, "message": "Initialize first"}
+        elif method == "tools/list":
+            reply["result"] = {"tools": [
+                {"name": name, "description": description, "annotations": {"readOnlyHint": True},
+                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}}
+                for name, (_, description) in MCP_QUERIES.items()]}
+        elif method == "tools/call":
+            params = msg.get("params")
+            name = params.get("name") if isinstance(params, dict) else None
+            if not isinstance(name, str) or name not in MCP_QUERIES or params.get("arguments", {}) != {}:
+                reply["error"] = {"code": -32602, "message": "Unknown tool or arguments"}
+            else:
+                try:
+                    data = request(MCP_QUERIES[name][0])
+                except (OSError, KeyError, ValueError):
+                    data = {"ok": False, "error": "Workspace unavailable"}
+                reply["result"] = {"content": [{"type": "text", "text": json.dumps(data)}],
+                                   "isError": not data.get("ok", False)}
+        else:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        print(json.dumps(reply), file=writer, flush=True)
+    return 0
+
+
 def main():
+    global PROJECT
+    if len(sys.argv) >= 3 and sys.argv[1] == "--project":
+        PROJECT = sys.argv[2]
+        del sys.argv[1:3]
+    if len(sys.argv) >= 2 and sys.argv[1] == "app":
+        return run_app_command(sys.argv[2:])
+    if sys.argv[1:] == ["mcp"]:
+        return serve_stdio(sys.stdin, sys.stdout)
     if len(sys.argv) >= 2 and sys.argv[1] == "git":
         return run_git_command(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "screenshot":
+        return run_screenshot_command(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] in ("window.focus", "window.minimize", "window.restore"):
+        if len(sys.argv) != 3 or not sys.argv[2].strip():
+            print("Usage: orionctl " + sys.argv[1] + " WINDOW_ID", file=sys.stderr)
+            return 2
+    if len(sys.argv) >= 2 and sys.argv[1] in ("window.adjust", "window.split", "window.swap", "window.unsplit"):
+        import re
+        operation = sys.argv[1]
+        split = operation != "window.adjust"
+        parser = argparse.ArgumentParser(prog="orionctl " + operation)
+        parser.add_argument("window_id")
+        parser.add_argument("--revision", required=split, help="Require unchanged geometry from window.list")
+        if operation == "window.split":
+            parser.add_argument("percent", type=int, help="Share of the top or left pane")
+        elif not split:
+            parser.add_argument("direction", choices=("left", "right", "up", "down", "wider", "narrower", "taller", "shorter"))
+            parser.add_argument("pixels", type=int)
+        args = parser.parse_args(sys.argv[2:])
+        if not args.window_id.strip():
+            parser.error("use a window ID from window.list")
+        extra = {}
+        if operation == "window.split":
+            if not 1 <= args.percent <= 99:
+                parser.error("percent must be between 1 and 99")
+            extra = {"firstPercent": args.percent}
+        elif not split:
+            if not 1 <= args.pixels <= 100000:
+                parser.error("pixels must be between 1 and 100000")
+            extra = {"direction": args.direction, "amount": args.pixels}
+        if args.revision is not None:
+            prefix = "s1_" if split else "g1_"
+            if not re.fullmatch(prefix + r"[A-Za-z0-9_-]{43}", args.revision):
+                parser.error("use a revision from window.list")
+            extra["revision"] = args.revision
+        try:
+            result = request(operation, reference=args.window_id, extra=extra)
+        except (OSError, KeyError, ValueError) as error:
+            print("Window change unconfirmed. Check window.list before retrying. " + str(error), file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2))
+        if not result.get("ok"):
+            return 1
+        return 0 if result.get("layoutVerified") is True else 3
+    if len(sys.argv) >= 2 and sys.argv[1] == "window.open":
+        return run_window_open(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "browser":
+        return run_browser_command(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "blender":
+        return run_blender_command(sys.argv[2:])
 
     parser = argparse.ArgumentParser(
         description="Run Android-side actions for the current Orion workspace. Start with capabilities."
     )
-    parser.add_argument("operation", help="For example capabilities, android.build, git.accounts, git.use, or jobs.status")
-    parser.add_argument("reference", nargs="?", help="Job, artifact ID, or Git account when required")
+    parser.add_argument("operation", help="For example doctor, capabilities, android.build, blender status, blender open, or jobs.status")
+    parser.add_argument("reference", nargs="?", help="Relative directory for doctor, subcommand, job, artifact ID, or Git account")
     parser.add_argument("--wait", action="store_true", help="Wait for a returned job and print its result")
     args = parser.parse_args()
     try:

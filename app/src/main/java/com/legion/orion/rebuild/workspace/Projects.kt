@@ -60,7 +60,22 @@ class Projects(private val context: Context) {
         }.filter { it.root.isDirectory }
     }
 
-    suspend fun create(name: String, starter: Starter, initialize: suspend (Project) -> Unit): Project {
+    suspend fun create(name: String, starter: Starter, initialize: suspend (Project) -> Unit): Project =
+        createWithCommands(name, starter) { project ->
+            initialize(project)
+            if (starter == Starter.Native) ProjectCommands("make", "./hello") else null
+        }
+
+    internal suspend fun restore(name: String, uri: Uri, password: CharArray): Project =
+        createWithCommands(name, Starter.Empty) { target ->
+            requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                ProjectBackup.restore(target.root, password, input)
+            }
+        }
+
+    private suspend fun createWithCommands(
+        name: String, starter: Starter, initialize: suspend (Project) -> ProjectCommands?,
+    ): Project {
         val label = name.trim().ifBlank { error("Enter a project name.") }
         require(label.length <= 80) { "Use a project name of at most 80 characters." }
         val project = UUID.randomUUID().toString().let { Project(it, label, File(storage, it)) }
@@ -79,15 +94,15 @@ class Projects(private val context: Context) {
                 Starter.Native -> copyAssets("starters/native", project.root)
                 Starter.Empty -> Unit
             }
-            initialize(project)
+            val commands = initialize(project)
             val records = JSONArray()
             for (item in list() + project) {
                 records.put(JSONObject().put("id", item.id).put("name", item.name))
             }
             val edit = preferences.edit().putString("projects", records.toString())
-            if (starter == Starter.Native) {
-                edit.putString("build:${project.id}", "make")
-                    .putString("run:${project.id}", "./hello")
+            if (commands != null) {
+                edit.putString("build:" + project.id, commands.build)
+                    .putString("run:" + project.id, commands.run)
             }
             check(edit.commit()) {
                 "Could not save the new project."
@@ -374,21 +389,10 @@ class Projects(private val context: Context) {
         }
     }
 
-    suspend fun exportArchive(project: Project, uri: Uri) {
-        val execution = currentCoroutineContext()
-        val root = project.root.toPath()
+    suspend fun exportArchive(project: Project, uri: Uri): Int {
+        require(project.id != DRIVE_ID) { "Choose a project folder before sharing source." }
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("Could not open the destination.")
-        ZipOutputStream(output.buffered()).use { archive ->
-            Files.walk(root).use { entries ->
-                entries.filter {
-                    Files.isRegularFile(it, NOFOLLOW_LINKS) && root.relativize(it).none { part -> part.toString() == ".git" }
-                }.forEach { file ->
-                    archive.putNextEntry(ZipEntry(root.relativize(file).toString()))
-                    Files.newInputStream(file).use { copyArchiveData(it, archive, execution) }
-                    archive.closeEntry()
-                }
-            }
-        }
+        return SourceArchive.write(project.root.toPath(), output)
     }
 
     private fun copyArchiveData(input: InputStream, output: OutputStream, execution: CoroutineContext) {

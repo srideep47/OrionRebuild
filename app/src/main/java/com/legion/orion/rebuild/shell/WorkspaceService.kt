@@ -15,7 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class WorkspaceService : Service() {
@@ -41,10 +41,10 @@ class WorkspaceService : Service() {
         showForegroundJobs(store.snapshot().jobs.filter { it.active })
         observer?.cancel()
         observer = scope.launch {
-            store.state.map { state ->
-                state.jobs.filter { it.active } to state.requiresWakeLock
-            }.distinctUntilChanged().collect { (jobs, needsWakeLock) ->
-                if (jobs.isEmpty()) {
+            combine(store.state, store.signingIn, store.liveCall) { state, login, call ->
+                Triple(state.jobs.filter { it.active }, state.requiresWakeLock || call != null, login to call)
+            }.distinctUntilChanged().collect { (jobs, needsWakeLock, other) ->
+                if (jobs.isEmpty() && other.first == null && other.second == null) {
                     setCpuAwake(false)
                     if (stopSelfResult(lastStart)) stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
@@ -58,8 +58,11 @@ class WorkspaceService : Service() {
     }
 
     private fun showForegroundJobs(jobs: List<ShellJob>) {
-        val notification = store.alerts.ongoing(jobs)
-        val serviceType = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val notification = store.alerts.ongoing(jobs, store.signingIn.value != null, store.liveCall.value)
+        val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val microphone = store.liveCall.value != null && Build.VERSION.SDK_INT >= 30 &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val serviceType = if (microphone) base or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else base
         ServiceCompat.startForeground(this, WorkNotifications.ONGOING_ID, notification, serviceType)
     }
 

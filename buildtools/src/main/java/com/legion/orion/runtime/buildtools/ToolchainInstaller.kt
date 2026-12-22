@@ -17,7 +17,7 @@ import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 /**
  * Acquires and extracts the on-device Android build toolchain. Components are `.tar.xz` archives
  * sourced from one of three places (see [Component.source]): a bundled APK asset (`asset:` — the
- * default self-contained path), a local file (an `adb push`ed archive), or an http(s) URL.
+ * default self-contained path or a verified compact-build pack), a local file, or an http(s) URL.
  *
  * We stream source → XZ → tar entirely in pure JVM (commons-compress + tukaani), preserving exec bits
  * and symlinks, so no shell/`tar`/`xz` binary is needed before the toolchain exists. The bundled JDK
@@ -28,7 +28,18 @@ class ToolchainInstaller(
     private val assets: AssetManager? = null,
 ) {
 
-    private val http = OkHttpClient()
+    private val http by lazy { OkHttpClient() }
+    private val runtimeAssets by lazy { assets?.let { RuntimeAssets(it, checkNotNull(toolchain.root.parentFile)) } }
+    val compactBuild: Boolean get() = runtimeAssets?.compactBuild == true
+
+    fun hasBundledOrStaged(): Boolean = runtimeAssets?.let { source ->
+        assetComponents().all { source.hasBundledOrStaged(it.source.removePrefix("asset:")) }
+    } == true
+
+    fun hasInstalledKit(): Boolean = assetComponents().all { component ->
+        File(toolchain.root, component.sentinel).isFile &&
+            !File(toolchain.root, "${component.sentinel}.installing").exists()
+    }
 
     data class Component(
         val name: String,
@@ -78,8 +89,8 @@ class ToolchainInstaller(
     /** Opens a bundled asset (`asset:path`), an http(s) URL, or a local file path as a stream. */
     private inline fun <R> openSource(source: String, block: (InputStream) -> R): R = when {
         source.startsWith("asset:") -> {
-            val am = assets ?: error("no AssetManager for $source")
-            am.open(source.removePrefix("asset:")).use(block)
+            val resolver = runtimeAssets ?: error("no AssetManager for $source")
+            resolver.open(source.removePrefix("asset:")).use(block)
         }
         source.startsWith("http") ->
             http.newCall(Request.Builder().url(source).build()).execute().use { resp ->

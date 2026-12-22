@@ -1,5 +1,6 @@
 package com.legion.orion.rebuild.ui.shell
 
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.Rect
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.Canvas
@@ -14,12 +15,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,8 +44,9 @@ internal typealias LaunchTool = (WindowType, String?, String?, Boolean) -> Unit
 
 internal fun List<Project>.nameOf(id: String?) = firstOrNull { it.id == id }?.name ?: "No project"
 internal fun List<Project>.tileColor(id: String?): Color {
-    val index = indexOfFirst { it.id == id }
-    return if (index < 0) OrionColors.surface4 else OrionColors.projectColors[index % OrionColors.projectColors.size]
+    // The colour belongs to the project, not to its position, so it never changes as the list reorders.
+    return if (id == null || id == com.legion.orion.rebuild.workspace.DRIVE_ID || none { it.id == id }) OrionColors.surface4
+    else OrionColors.projectColors[Math.floorMod(id.hashCode(), OrionColors.projectColors.size)]
 }
 
 @Composable
@@ -62,6 +68,7 @@ internal fun WindowType.icon(): ImageVector = when (this) {
     WindowType.Preview -> OrionIcons.Play
     WindowType.Terminal -> OrionIcons.Terminal
     WindowType.TaskManager -> OrionIcons.Activity
+    WindowType.AgentApp -> OrionIcons.Chat
 }
 
 internal val ShellState.openWindows get() = windows.filter { it.open }
@@ -74,11 +81,13 @@ internal val ShellWindow.displayTitle: String get() {
     if (ui.containsKey(LINUX_APP_ID)) return title
     val detail = when (type) {
         WindowType.Files -> ui["directory"]?.trim('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
-        WindowType.Editor -> ui["document"]?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+        WindowType.Editor -> ui["document"]?.substringAfterLast('/')?.ifBlank { "Editor" }
         WindowType.Browser, WindowType.Preview -> ui["url"]?.substringAfter("://")?.substringBefore('/')?.takeIf { it.isNotEmpty() }
+        // A session goes by what was asked, so three Codex windows read differently.
+        WindowType.Agent -> sessionTitle.takeIf { isSession && ui["provider"] != "Orion" && !isAssistantWindow && it != "New session" }
         else -> null
     } ?: return title
-    return if (type == WindowType.Editor) detail else "${type.label} · $detail"
+    return if (type == WindowType.Editor || type == WindowType.Agent) detail else "${type.label} · $detail"
 }
 internal fun ShellState.jobFor(w: ShellWindow): ShellJob? {
     val linked = jobs.filter { it.windowId == w.id || it.id in w.jobIds }
@@ -96,7 +105,7 @@ internal val ShellJob.priority: Int get() = when (state) {
 }
 /** A job the user still has to act on: it is waiting for input, or it failed and has not been looked at yet. */
 internal val ShellJob.unresolved: Boolean get() =
-    state == OrionJobState.NeedsYou || (state == OrionJobState.Failed && !seen)
+    state == OrionJobState.NeedsYou || (!seen && (state == OrionJobState.Failed || state == OrionJobState.Interrupted))
 
 /** The single attention list shared by the shelf capsule, Home, Activity and Overview. */
 internal val ShellState.attention get() = jobs.filter { it.unresolved }
@@ -120,7 +129,8 @@ internal fun ShellJob.age(now: Long = System.currentTimeMillis()): String {
 /** Only jobs Orion can start again with the same command offer Restart or Re-run. */
 internal val ShellJob.restartable: Boolean get() = when (kind) {
     JobKind.Build -> details.containsKey("action")
-    JobKind.Terminal, JobKind.Agent, JobKind.Server -> true
+    JobKind.Agent -> details["setup"] != "true" && com.legion.orion.rebuild.ui.Agent.entries.any { it.name == details["provider"] }
+    JobKind.Terminal, JobKind.Server -> true
     else -> false
 }
 
@@ -181,38 +191,88 @@ internal fun agentColor(agent: Agent): Color = when (agent) {
     Agent.Claude -> Color(0xFFD97757)
     Agent.Codex -> Color.White
     Agent.Antigravity -> Color(0xFF8AB4F8)
-    Agent.Gemini -> Color(0xFFC58AF9)
     Agent.Grok -> Color(0xFFAEAEB2)
 }
 
 @Composable
 internal fun AssistantOrb(size: Int) {
     Canvas(Modifier.size(size.dp)) {
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF64D2FF), Color(0xFF0A84FF), Color(0xFF5E5CE6), Color(0xFFBF5AF2)),
-            center = Offset(this.size.width * .3f, this.size.height * .3f), radius = this.size.width))
-    }
-}
-
-@Composable
-internal fun HomeWallpaper(modifier: Modifier, switcher: Boolean = false) {
-    Canvas(modifier) {
-        drawRect(Color(0xFF04050B))
-        fun glow(x: Float, y: Float, rx: Float, ry: Float, color: Color, stop: Float) {
-            val origin = Offset(size.width * x, size.height * y)
-            val radius = size.width * rx * stop
-            scale(1f, size.height * ry * stop / radius, origin) {
-                drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), origin, radius), radius, origin)
-            }
+        val d = this.size.minDimension
+        drawCircle(Brush.radialGradient(listOf(Color(0xFFD9FAFF), Color(0xFF61C4FC), Color(0xFF6C74F6),
+            Color(0xFF382E84)), center = Offset(d * .35f, d * .24f), radius = d * .72f), d * .37f)
+        rotate(-32f) {
+            drawArc(Color(0xFFE1F4FF), -25f, 225f, false, Offset(0f, d * .355f),
+                Size(d, d * .29f), style = Stroke(d * .049f))
+            drawCircle(Color.White, d * .055f, Offset(.92f * d, .34f * d))
         }
-        if (!switcher) glow(.08f, .96f, .80f, .45f, Color(0xFF0B3A4C), .60f)
-        glow(.95f, .62f, .90f, .55f, Color(0xFF3A1A5C), .62f)
-        glow(.15f, .08f, 1.20f, .60f, Color(0xFF1F2A63), .60f)
-        if (switcher) drawRect(Color.Black.copy(alpha = .5f))
     }
 }
 
+/** Fills the area and goes on behind the status bar, the navigation bar and the camera cutout around it. */
 @Composable
+internal fun Modifier.behindBars(color: Color): Modifier {
+    val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    return drawBehind {
+        val left = edges.getLeft(this, layoutDirection).toFloat()
+        val top = edges.getTop(this).toFloat()
+        drawRect(color, Offset(-left, -top), androidx.compose.ui.geometry.Size(
+            size.width + left + edges.getRight(this, layoutDirection), size.height + top + edges.getBottom(this)))
+    }
+}
+
+// A single cached sky. No wallpaper bitmaps, clocks, or continuously running animations.
+@Composable
+internal fun HomeWallpaper(modifier: Modifier, switcher: Boolean = false, covered: () -> Float = { 0f }) {
+    val edges = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    Spacer(modifier.drawWithCache {
+        // The desktop is laid out inside the system bars, but its sky goes on behind them.
+        val left = edges.getLeft(this, layoutDirection).toFloat()
+        val top = edges.getTop(this).toFloat()
+        val corner = Offset(-left, -top)
+        val full = androidx.compose.ui.geometry.Size(size.width + left + edges.getRight(this, layoutDirection), size.height + top + edges.getBottom(this))
+        val w = size.width
+        val h = size.height
+        val sky = Brush.linearGradient(listOf(Color(0xFF142345), Color(0xFF090F22), Color(0xFF231B43)),
+            Offset.Zero, Offset(w * .8f, h))
+        val horizon = Offset(w * .76f, h * .775f)
+        val radius = maxOf(w * 1.45f, h)
+        val center = horizon + Offset(0f, radius)
+        val light = Brush.radialGradient(listOf(Color(0xCC779BFF), Color(0x664F62D7), Color.Transparent),
+            horizon, (h * .34f).coerceAtLeast(1f))
+        val planet = Brush.radialGradient(
+            0f to Color(0xFF080E1D), .93f to Color(0xFF0A1123), .988f to Color(0xFF192955),
+            .998f to Color(0xFF4779CB), 1f to Color(0xFFAFE3FF), center = center, radius = radius.coerceAtLeast(1f))
+        val random = kotlin.random.Random(47)
+        val stars = List(95) { Offset(random.nextFloat() * w, random.nextFloat() * h) }
+        onDrawBehind {
+            drawRect(sky, corner, full)
+            drawRect(light, corner, full)
+            stars.forEachIndexed { i, star ->
+                drawCircle(Color.White.copy(alpha = if (i % 7 == 0) .48f else .19f),
+                    if (i % 7 == 0) .85.dp.toPx() else .5.dp.toPx(), star)
+            }
+            drawCircle(planet, radius, center)
+            // A full-screen window has its own colour up there.
+            val hidden = covered()
+            if (hidden > 0f) drawRect(OrionColors.bg, corner, full.copy(height = top), alpha = hidden)
+            if (switcher) drawRect(Color.Black.copy(alpha = .5f))
+        }
+    })
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun rememberKeyboardVisible(): Boolean {
+    // Where the keyboard is going, not where it is, so screens change once per opening and not once per frame.
+    val target = WindowInsets.imeAnimationTarget
+    val density = LocalDensity.current
+    val reported by remember(target, density) { derivedStateOf { target.getBottom(density) > 0 } }
+    return if (android.os.Build.VERSION.SDK_INT >= 30) reported else reported || rememberKeyboardResize()
+}
+
+/** Older Android versions can shrink the window without reporting the keyboard. */
+@Composable
+private fun rememberKeyboardResize(): Boolean {
     val view = LocalView.current
     var visible by remember { mutableStateOf(false) }
     DisposableEffect(view) {
@@ -226,25 +286,4 @@ internal fun rememberKeyboardVisible(): Boolean {
         onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
     }
     return visible
-}
-
-@Composable
-internal fun AgentPickerSheet(projectName: String, current: Agent?, running: Set<Agent>, dismiss: () -> Unit,
-                              pick: (Agent) -> Unit, setup: () -> Unit) {
-    OrionSheet("Switch or open AI agent", dismiss, subtitle = "in $projectName") {
-        ListCard(color = OrionColors.surface2) {
-            listOf(Agent.Claude, Agent.Codex, Agent.Antigravity, Agent.Gemini, Agent.Grok).forEach { agent ->
-                OrionRow(agent.label.removeSuffix(" CLI"),
-                    leading = {
-                        Box(Modifier.size(34.dp).background(agentColor(agent), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                            Text(agentMonogram(agent.name), style = OrionType.rowTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = Color.Black)
-                        }
-                    },
-                    value = when { agent == current -> "Current"; agent in running -> "Open"; else -> null },
-                    onClick = { pick(agent) })
-            }
-        }
-        ShellText("Each agent needs its own sign-in once.", Modifier.padding(horizontal = 4.dp), size = 13, lines = 2)
-        PillButton("Set up or sign in to agents", setup)
-    }
 }

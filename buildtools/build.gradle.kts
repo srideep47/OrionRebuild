@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val slimRuntime = providers.gradleProperty("orion.slimRuntime").map { it.toBooleanStrict() }.orElse(false).get()
+
+if (slimRuntime) layout.buildDirectory.set(layout.projectDirectory.dir("build/slim-runtime"))
+
 android {
     namespace = "com.legion.orion.runtime.buildtools"
     compileSdk = 35
@@ -12,6 +16,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    if (slimRuntime) sourceSets.getByName("main").assets.setSrcDirs(emptyList<String>())
 }
 
 dependencies {

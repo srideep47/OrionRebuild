@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,7 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.legion.orion.rebuild.ui.theme.OrionActivitySpinner
 import com.legion.orion.rebuild.ui.theme.OrionColors
+import com.legion.orion.rebuild.ui.theme.OrionDivider
 import com.legion.orion.rebuild.ui.theme.OrionIcons
 import com.legion.orion.rebuild.ui.theme.OrionType
 import com.legion.orion.rebuild.ui.theme.PillButton
@@ -145,7 +145,7 @@ internal fun SpreadsheetDocumentViewer(
                             }
                         }
                     }
-                    HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
+                    OrionDivider()
                 }
             }
         }
@@ -218,7 +218,7 @@ internal fun BinaryDocxLoader(file: File, onOpenExternal: () -> Unit) {
                             .horizontalScroll(rememberScrollState())) {
                             Column {
                                 block.rows.forEachIndexed { rIdx, r ->
-                                    if (rIdx > 0) HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
+                                    if (rIdx > 0) OrionDivider()
                                     Row(Modifier.background(if (rIdx == 0) OrionColors.surface2 else Color.Transparent)) {
                                         for (c in 0 until cols) {
                                             Box(Modifier.widthIn(min = 96.dp, max = 220.dp).padding(8.dp)) {
@@ -333,14 +333,14 @@ internal fun PdfDocumentViewer(file: File, onOpenExternal: () -> Unit) {
         }
         Box(
             Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF202127))
+                .background(OrionColors.surface2)
                 .verticalScroll(rememberScrollState())
                 .horizontalScroll(rememberScrollState())
                 .padding(10.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             val bmp = bitmap
-            if (bmp == null) CircularProgressIndicator(Modifier.padding(24.dp), color = OrionColors.accentText)
+            if (bmp == null) OrionActivitySpinner(Modifier.padding(24.dp), size = 22.dp, color = OrionColors.accentText)
             else Image(bmp.asImageBitmap(), "PDF page ${pageIndex + 1}", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.FillWidth)
         }
     }
@@ -373,7 +373,7 @@ internal fun ImageDocumentViewer(file: File) {
         }
         Box(
             Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF111216))
+                .background(OrionColors.bg)
                 .border(.5.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(14.dp))
                 .verticalScroll(rememberScrollState())
                 .horizontalScroll(rememberScrollState()),
@@ -467,7 +467,7 @@ internal fun BinaryFileSummaryView(
 private fun ViewerLoadingBox(label: String) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = OrionColors.accentText, strokeWidth = 2.dp)
+            OrionActivitySpinner(size = 22.dp, color = OrionColors.accentText)
             Text(label, style = OrionType.secondary)
         }
     }

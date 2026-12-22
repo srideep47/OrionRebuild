@@ -30,6 +30,26 @@ If these assets are already present in your checkout, run the Gradle command dir
 
 Open Orion Rebuild and create an Android app project. Use the Build screen to produce the starter APK. Android controls installation and may require the device owner's approval. A second C project lets you check independent files, Git status, terminal sessions, and agent history.
 
+### Compact developer build
+
+The default build above includes Ubuntu, the Android build kit, and the VM runtime. For a smaller debug APK, use the compact build. It includes Ubuntu and tools such as the terminal, editor, Git, and AI agent setup. Android builds and virtual machines use matching runtime packs.
+
+With the runtime assets restored in the checkout, build the compact APK and create the packs you want to install.
+
+```powershell
+.\gradlew.bat :app:assembleDebug -Porion.slimRuntime=true
+adb -s DEVICE_SERIAL install -r app/build/slim-runtime/outputs/apk/debug/app-debug.apk
+python tools/runtime_packs.py create android-kit app/build/orion-android-kit-v1.zip
+python tools/runtime_packs.py create vm app/build/orion-vm-v1.zip
+```
+
+Stage either pack on the debuggable Orion installation before opening that feature. If Orion is already open, retry setup after staging the Android kit. The stage command checks the pack and transferred files against this checkout’s pinned SHA-256 hashes. The app verifies each staged archive against its embedded lock before unpacking it.
+
+```powershell
+python tools/runtime_packs.py stage app/build/orion-android-kit-v1.zip --serial DEVICE_SERIAL
+python tools/runtime_packs.py stage app/build/orion-vm-v1.zip --serial DEVICE_SERIAL
+```
+
 ## Runtime details
 
 `:app` manages projects, Compose screens, and the Ubuntu and Debian launchers. `:terminal` contains the PTY and local xterm.js renderer. `:buildtools` contains the Android toolchain and APK build and install paths. The scripts in `tools` reproduce the guest boot files and the development image from a test device.

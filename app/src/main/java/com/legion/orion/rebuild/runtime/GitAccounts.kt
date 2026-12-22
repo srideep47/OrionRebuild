@@ -109,18 +109,25 @@ internal data class VerifiedGitProfile(
 
 internal const val GIT_ACCOUNT_ASK_EVERY_TIME = "__ask__"
 
-internal class GitAccountStore(baseDir: File) {
+internal class GitAccountStore(baseDir: File, private val box: SecretBox = SecretBox.device) {
     private val dir = File(baseDir, "git-accounts")
     private val accountsFile = File(dir, "accounts.json")
     private val bindingsFile = File(dir, "project-bindings.json")
     private val lock = Any()
 
+    private var cached: List<GitAccount>? = null
+
     fun list(): List<GitAccount> = synchronized(lock) {
+        cached?.let { return it }
         if (!accountsFile.isFile) return emptyList()
-        val arr = runCatching { JSONArray(accountsFile.readText(Charsets.UTF_8)) }.getOrNull() ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { idx ->
-            arr.optJSONObject(idx)?.toGitAccount()
+        val arr = JSONArray(accountsFile.readText(Charsets.UTF_8))
+        val accounts = (0 until arr.length()).map { index ->
+            requireNotNull(arr.getJSONObject(index).toGitAccount()) { "Invalid Git account record." }
         }
+        // Read every entry successfully before replacing the legacy file.
+        if ((0 until arr.length()).any { arr.getJSONObject(it).has("secret") }) saveAccounts(accounts)
+        cached = accounts
+        accounts
     }
 
     fun get(id: String?): GitAccount? {
@@ -189,6 +196,12 @@ internal class GitAccountStore(baseDir: File) {
         if (list().any { it.id == raw }) raw else null
     }
 
+    fun bindIfCurrent(projectId: String, expected: GitAccount): Boolean = synchronized(lock) {
+        if (list().singleOrNull { it.id == expected.id } != expected) return@synchronized false
+        setProjectSelection(projectId, expected.id)
+        true
+    }
+
     fun setProjectSelection(projectId: String, selection: String?) = synchronized(lock) {
         val bindings = readBindings()
         if (selection.isNullOrBlank()) bindings.remove(projectId)
@@ -235,6 +248,7 @@ internal class GitAccountStore(baseDir: File) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
         writeAtomically(accountsFile, arr.toString(), ownerOnly = true)
+        cached = list.toList()
     }
 
     private fun readBindings(): JSONObject {
@@ -252,13 +266,10 @@ internal class GitAccountStore(baseDir: File) {
         val tmp = File(dir, "${target.name}.tmp")
         tmp.writeText(content, Charsets.UTF_8)
         if (ownerOnly) setOwnerOnly(tmp)
-        runCatching {
+        try {
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }.onFailure {
-            if (!tmp.renameTo(target)) {
-                target.writeText(content, Charsets.UTF_8)
-                tmp.delete()
-            }
+        } finally {
+            tmp.delete()
         }
         if (ownerOnly) setOwnerOnly(target)
     }
@@ -281,7 +292,7 @@ internal class GitAccountStore(baseDir: File) {
         .put("host", host)
         .put("authKind", authKind.name)
         .put("username", username)
-        .put("secret", secret)
+        .put("sealedSecretV1", box.seal("git:$id", secret))
         .put("sshKeyPath", sshKeyPath)
         .put("sshPublicKey", sshPublicKey)
         .put("gitName", gitName)
@@ -299,7 +310,7 @@ internal class GitAccountStore(baseDir: File) {
             host = optString("host", provider.defaultHost),
             authKind = authKind,
             username = optString("username"),
-            secret = optString("secret"),
+            secret = if (has("sealedSecretV1")) box.open("git:$id", getString("sealedSecretV1")) else optString("secret"),
             sshKeyPath = optString("sshKeyPath"),
             sshPublicKey = optString("sshPublicKey"),
             gitName = optString("gitName"),
@@ -330,10 +341,11 @@ internal data class GitCommandInvocation(
  * (e.g. personal vs work on github.com) never overwrite each other's credentials or global author config.
  */
 internal fun prepareGitCommand(
-    guestDir: File,
+    credential: (String) -> GitCredentialLease,
     account: GitAccount?,
     gitArgs: List<String>,
     networkCommand: Boolean,
+    isolateClone: Boolean = false,
 ): GitCommandInvocation {
     val configArgs = mutableListOf("-c", "color.ui=false")
     if (account != null) {
@@ -347,35 +359,35 @@ internal fun prepareGitCommand(
 
     val envArgs = mutableListOf("/usr/bin/env")
     if (networkCommand) envArgs += "GIT_TERMINAL_PROMPT=0"
-
-    var askpassHostFile: File? = null
-    if (account != null && networkCommand) {
-        when (account.authKind) {
-            GitAuthKind.HttpsToken -> if (account.secret.isNotBlank()) {
-                val tmpDir = File(guestDir, "tmp").apply { mkdirs() }
-                val fileName = "orion-askpass-${UUID.randomUUID().toString().take(8)}.sh"
-                val scriptFile = File(tmpDir, fileName)
-                val userValue = shellSingleQuote(account.username.ifBlank { "x-access-token" })
-                val secretValue = shellSingleQuote(account.secret)
-                val script = "#!/bin/sh\ncase \"\$1\" in\n  *Username*) printf '%s\\n' $userValue ;;\n  *) printf '%s\\n' $secretValue ;;\nesac\n"
-                scriptFile.writeText(script, Charsets.UTF_8)
-                scriptFile.setExecutable(true, true)
-                askpassHostFile = scriptFile
-                // Bypass shared ~/.git-credentials so another account on the same host never intercepts auth.
-                configArgs += listOf("-c", "credential.helper=")
-                envArgs += "GIT_ASKPASS=/tmp/$fileName"
-            }
-            GitAuthKind.SshKey -> if (account.sshKeyPath.isNotBlank()) {
-                val quotedKey = shellSingleQuote(account.sshKeyPath)
-                envArgs += "GIT_SSH_COMMAND=/usr/bin/ssh -i $quotedKey -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-            }
-            GitAuthKind.AuthorOnly -> Unit
-        }
+    if (isolateClone) {
+        // Keep a reviewed HTTPS origin from being rewritten by guest aliases or redirects.
+        require(networkCommand && gitArgs.firstOrNull() == "clone" && account?.authKind == GitAuthKind.HttpsToken)
+        envArgs += listOf("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=0")
     }
 
-    val fullArgv = envArgs + listOf("/usr/bin/git") + configArgs + gitArgs
-    return GitCommandInvocation(fullArgv) {
-        runCatching { askpassHostFile?.delete() }
+    var lease: GitCredentialLease? = null
+    try {
+        if (account != null && networkCommand) {
+            when (account.authKind) {
+                GitAuthKind.HttpsToken -> if (account.secret.isNotBlank()) {
+                    lease = credential(account.secret)
+                    val script = gitCredentialScript(account, lease)
+                    configArgs += listOf("-c", "credential.helper=", "-c", "credential.helper=!$script",
+                        "-c", "http.followRedirects=false")
+                    envArgs += "GIT_ASKPASS=/bin/false"
+                }
+                GitAuthKind.SshKey -> if (account.sshKeyPath.isNotBlank()) {
+                    val quotedKey = shellSingleQuote(account.sshKeyPath)
+                    envArgs += "GIT_SSH_COMMAND=/usr/bin/ssh -i $quotedKey -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+                }
+                GitAuthKind.AuthorOnly -> Unit
+            }
+        }
+        val fullArgv = envArgs + listOf("/usr/bin/git") + configArgs + gitArgs
+        return GitCommandInvocation(fullArgv) { lease?.close() }
+    } catch (failure: Throwable) {
+        lease?.close()
+        throw failure
     }
 }
 

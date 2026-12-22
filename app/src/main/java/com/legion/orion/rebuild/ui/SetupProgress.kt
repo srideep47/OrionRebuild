@@ -4,6 +4,7 @@ enum class SetupPhase(val label: String) {
     Pending("Queued"),
     Running("Setting up"),
     Ready("Ready"),
+    Optional("Optional add-on"),
     WaitingForNetwork("Waiting for internet"),
     Failed("Needs attention"),
 }
@@ -20,7 +21,8 @@ data class StartupSetup(
     val android: SetupStep = SetupStep(),
     val agents: Map<Agent, SetupStep> = Agent.entries.associateWith { SetupStep() },
 ) {
-    val toolsReady: Boolean get() = android.phase == SetupPhase.Ready && agents.values.all { it.phase == SetupPhase.Ready }
+    val toolsReady: Boolean get() =
+        (android.phase == SetupPhase.Ready || android.phase == SetupPhase.Optional) && agents.values.all { it.phase == SetupPhase.Ready }
     val waitingForNetwork: Boolean get() = agents.values.any { it.phase == SetupPhase.WaitingForNetwork }
     fun agent(provider: Agent): SetupStep = agents.getValue(provider)
 }

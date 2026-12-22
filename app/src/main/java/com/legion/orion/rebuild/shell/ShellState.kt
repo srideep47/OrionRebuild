@@ -7,12 +7,15 @@ enum class WindowType(val label: String) {
     Build("Build & Run"), Packages("Install tool"), Vm("VM console"), Desktop("Linux desktop"),
     Projects("Projects"), Settings("Settings"), Browser("Browser"), Preview("Preview"),
     TaskManager("Task Manager"),
+    /** The front page of one AI agent: its sessions and a place to start the next one. */
+    AgentApp("AI agent"),
 }
 
 enum class JobKind { Terminal, Agent, Build, Server, Vm, Package, Task }
 internal const val AGENT_TERMINAL = "agentTerminal"
+internal const val TERMINAL_STOPPED = "terminalStopped"
 
-enum class JobInput { Approval, Reply }
+enum class JobInput { Approval, Reply, Review, AgentReview }
 
 data class ShellWindow(
     val id: String,
@@ -41,10 +44,14 @@ data class ShellJob(
     val stopRequested: Boolean = false,
     val input: JobInput? = null,
     internal val requestId: String? = null,
+    internal val reviewProjectId: String? = null,
+    // In-memory confirmations expire across approval cycles, even after returning to Running.
+    internal val reviewGeneration: Long = 0,
 ) {
     val active: Boolean get() = state == OrionJobState.Running || state == OrionJobState.NeedsYou
     internal val isOpenEndedSession: Boolean get() = when (kind) {
-        JobKind.Terminal, JobKind.Server, JobKind.Vm -> true
+        JobKind.Terminal -> details["ownerCommand"] != "1"
+        JobKind.Server, JobKind.Vm -> true
         JobKind.Agent -> details[AGENT_TERMINAL] == "true"
         else -> false
     }

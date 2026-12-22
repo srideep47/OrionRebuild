@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Subtle monitor gridlines -->
+    <path
+        android:pathData="M3,8h18M3,12h18M3,16h18"
+        android:strokeWidth="0.6"
+        android:strokeColor="#33FFFFFF" />
+    <!-- Activity Monitor multi-peak waveform -->
+    <path
+        android:pathData="M2.5,14.5 L6,14.5 L8,9.5 L10.2,17.5 L13.2,5.5 L15.8,15.5 L17.6,12 L19.2,14.5 L21.5,14.5"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="2.5"
+                android:startY="12"
+                android:endX="21.5"
+                android:endY="12">
+                <item android:color="#FF30D158" android:offset="0.0" />
+                <item android:color="#FF00D2E0" android:offset="0.55" />
+                <item android:color="#FF3CD3FE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -107,7 +107,8 @@ public final class TerminalRenderer {
                 // This could happen for some fonts which are not truly monospace, or for more exotic characters such as
                 // smileys which android font renders as wide.
                 // If this is detected, we draw this code point scaled to match what wcwidth() expects.
-                final float measuredCodePointWidth = (codePoint < asciiMeasures.length) ? asciiMeasures[codePoint] : mTextPaint.measureText(line,
+                final float measuredCodePointWidth = (codePoint < asciiMeasures.length) ? asciiMeasures[codePoint]
+                    : isMediaTriangle(charAtIndex) ? mFontWidth : mTextPaint.measureText(line,
                     currentCharIndex, charsForCodePoint);
                 final boolean fontWidthMismatch = Math.abs(measuredCodePointWidth / mFontWidth - codePointWcWidth) > 0.01;
 
@@ -233,10 +234,27 @@ public final class TerminalRenderer {
             mTextPaint.setColor(foreColor);
 
             // The text alignment is the default Paint.Align.LEFT.
-            canvas.drawTextRun(text, startCharIndex, runWidthChars, startCharIndex, runWidthChars, left, y - mFontLineSpacingAndAscent, false, mTextPaint);
+            final char[] shown = withMediaTriangles(text, startCharIndex, runWidthChars);
+            canvas.drawTextRun(shown, startCharIndex, runWidthChars, startCharIndex, runWidthChars, left, y - mFontLineSpacingAndAscent, false, mTextPaint);
         }
 
         if (savedMatrix) canvas.restore();
+    }
+
+    /** Command-line tools mark modes with these triangles, but neither the terminal font nor most phones have them. */
+    private static boolean isMediaTriangle(char c) {
+        return c >= '\u23F4' && c <= '\u23F7';
+    }
+
+    /** Draws the plain triangles the font does have. The stored text, and what is copied, stays as it was. */
+    private static char[] withMediaTriangles(char[] text, int start, int count) {
+        char[] shown = text;
+        for (int i = start; i < start + count; i++) {
+            if (!isMediaTriangle(text[i])) continue;
+            if (shown == text) shown = text.clone();
+            shown[i] = "\u25C0\u25B6\u25B2\u25BC".charAt(text[i] - '\u23F4');
+        }
+        return shown;
     }
 
     public float getFontWidth() {

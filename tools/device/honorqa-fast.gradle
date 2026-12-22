@@ -1,0 +1,8 @@
+// The optimised build under the test copy's name. Use it for speed checks: a debug build starts three to four times slower.
+// ./gradlew.bat --offline --init-script tools/device/honorqa-fast.gradle :app:assembleBenchmark
+allprojects {
+    plugins.withId("com.android.application") {
+        android { defaultConfig { applicationIdSuffix ".honorqa" } }
+        androidComponents { finalizeDsl { it.buildTypes.getByName("benchmark").applicationIdSuffix = null } }
+    }
+}

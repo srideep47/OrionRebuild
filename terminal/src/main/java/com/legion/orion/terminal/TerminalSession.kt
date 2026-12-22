@@ -12,7 +12,7 @@ import kotlin.concurrent.thread
 
 internal object PtyNative {
     init { System.loadLibrary("orion_pty") }
-    external fun spawn(args: Array<String>, env: Array<String>, directory: String): Long
+    external fun spawn(args: Array<String>, env: Array<String>, directory: String, command: Boolean): Long
     external fun read(fd: Int, wakeFd: Int, wantWrite: Boolean, buffer: ByteArray): Int
     external fun write(fd: Int, input: ByteArray, offset: Int): Int
     external fun resize(fd: Int, rows: Int, columns: Int)
@@ -22,12 +22,22 @@ internal object PtyNative {
     external fun reap(pid: Int, terminate: Boolean): Int
 }
 
-class TerminalSession(
+class TerminalSession private constructor(
     argv: List<String>,
     env: Map<String, String>,
     workingDirectory: File,
-    private val record: (ByteArray) -> Unit = {},
+    private val command: Boolean,
+    private val record: (ByteArray) -> Unit,
 ) : Closeable {
+    constructor(argv: List<String>, env: Map<String, String>, workingDirectory: File,
+                record: (ByteArray) -> Unit = {}) : this(argv, env, workingDirectory, false, record)
+
+    companion object {
+        /** Same cancellation and reaping as a terminal, with byte-exact merged output and EOF on stdin. */
+        fun command(argv: List<String>, env: Map<String, String>, workingDirectory: File,
+                    record: (ByteArray) -> Unit) = TerminalSession(argv, env, workingDirectory, true, record)
+    }
+
     private val closeRequested = AtomicBoolean()
     private var wakeFd = PtyNative.createWake()
     private val input = ArrayBlockingQueue<ByteArray>(128)
@@ -55,8 +65,9 @@ class TerminalSession(
         val started = CompletableFuture<Unit>()
         thread(name = "orion-pty", isDaemon = true) {
             val handle = try {
-                PtyNative.spawn(argv.toTypedArray(), env.map { (key, value) -> "$key=$value" }.toTypedArray(),
-                    workingDirectory.absolutePath)
+                val args = argv.toTypedArray()
+                val variables = env.map { (key, value) -> "$key=$value" }.toTypedArray()
+                PtyNative.spawn(args, variables, workingDirectory.absolutePath, command)
             } catch (failure: Throwable) {
                 PtyNative.closeDescriptors(-1, wakeFd)
                 started.completeExceptionally(failure)
@@ -157,7 +168,9 @@ class TerminalSession(
                 }
                 val count = PtyNative.read(fd, wake, pending != null || input.isNotEmpty(), buffer)
                 if (count < 0) break
-                if (count > 0) publish(buffer.copyOf(count))
+                if (count > 0) {
+                    if (command) record(buffer.copyOf(count)) else publish(buffer.copyOf(count))
+                }
             }
         } finally {
             synchronized(this) {
@@ -171,7 +184,7 @@ class TerminalSession(
                 exit = PtyNative.reap(pid, closeRequested.get())
             }
             try {
-                publish("\r\n[Process exited with status $exit]\r\n".toByteArray())
+                if (!command) publish("\r\n[Process exited with status $exit]\r\n".toByteArray())
             } finally {
                 exitCode = exit
                 termination.complete(exit)

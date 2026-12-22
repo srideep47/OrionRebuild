@@ -16,7 +16,6 @@ object AgentInstaller {
             Agent.Grok -> "export GROK_CHANNEL=stable\n" + providerScript("https://x.ai/cli/install.sh")
             Agent.Antigravity -> providerScript("https://antigravity.google/cli/install.sh")
             Agent.Codex -> npm("@openai/codex")
-            Agent.Gemini -> npm("@google/gemini-cli")
         }
         val script = """
             set -euo pipefail
@@ -55,12 +54,19 @@ object AgentInstaller {
     """.trimIndent()
 
     private fun claude(update: Boolean): String {
-        // Anthropic's npm package links the native binary without invoking `claude install`.
+        // The package's own script hard links its program into place. PRoot only imitates hard links and can
+        // lose the file, so the script is skipped and the launcher points at the program instead.
         val packageName = "@anthropic-ai/claude-code"
-        val install = npm(
-            "$packageName@latest",
-            "--include=optional --foreground-scripts --fetch-timeout=480000 --allow-scripts=$packageName",
-        )
+        val install = npm("$packageName@latest", "--include=optional --ignore-scripts --fetch-timeout=480000") + "\n" + """
+            modules="${'$'}HOME/.local/lib/node_modules/@anthropic-ai"
+            native="$(find "${'$'}modules" -path '*/claude-code-linux-arm64/claude' -type f -print -quit)"
+            if [ -z "${'$'}native" ]; then
+                printf '%s\n' 'The Claude Code download has no ARM64 program. Try again.' >&2
+                exit 1
+            fi
+            chmod 755 "${'$'}native"
+            ln -sfnr "${'$'}native" "${'$'}modules/claude-code/bin/claude.exe"
+        """.trimIndent()
         if (!update) return install
         return """
             native_launcher="${'$'}HOME/.local/bin/claude"

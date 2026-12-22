@@ -64,7 +64,7 @@ class ClaudeCliChatTest {
             assertEquals(2, notices.size)
             assertTrue(notices.all { it.error })
             assertTrue(notices.first().text.contains("API key"))
-            assertTrue(notices.first().text.contains("Official apps or Terminal"))
+            assertTrue(notices.first().text.contains("Claude Code's own screen"))
             assertEquals("Rate limit exceeded", notices.last().text)
             assertTrue(items.none { it is AgentText })
         } finally { chat.close() }
@@ -81,7 +81,7 @@ class ClaudeCliChatTest {
         }
         val chat = ClaudeCliChat(CoroutineScope(Dispatchers.IO), { args ->
             assertTrue("--bare" in args)
-            assertEquals(listOf("--model", "haiku"), args.takeLast(2))
+            assertEquals(listOf("--model", "haiku", "--effort", "low"), args.takeLast(4))
             assertEquals(1, args.count { it == "--model" })
             assertEquals("default", args[args.indexOf("--permission-mode") + 1])
             assertEquals("stdio", args[args.indexOf("--permission-prompt-tool") + 1])
@@ -95,7 +95,7 @@ class ClaudeCliChatTest {
             server.emit("""{"type":"control_response","response":{"request_id":"${init.getString("request_id")}","subtype":"success","response":{}}}""")
             withTimeout(4_000) { launch.join() }
             assertEquals("first", server.frame().getJSONObject("message").getString("content"))
-            chat.send("second")
+            org.junit.Assert.assertTrue(chat.acceptDraft("second"))
             server.emit("""{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}""")
             server.emit("""{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}}""")
             server.emit("""{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"Hello"},{"type":"tool_use","id":"a","name":"Write","input":{"file_path":"a.txt"}}]}}""")
@@ -108,7 +108,7 @@ class ClaudeCliChatTest {
             val two = withTimeout(4_000) { chat.state.first { it.items.filterIsInstance<PermissionItem>().size == 2 } }
             assertEquals(listOf("Hello", "Second part"), two.items.filterIsInstance<AgentText>().map { it.text })
             // Resolve the second card directly. The first Home approval must still target the first request.
-            chat.choose("permission-b", "deny")
+            chat.choose(two.items.filterIsInstance<PermissionItem>().last().key, "deny")
             val denied = server.frame().getJSONObject("response")
             assertEquals("b", denied.getString("request_id"))
             assertEquals("deny", denied.getJSONObject("response").getString("behavior"))
@@ -123,7 +123,16 @@ class ClaudeCliChatTest {
             assertEquals("completed", chat.state.value.items.filterIsInstance<ToolItem>().single().status)
             chat.send("third")
             server.emit(approval("c"))
-            withTimeout(4_000) { chat.state.first { s -> s.items.any { it.key == "permission-c" } } }
+            val stale = checkNotNull(approvals.poll(4, TimeUnit.SECONDS))
+            val oldKey = chat.state.value.items.filterIsInstance<PermissionItem>().last().key
+            server.emit("""{"type":"control_cancel_request","request_id":"c"}""")
+            server.emit(approval("c"))
+            checkNotNull(approvals.poll(4, TimeUnit.SECONDS))
+            val fresh = chat.state.value.items.filterIsInstance<PermissionItem>().last()
+            assertTrue(fresh.key != oldKey)
+            stale()
+            chat.choose(oldKey, "allow")
+            assertEquals(fresh, chat.state.value.items.filterIsInstance<PermissionItem>().last())
             chat.cancel()
             assertEquals("deny", server.frame().getJSONObject("response").getJSONObject("response").getString("behavior"))
             assertEquals("interrupt", server.frame().getJSONObject("request").getString("subtype"))
@@ -133,20 +142,68 @@ class ClaudeCliChatTest {
             assertEquals(listOf("first","second"), done.items.filterIsInstance<UserMessage>().map { it.text })
             assertTrue(done.connected)
 
+            val choices = done.settings.single { it.id == "permissions" }.choices.map { it.value }
+            assertEquals(listOf("default", "acceptEdits", "plan"), choices)
             chat.setOption("permissions", "bypassPermissions")
+            assertFalse(chat.state.value.configuring)
+            chat.setOption("permissions", "acceptEdits")
             val permReq = server.frame()
             assertEquals("set_permission_mode", permReq.getJSONObject("request").getString("subtype"))
-            assertEquals("bypassPermissions", permReq.getJSONObject("request").getString("mode"))
+            assertEquals("acceptEdits", permReq.getJSONObject("request").getString("mode"))
             server.emit("""{"type":"control_response","response":{"request_id":"${permReq.getString("request_id")}","subtype":"success","response":{}}}""")
             withTimeout(4_000) { chat.state.first { !it.configuring } }
+            assertEquals("acceptEdits", chat.state.value.settings.single { it.id == "permissions" }.current)
 
-            chat.send("auto turn")
+            chat.send("Run a shell check")
             server.frame()
-            server.emit("""{"type":"control_request","request_id":"auto1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}""")
-            val autoResp = server.frame().getJSONObject("response")
-            assertEquals("auto1", autoResp.getString("request_id"))
-            assertEquals("allow", autoResp.getJSONObject("response").getString("behavior"))
-            assertTrue(chat.state.value.items.filterIsInstance<PermissionItem>().none { it.key == "permission-auto1" })
+            server.emit("""{"type":"control_request","request_id":"shell","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}""")
+            val frame = withTimeout(4_000) { chat.state.first { state ->
+                state.items.filterIsInstance<PermissionItem>().any { it.chosen == null }
+            } }
+            chat.choose(frame.items.filterIsInstance<PermissionItem>().single { it.chosen == null }.key, "allow")
+            val shellResponse = server.frame().getJSONObject("response")
+            assertEquals("shell", shellResponse.getString("request_id"))
+            assertEquals("allow", shellResponse.getJSONObject("response").getString("behavior"))
+        } finally { chat.close() }
+    }
+
+    @Test fun showsTheProviderPermissionModeAndKeepsItAfterARejectedChange() = runBlocking {
+        val server = Server()
+        val events = object : ChatEvents {
+            override fun turnStarted(summary: String) = Unit
+            override fun turnEnded(summary: String, failed: Boolean) = Unit
+            override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) = Unit
+            override fun permissionSettled() = Unit
+        }
+        val chat = ClaudeCliChat(CoroutineScope(Dispatchers.IO), { server }, events, emptyList())
+        fun AgentChatState.permission(): String? = settings.single { it.id == "permissions" }.current
+        try {
+            val launch = chat.start()
+            val init = server.frame().getString("request_id")
+            val initial = chat.state.value
+            assertEquals("default", initial.permission())
+            assertFalse(initial.connected)
+            server.emit("""{"type":"system","subtype":"init","permissionMode":"acceptEdits"}""")
+            withTimeout(4_000) { chat.state.first { it.permission() == "acceptEdits" } }
+            server.emit("""{"type":"control_response","response":{"request_id":"$init","subtype":"success","response":{"current_permission_mode":"plan"}}}""")
+            withTimeout(4_000) { launch.join() }
+            assertEquals("plan", chat.state.value.permission())
+
+            chat.setOption("permissions", "acceptEdits")
+            val first = server.frame().getString("request_id")
+            server.emit("""{"type":"system","subtype":"status","permissionMode":"acceptEdits"}""")
+            withTimeout(4_000) { chat.state.first { it.permission() == "acceptEdits" } }
+            server.emit("""{"type":"control_response","response":{"request_id":"$first","subtype":"success","response":{"mode":"manual"}}}""")
+            withTimeout(4_000) { chat.state.first { !it.configuring } }
+            assertEquals("default", chat.state.value.permission())
+
+            chat.setOption("permissions", "plan")
+            val second = server.frame().getString("request_id")
+            chat.send("Check the project")
+            server.emit("""{"type":"control_response","response":{"request_id":"$second","subtype":"error","error":"Mode disabled by policy"}}""")
+            assertEquals("Check the project", server.frame().getJSONObject("message").getString("content"))
+            assertEquals("default", chat.state.value.permission())
+            assertTrue(chat.state.value.items.filterIsInstance<ChatNotice>().any { it.error && it.text.contains("Plan mode") })
         } finally { chat.close() }
     }
 }

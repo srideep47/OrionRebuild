@@ -1,14 +1,18 @@
 package com.legion.orion.rebuild.ui.shell
 
 import android.app.ActivityManager
+import com.legion.orion.rebuild.runtime.WorkstationBudget
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.TrafficStats
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,7 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.legion.orion.rebuild.shell.*
+import com.legion.orion.rebuild.ui.LocalWindowRenderVisible
 import com.legion.orion.rebuild.ui.theme.*
 import com.legion.orion.rebuild.workspace.Project
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +63,22 @@ internal data class MemorySnapshot(
     val usedPercent: Float get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()) * 100f else 0f
 }
 
-internal data class NetworkSample(val rxBytes: Long, val txBytes: Long)
+internal enum class NetworkScope(val label: String) { Orion("Orion UID"), Device("Device-wide") }
+
+internal data class NetworkSample(val rxBytes: Long, val txBytes: Long, val scope: NetworkScope) {
+    fun rateSince(previous: NetworkSample?, elapsedMs: Long): NetworkSample? {
+        if (previous == null || previous.scope != scope || elapsedMs <= 0L) return null
+        val rxDelta = rxBytes - previous.rxBytes
+        val txDelta = txBytes - previous.txBytes
+        if (rxDelta < 0L || txDelta < 0L) return null
+        return NetworkSample((rxDelta * 1000.0 / elapsedMs).toLong(), (txDelta * 1000.0 / elapsedMs).toLong(), scope)
+    }
+
+    companion object {
+        fun fromCounters(rxBytes: Long, txBytes: Long, scope: NetworkScope): NetworkSample? =
+            if (rxBytes >= 0L && txBytes >= 0L) NetworkSample(rxBytes, txBytes, scope) else null
+    }
+}
 
 /**
  * Fixed-capacity ring buffer backed by a primitive [FloatArray] so 1 Hz graph updates
@@ -73,6 +96,11 @@ internal class MetricRingBuffer(val capacity: Int = 60) {
         if (count < capacity) count++
     }
 
+    fun clear() {
+        head = 0
+        count = 0
+    }
+
     fun copyTo(out: FloatArray): Int {
         val n = minOf(count, out.size)
         val start = (head - n + capacity) % capacity
@@ -86,33 +114,26 @@ internal class MetricRingBuffer(val capacity: Int = 60) {
 }
 
 internal fun parseProcStat(text: String): CpuStatSample? {
-    val firstLine = text.lineSequence().firstOrNull { it.startsWith("cpu ") } ?: return null
-    var total = 0L
-    var idle = 0L
-    var col = 0
-    var i = 3
-    val len = firstLine.length
-    while (i < len) {
-        while (i < len && firstLine[i] == ' ') i++
-        if (i >= len) break
-        var num = 0L
-        while (i < len && firstLine[i] in '0'..'9') {
-            num = num * 10L + (firstLine[i] - '0')
-            i++
-        }
-        total += num
-        if (col == 3 || col == 4) idle += num // idle + iowait
-        col++
-    }
-    return if (col >= 4) CpuStatSample(total, idle) else null
+    val firstLine = text.lineSequence().firstOrNull { it.startsWith("cpu ") || it.startsWith("cpu\t") } ?: return null
+    // Guest ticks are already included in user and nice.
+    val fields = firstLine.split(' ', '\t').filter(String::isNotEmpty).drop(1).take(8)
+    if (fields.size < 4) return null
+    val ticks = fields.map { it.toLongOrNull()?.takeIf { value -> value >= 0L } ?: return null }
+    return CpuStatSample(ticks.sum(), ticks[3] + ticks.getOrElse(4) { 0L })
 }
 
-internal fun computeCpuPercent(prev: CpuStatSample?, curr: CpuStatSample?): Float {
-    if (prev == null || curr == null) return 0f
+internal fun computeCpuPercent(prev: CpuStatSample?, curr: CpuStatSample?): Float? {
+    if (prev == null || curr == null) return null
     val totalDelta = curr.totalTicks - prev.totalTicks
-    if (totalDelta <= 0L) return 0f
-    val idleDelta = (curr.idleTicks - prev.idleTicks).coerceAtLeast(0L)
-    return (((totalDelta - idleDelta).toFloat() / totalDelta.toFloat()) * 100f).coerceIn(0f, 100f)
+    val idleDelta = curr.idleTicks - prev.idleTicks
+    if (totalDelta <= 0L || idleDelta !in 0L..totalDelta) return null
+    return (totalDelta - idleDelta).toFloat() / totalDelta * 100f
+}
+
+internal fun computeProcessCpuPercent(previousMs: Long?, currentMs: Long, elapsedMs: Long, cores: Int): Float? {
+    if (previousMs == null || currentMs < previousMs || elapsedMs <= 0L) return null
+    val capacityMs = elapsedMs.toDouble() * cores.coerceAtLeast(1)
+    return ((currentMs - previousMs) * 100.0 / capacityMs).toFloat().coerceAtMost(100f)
 }
 
 internal fun parseProcMeminfo(text: String): MemorySnapshot? {
@@ -157,145 +178,127 @@ internal fun parseProcMeminfo(text: String): MemorySnapshot? {
     )
 }
 
-internal fun parseProcNetDev(text: String): NetworkSample {
-    var rx = 0L
-    var tx = 0L
-    for (line in text.lineSequence()) {
-        val colon = line.indexOf(':')
-        if (colon <= 0) continue
-        val iface = line.substring(0, colon).trim()
-        if (iface == "lo" || iface.isEmpty()) continue
-        var col = 0
-        var i = colon + 1
-        val len = line.length
-        while (i < len && col <= 8) {
-            while (i < len && line[i] == ' ') i++
-            if (i >= len) break
-            var num = 0L
-            while (i < len && line[i] in '0'..'9') {
-                num = num * 10L + (line[i] - '0')
-                i++
-            }
-            if (col == 0) rx += num
-            else if (col == 8) tx += num
-            col++
-        }
-    }
-    return NetworkSample(rx, tx)
-}
-
 internal data class SystemPerformanceSnapshot(
-    val cpuPercent: Float = 0f,
+    val cpuPercent: Float? = null,
+    val systemCpu: Boolean = false,
     val cores: Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(1),
     val cpuFreqMhz: Int? = null,
-    val loadAvg1m: String = "0.00",
+    val loadAvg1m: String? = null,
     val memoryUsedBytes: Long = 0L,
     val memoryTotalBytes: Long = 0L,
     val swapUsedBytes: Long = 0L,
-    val swapTotalBytes: Long = 0L,
+    val swapTotalBytes: Long? = null,
     val storageUsedBytes: Long = 0L,
     val storageTotalBytes: Long = 0L,
-    val rxBytesPerSec: Long = 0L,
-    val txBytesPerSec: Long = 0L,
+    val networkScope: NetworkScope? = null,
+    val networkRate: NetworkSample? = null,
     val batteryPct: Int = -1,
-    val batteryCharging: Boolean = false,
+    val batteryState: String? = null,
     val batteryTempC: Float? = null,
-    val thermalLabel: String = "Nominal",
+    val thermalLabel: String? = null,
     val uptimeSec: Long = 0L,
 ) {
-    val memoryPercent: Float get() = if (memoryTotalBytes > 0L) (memoryUsedBytes.toFloat() / memoryTotalBytes) * 100f else 0f
-    val storagePercent: Float get() = if (storageTotalBytes > 0L) (storageUsedBytes.toFloat() / storageTotalBytes) * 100f else 0f
-    val netTotalBytesPerSec: Long get() = rxBytesPerSec + txBytesPerSec
+    val cpuScope: String get() = if (systemCpu) "Device CPU" else "Orion app CPU"
+    val memoryPercent: Float? get() = memoryTotalBytes.takeIf { it > 0L }?.let { memoryUsedBytes.toFloat() / it * 100f }
+    val storagePercent: Float? get() = storageTotalBytes.takeIf { it > 0L }?.let { storageUsedBytes.toFloat() / it * 100f }
+    val netTotalBytesPerSec: Long? get() = networkRate?.let { it.rxBytes + it.txBytes }
 }
 
 private class TelemetrySampler(private val context: Context) {
-    private var prevCpu: CpuStatSample? = null
-    private var prevNet: NetworkSample? = null
-    private var prevTsMs: Long = 0L
+    private val activityManager = context.getSystemService(ActivityManager::class.java)
+    private val powerManager = context.getSystemService(PowerManager::class.java)
+    private val memoryInfo = ActivityManager.MemoryInfo()
+    private var cpuFile = File("/proc/stat").takeIf(File::canRead)
+    private var memoryFile = File("/proc/meminfo").takeIf(File::canRead)
+    private val frequencyFile = File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").takeIf(File::canRead)
+    private val loadFile = File("/proc/loadavg").takeIf(File::canRead)
+    private val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+    private val uid = Process.myUid()
+    private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    private var previousCpu: CpuStatSample? = null
+    private var previousProcessCpuMs: Long? = null
+    private var previousNetwork: NetworkSample? = null
+    private var previousTimeMs: Long? = null
+    private var deviceSampleAtMs: Long? = null
+    private var deviceSample = SystemPerformanceSnapshot()
 
     fun sample(): SystemPerformanceSnapshot {
-        val now = System.currentTimeMillis()
-        val cpuRaw = runCatching { File("/proc/stat").readText() }.getOrNull()?.let(::parseProcStat)
-        val cpuPct = computeCpuPercent(prevCpu, cpuRaw)
-        prevCpu = cpuRaw
-
-        val memProc = runCatching { File("/proc/meminfo").readText() }.getOrNull()?.let(::parseProcMeminfo)
-        val memInfo = ActivityManager.MemoryInfo().also {
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(it)
+        val now = SystemClock.elapsedRealtime()
+        val elapsedMs = previousTimeMs?.let { now - it } ?: 0L
+        val cpu = cpuFile?.let { file ->
+            runCatching { file.bufferedReader().use { it.readLine() } }.onFailure { cpuFile = null }
+                .getOrNull()?.let(::parseProcStat)
         }
-        val memTotal = memProc?.totalBytes ?: memInfo.totalMem
-        val memUsed = memProc?.usedBytes ?: (memInfo.totalMem - memInfo.availMem).coerceAtLeast(0L)
-        val swapTotal = memProc?.swapTotalBytes ?: 0L
-        val swapUsed = if (memProc != null) (memProc.swapTotalBytes - memProc.swapFreeBytes).coerceAtLeast(0L) else 0L
-
-        val netRaw = runCatching { File("/proc/net/dev").readText() }.getOrNull()?.let(::parseProcNetDev)
-        var rxRate = 0L
-        var txRate = 0L
-        val dtMs = if (prevTsMs > 0L) (now - prevTsMs).coerceAtLeast(200L) else 0L
-        if (netRaw != null && prevNet != null && dtMs > 0L) {
-            rxRate = (((netRaw.rxBytes - prevNet!!.rxBytes).coerceAtLeast(0L) * 1000L) / dtMs)
-            txRate = (((netRaw.txBytes - prevNet!!.txBytes).coerceAtLeast(0L) * 1000L) / dtMs)
+        val processCpuMs = Process.getElapsedCpuTime()
+        val cpuPercent = if (cpu != null) {
+            computeCpuPercent(previousCpu, cpu)
+        } else {
+            computeProcessCpuPercent(previousProcessCpuMs, processCpuMs, elapsedMs, cores)
         }
-        prevNet = netRaw
-        prevTsMs = now
+        val memory = memoryFile?.let { file ->
+            runCatching { file.readText() }.onFailure { memoryFile = null }.getOrNull()?.let(::parseProcMeminfo)
+        }
+        if (memory == null) activityManager?.getMemoryInfo(memoryInfo)
+        val network = NetworkSample.fromCounters(TrafficStats.getUidRxBytes(uid), TrafficStats.getUidTxBytes(uid), NetworkScope.Orion)
+            ?: NetworkSample.fromCounters(TrafficStats.getTotalRxBytes(), TrafficStats.getTotalTxBytes(), NetworkScope.Device)
+        val networkRate = network?.rateSince(previousNetwork, elapsedMs)
+        if (deviceSampleAtMs?.let { now - it >= 5_000L } != false) {
+            deviceSample = sampleDevice()
+            deviceSampleAtMs = now
+        }
+        previousCpu = cpu
+        previousProcessCpuMs = processCpuMs
+        previousNetwork = network
+        previousTimeMs = now
 
-        val stat = StatFs(Environment.getDataDirectory().path)
-        val storageTotal = stat.totalBytes
-        val storageUsed = (stat.totalBytes - stat.availableBytes).coerceAtLeast(0L)
+        return deviceSample.copy(
+            cpuPercent = cpuPercent,
+            systemCpu = cpu != null,
+            cores = cores,
+            memoryTotalBytes = memory?.totalBytes ?: memoryInfo.totalMem,
+            memoryUsedBytes = memory?.usedBytes ?: (memoryInfo.totalMem - memoryInfo.availMem).coerceAtLeast(0L),
+            swapTotalBytes = memory?.swapTotalBytes,
+            swapUsedBytes = memory?.let { it.swapTotalBytes - it.swapFreeBytes } ?: 0L,
+            networkScope = network?.scope,
+            networkRate = networkRate,
+            uptimeSec = now / 1000L,
+        )
+    }
 
-        val freqMhz = runCatching {
-            File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").readText().trim().toLongOrNull()?.div(1000)?.toInt()
-        }.getOrNull()
-
-        val load1m = runCatching {
-            File("/proc/loadavg").readText().trim().substringBefore(' ').ifBlank { "0.00" }
-        }.getOrDefault("0.00")
-
-        val uptimeSec = runCatching {
-            File("/proc/uptime").readText().trim().substringBefore(' ').toDoubleOrNull()?.toLong() ?: 0L
-        }.getOrDefault(0L)
-
-        val batteryIntent = runCatching {
-            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        }.getOrNull()
+    private fun sampleDevice(): SystemPerformanceSnapshot {
+        val storage = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
+        val batteryIntent = runCatching { context.registerReceiver(null, batteryFilter) }.getOrNull()
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)?.takeIf { it > 0 } ?: 100
-        val batteryPct = if (level >= 0) (level * 100) / scale else -1
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
-        val tempC = if (tempTenths != Int.MIN_VALUE && tempTenths > -500) tempTenths / 10f else null
-
-        val thermal = if (Build.VERSION.SDK_INT >= 29) {
-            when ((context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.currentThermalStatus) {
-                PowerManager.THERMAL_STATUS_LIGHT -> "Warm"
-                PowerManager.THERMAL_STATUS_MODERATE -> "Hot"
-                PowerManager.THERMAL_STATUS_SEVERE,
-                PowerManager.THERMAL_STATUS_CRITICAL,
-                PowerManager.THERMAL_STATUS_EMERGENCY,
-                PowerManager.THERMAL_STATUS_SHUTDOWN -> "Throttling"
-                else -> "Nominal"
-            }
-        } else "Nominal"
+        val batteryState = when (batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            BatteryManager.BATTERY_STATUS_FULL -> "Full"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
+            else -> null
+        }
+        val temperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            ?.takeIf { it != Int.MIN_VALUE }?.div(10f)
+        val thermal = if (Build.VERSION.SDK_INT >= 29) when (powerManager?.currentThermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "Nominal"
+            PowerManager.THERMAL_STATUS_LIGHT -> "Warm"
+            PowerManager.THERMAL_STATUS_MODERATE -> "Hot"
+            PowerManager.THERMAL_STATUS_SEVERE,
+            PowerManager.THERMAL_STATUS_CRITICAL,
+            PowerManager.THERMAL_STATUS_EMERGENCY,
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> "Throttling"
+            else -> null
+        } else null
 
         return SystemPerformanceSnapshot(
-            cpuPercent = cpuPct,
-            cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1),
-            cpuFreqMhz = freqMhz,
-            loadAvg1m = load1m,
-            memoryUsedBytes = memUsed,
-            memoryTotalBytes = memTotal,
-            swapUsedBytes = swapUsed,
-            swapTotalBytes = swapTotal,
-            storageUsedBytes = storageUsed,
-            storageTotalBytes = storageTotal,
-            rxBytesPerSec = rxRate,
-            txBytesPerSec = txRate,
-            batteryPct = batteryPct,
-            batteryCharging = charging,
-            batteryTempC = tempC,
+            cpuFreqMhz = runCatching { frequencyFile?.readText()?.trim()?.toIntOrNull()?.div(1000) }.getOrNull(),
+            loadAvg1m = runCatching { loadFile?.readText()?.substringBefore(' ')?.takeIf { it.toFloatOrNull() != null } }.getOrNull(),
+            storageTotalBytes = storage?.totalBytes ?: 0L,
+            storageUsedBytes = storage?.let { (it.totalBytes - it.availableBytes).coerceAtLeast(0L) } ?: 0L,
+            batteryPct = if (level in 0..scale) (level * 100) / scale else -1,
+            batteryState = batteryState,
+            batteryTempC = temperature,
             thermalLabel = thermal,
-            uptimeSec = uptimeSec,
         )
     }
 }
@@ -316,8 +319,9 @@ internal fun TaskManagerWindow(
     onCloseWindow: (ShellWindow) -> Unit,
     onStopJob: (ShellJob) -> Unit,
 ) {
-    val context = LocalContext.current
-    val sampler = remember(context) { TelemetrySampler(context) }
+    val context = LocalContext.current.applicationContext
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val visible = LocalWindowRenderVisible.current
     val cpuRing = remember { MetricRingBuffer(60) }
     val memRing = remember { MetricRingBuffer(60) }
     val netRing = remember { MetricRingBuffer(60) }
@@ -326,16 +330,24 @@ internal fun TaskManagerWindow(
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Performance, 1 = Processes
     var selectedMetric by rememberSaveable { mutableStateOf(PerfMetric.Cpu) }
 
-    // Zero background overhead: polls ONLY while TaskManagerWindow is composed & visible.
-    LaunchedEffect(sampler) {
-        while (true) {
-            val next = withContext(Dispatchers.IO) { sampler.sample() }
-            cpuRing.push(next.cpuPercent)
-            memRing.push(next.memoryPercent)
-            netRing.push((next.netTotalBytesPerSec / 1024f).coerceAtLeast(0f))
-            snapshot = next
-            tick++
-            delay(1000L)
+    LaunchedEffect(context, lifecycle, visible) {
+        if (!visible) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val sampler = withContext(Dispatchers.IO) { TelemetrySampler(context) }
+            cpuRing.clear()
+            memRing.clear()
+            netRing.clear()
+            while (true) {
+                val next = withContext(Dispatchers.IO) { sampler.sample() }
+                if (next.systemCpu != snapshot.systemCpu || next.cpuPercent == null) cpuRing.clear()
+                if (next.networkScope != snapshot.networkScope || next.networkRate == null) netRing.clear()
+                next.cpuPercent?.let(cpuRing::push)
+                next.memoryPercent?.let(memRing::push)
+                next.netTotalBytesPerSec?.let { netRing.push(it / 1024f) }
+                snapshot = next
+                tick++
+                delay(1000L)
+            }
         }
     }
 
@@ -361,7 +373,8 @@ internal fun TaskManagerWindow(
                     segmentHeight = 32.dp,
                 )
             }
-            Row(
+            // The performance page shows this figure already.
+            if (tab != 0) Row(
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(OrionColors.surface2)
@@ -371,7 +384,7 @@ internal fun TaskManagerWindow(
             ) {
                 Box(Modifier.size(7.dp).background(PerfMetric.Cpu.color, CircleShape))
                 Text(
-                    "${snapshot.cpuPercent.toInt()}% CPU",
+                    "${snapshot.cpuScope} ${formatPercent(snapshot.cpuPercent)}",
                     style = OrionType.secondary.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                     color = OrionColors.label,
                 )
@@ -423,8 +436,8 @@ private fun ColumnScope.PerformanceView(
         ) {
             MetricSelectorTile(
                 metric = PerfMetric.Cpu,
-                headline = "${snapshot.cpuPercent.toInt()}%",
-                sub = "${snapshot.cores} cores",
+                headline = formatPercent(snapshot.cpuPercent),
+                sub = snapshot.cpuScope,
                 ring = cpuRing,
                 maxScale = 100f,
                 tick = tick,
@@ -433,8 +446,8 @@ private fun ColumnScope.PerformanceView(
             )
             MetricSelectorTile(
                 metric = PerfMetric.Memory,
-                headline = formatGb(snapshot.memoryUsedBytes),
-                sub = "of ${formatGb(snapshot.memoryTotalBytes)}",
+                headline = formatGb(snapshot.memoryUsedBytes.takeIf { snapshot.memoryTotalBytes > 0L }),
+                sub = snapshot.memoryTotalBytes.takeIf { it > 0L }?.let { "of ${formatGb(it)}" } ?: "Unavailable",
                 ring = memRing,
                 maxScale = 100f,
                 tick = tick,
@@ -444,7 +457,7 @@ private fun ColumnScope.PerformanceView(
             MetricSelectorTile(
                 metric = PerfMetric.Network,
                 headline = formatRate(snapshot.netTotalBytesPerSec),
-                sub = "Rx/Tx",
+                sub = snapshot.networkScope?.label ?: "Unavailable",
                 ring = netRing,
                 maxScale = 0f, // auto-scale
                 tick = tick,
@@ -453,8 +466,8 @@ private fun ColumnScope.PerformanceView(
             )
             MetricSelectorTile(
                 metric = PerfMetric.Storage,
-                headline = "${snapshot.storagePercent.toInt()}%",
-                sub = "${formatGb(snapshot.storageTotalBytes - snapshot.storageUsedBytes)} free",
+                headline = formatPercent(snapshot.storagePercent),
+                sub = snapshot.storageTotalBytes.takeIf { it > 0L }?.let { "${formatGb(it - snapshot.storageUsedBytes)} free" } ?: "Unavailable",
                 ring = null,
                 maxScale = 100f,
                 tick = tick,
@@ -463,8 +476,8 @@ private fun ColumnScope.PerformanceView(
             )
             MetricSelectorTile(
                 metric = PerfMetric.Power,
-                headline = if (snapshot.batteryPct >= 0) "${snapshot.batteryPct}%" else "AC",
-                sub = snapshot.thermalLabel,
+                headline = batteryPercentage(snapshot),
+                sub = snapshot.thermalLabel ?: "Thermal unavailable",
                 ring = null,
                 maxScale = 100f,
                 tick = tick,
@@ -505,21 +518,30 @@ private fun ColumnScope.PerformanceView(
                 )
             }
 
+            if (selected == PerfMetric.Cpu && !snapshot.systemCpu) {
+                Text(
+                    "Share of all cores used by Orion’s Android process. Linux and build tools run separately.",
+                    style = OrionType.secondary.copy(fontSize = 11.sp), color = OrionColors.secondaryLabel,
+                )
+            }
+
             when (selected) {
                 PerfMetric.Cpu -> LiveSparklineChart(cpuRing, 100f, PerfMetric.Cpu.color, tick, Modifier.fillMaxWidth().height(150.dp))
                 PerfMetric.Memory -> LiveSparklineChart(memRing, 100f, PerfMetric.Memory.color, tick, Modifier.fillMaxWidth().height(150.dp))
                 PerfMetric.Network -> LiveSparklineChart(netRing, 0f, PerfMetric.Network.color, tick, Modifier.fillMaxWidth().height(150.dp))
-                PerfMetric.Storage -> UsageProgressBar(
-                    fraction = (snapshot.storagePercent / 100f).coerceIn(0f, 1f),
-                    color = PerfMetric.Storage.color,
-                    leftLabel = "Used: ${formatGb(snapshot.storageUsedBytes)}",
-                    rightLabel = "Free: ${formatGb(snapshot.storageTotalBytes - snapshot.storageUsedBytes)}",
-                )
-                PerfMetric.Power -> UsageProgressBar(
-                    fraction = (snapshot.batteryPct.coerceAtLeast(0) / 100f).coerceIn(0f, 1f),
+                PerfMetric.Storage -> snapshot.storagePercent?.let { percent ->
+                    UsageProgressBar(
+                        fraction = percent / 100f,
+                        color = PerfMetric.Storage.color,
+                        leftLabel = "Used ${formatGb(snapshot.storageUsedBytes)}",
+                        rightLabel = "Free ${formatGb(snapshot.storageTotalBytes - snapshot.storageUsedBytes)}",
+                    )
+                }
+                PerfMetric.Power -> if (snapshot.batteryPct >= 0) UsageProgressBar(
+                    fraction = snapshot.batteryPct / 100f,
                     color = PerfMetric.Power.color,
-                    leftLabel = if (snapshot.batteryCharging) "Charging" else "On battery",
-                    rightLabel = snapshot.batteryTempC?.let { String.format(Locale.US, "%.1f°C · %s", it, snapshot.thermalLabel) } ?: snapshot.thermalLabel,
+                    leftLabel = snapshot.batteryState ?: "Unavailable",
+                    rightLabel = formatTemperature(snapshot.batteryTempC),
                 )
             }
 
@@ -666,7 +688,7 @@ private fun UsageProgressBar(fraction: Float, color: Color, leftLabel: String, r
             Box(
                 Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
                     .clip(RoundedCornerShape(7.dp))
                     .background(color),
             )
@@ -689,6 +711,8 @@ private fun ColumnScope.ProcessesView(
 ) {
     val activeJobs = remember(shell.jobs) { shell.jobs.filter { it.active } }
     val openWindows = remember(shell.windows) { shell.openWindows }
+    val ram = snapshot.memoryTotalBytes.takeIf { it > 0L }
+        ?.let { "${formatGb(snapshot.memoryUsedBytes)}/${formatGb(it)}" } ?: "Unavailable"
 
     LazyColumn(
         Modifier.weight(1f),
@@ -696,7 +720,7 @@ private fun ColumnScope.ProcessesView(
     ) {
         item {
             Text(
-                "Active Tasks (${activeJobs.size}) · Open Windows (${openWindows.size}) · RAM ${formatGb(snapshot.memoryUsedBytes)}/${formatGb(snapshot.memoryTotalBytes)}",
+                "Active Tasks (${activeJobs.size}) · Open Windows (${openWindows.size}) · RAM $ram",
                 style = OrionType.secondary.copy(fontSize = 11.sp),
                 color = OrionColors.secondaryLabel,
             )
@@ -753,7 +777,7 @@ private fun ColumnScope.ProcessesView(
                 }
                 PillButton("Focus", { onFocusWindow(w) })
                 if (w.type != WindowType.TaskManager) {
-                    PillButton("End", { onCloseWindow(w) }, style = PillStyle.Neutral)
+                    PillButton("Close", { onCloseWindow(w) }, style = PillStyle.Neutral)
                 }
             }
         }
@@ -761,61 +785,75 @@ private fun ColumnScope.ProcessesView(
 }
 
 private fun metricHeadline(metric: PerfMetric, s: SystemPerformanceSnapshot): String = when (metric) {
-    PerfMetric.Cpu -> "${s.cpuPercent.toInt()}%"
-    PerfMetric.Memory -> "${s.memoryPercent.toInt()}%"
+    PerfMetric.Cpu -> formatPercent(s.cpuPercent)
+    PerfMetric.Memory -> formatPercent(s.memoryPercent)
     PerfMetric.Network -> formatRate(s.netTotalBytesPerSec)
-    PerfMetric.Storage -> "${s.storagePercent.toInt()}%"
-    PerfMetric.Power -> if (s.batteryPct >= 0) "${s.batteryPct}%" else "AC"
+    PerfMetric.Storage -> formatPercent(s.storagePercent)
+    PerfMetric.Power -> batteryPercentage(s)
 }
 
 private fun metricSubtitle(metric: PerfMetric, s: SystemPerformanceSnapshot): String = when (metric) {
-    PerfMetric.Cpu -> "${s.cores} logical cores · Load ${s.loadAvg1m}"
-    PerfMetric.Memory -> "${formatGb(s.memoryUsedBytes)} used of ${formatGb(s.memoryTotalBytes)}"
-    PerfMetric.Network -> "↓ ${formatRate(s.rxBytesPerSec)} · ↑ ${formatRate(s.txBytesPerSec)}"
-    PerfMetric.Storage -> "${formatGb(s.storageUsedBytes)} used of ${formatGb(s.storageTotalBytes)}"
-    PerfMetric.Power -> "Thermal: ${s.thermalLabel}"
+    PerfMetric.Cpu -> "${s.cpuScope} · ${s.cores} logical cores"
+    PerfMetric.Memory -> if (s.memoryTotalBytes > 0L) "${formatGb(s.memoryUsedBytes)} used of ${formatGb(s.memoryTotalBytes)}" else "Unavailable"
+    PerfMetric.Network -> s.networkScope?.let { "${it.label} traffic" } ?: "Unavailable"
+    PerfMetric.Storage -> if (s.storageTotalBytes > 0L) "${formatGb(s.storageUsedBytes)} used of ${formatGb(s.storageTotalBytes)}" else "Unavailable"
+    PerfMetric.Power -> s.thermalLabel ?: "Thermal status unavailable"
 }
 
 private fun metricSpecs(metric: PerfMetric, s: SystemPerformanceSnapshot): List<Pair<String, String>> = when (metric) {
     PerfMetric.Cpu -> listOf(
-        "Utilization" to "${s.cpuPercent.toInt()}%",
+        "Hardware profile" to WorkstationBudget.profile.label,
+        "Utilization" to formatPercent(s.cpuPercent),
         "Cores" to "${s.cores}",
-        "Clock" to (s.cpuFreqMhz?.let { "$it MHz" } ?: "Dynamic"),
-        "Load Avg (1m)" to s.loadAvg1m,
-        "Uptime" to formatUptime(s.uptimeSec),
+        "Core 0 clock" to (s.cpuFreqMhz?.let { "$it MHz" } ?: "Unavailable"),
+        "Device load (1m)" to (s.loadAvg1m ?: "Unavailable"),
+        "Uptime" to (s.uptimeSec.takeIf { it > 0L }?.let(::formatUptime) ?: "Unavailable"),
     )
     PerfMetric.Memory -> listOf(
-        "In Use" to formatGb(s.memoryUsedBytes),
-        "Available" to formatGb((s.memoryTotalBytes - s.memoryUsedBytes).coerceAtLeast(0L)),
-        "Total RAM" to formatGb(s.memoryTotalBytes),
-        "Swap" to if (s.swapTotalBytes > 0L) "${formatGb(s.swapUsedBytes)} / ${formatGb(s.swapTotalBytes)}" else "None",
+        "In Use" to formatGb(s.memoryUsedBytes.takeIf { s.memoryTotalBytes > 0L }),
+        "Available" to formatGb(s.memoryTotalBytes.takeIf { it > 0L }?.let { (it - s.memoryUsedBytes).coerceAtLeast(0L) }),
+        "Total RAM" to formatGb(s.memoryTotalBytes.takeIf { it > 0L }),
+        "Swap" to when (val total = s.swapTotalBytes) {
+            null -> "Unavailable"
+            0L -> "None"
+            else -> "${formatGb(s.swapUsedBytes)} / ${formatGb(total)}"
+        },
     )
     PerfMetric.Network -> listOf(
-        "Receive (↓)" to formatRate(s.rxBytesPerSec),
-        "Transmit (↑)" to formatRate(s.txBytesPerSec),
+        "Receive (↓)" to formatRate(s.networkRate?.rxBytes),
+        "Transmit (↑)" to formatRate(s.networkRate?.txBytes),
         "Total" to formatRate(s.netTotalBytesPerSec),
     )
     PerfMetric.Storage -> listOf(
-        "Used" to formatGb(s.storageUsedBytes),
-        "Free" to formatGb((s.storageTotalBytes - s.storageUsedBytes).coerceAtLeast(0L)),
-        "Capacity" to formatGb(s.storageTotalBytes),
+        "Used" to formatGb(s.storageUsedBytes.takeIf { s.storageTotalBytes > 0L }),
+        "Free" to formatGb(s.storageTotalBytes.takeIf { it > 0L }?.let { (it - s.storageUsedBytes).coerceAtLeast(0L) }),
+        "Capacity" to formatGb(s.storageTotalBytes.takeIf { it > 0L }),
     )
     PerfMetric.Power -> listOf(
-        "Battery" to (if (s.batteryPct >= 0) "${s.batteryPct}%" else "N/A"),
-        "State" to (if (s.batteryCharging) "Charging" else "Discharging"),
-        "Temperature" to (s.batteryTempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "N/A"),
-        "Thermal" to s.thermalLabel,
+        "Battery" to batteryPercentage(s),
+        "State" to (s.batteryState ?: "Unavailable"),
+        "Temperature" to formatTemperature(s.batteryTempC),
+        "Thermal" to (s.thermalLabel ?: "Unavailable"),
     )
 }
 
-private fun formatGb(bytes: Long): String {
+private fun batteryPercentage(snapshot: SystemPerformanceSnapshot): String =
+    if (snapshot.batteryPct >= 0) "${snapshot.batteryPct}%" else "—"
+
+private fun formatPercent(percent: Float?): String = percent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "—"
+
+private fun formatTemperature(celsius: Float?): String = celsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "Unavailable"
+
+private fun formatGb(bytes: Long?): String {
+    if (bytes == null) return "—"
     val gb = bytes / (1024.0 * 1024.0 * 1024.0)
-    return if (gb >= 10.0) String.format(Locale.US, "%.0f GB", gb) else String.format(Locale.US, "%.1f GB", gb)
+    return if (gb >= 10.0) String.format(Locale.US, "%.0f GiB", gb) else String.format(Locale.US, "%.1f GiB", gb)
 }
 
-private fun formatRate(bytesPerSec: Long): String = when {
-    bytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0))
-    bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+private fun formatRate(bytesPerSec: Long?): String = when {
+    bytesPerSec == null -> "—"
+    bytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.1f MiB/s", bytesPerSec / (1024.0 * 1024.0))
+    bytesPerSec >= 1024L -> String.format(Locale.US, "%.0f KiB/s", bytesPerSec / 1024.0)
     else -> "$bytesPerSec B/s"
 }
 

@@ -7,6 +7,7 @@ import android.net.LocalSocketAddress
 import android.net.Uri
 import android.os.StatFs
 import android.system.Os
+import com.legion.orion.runtime.buildtools.RuntimeAssets
 import com.legion.orion.terminal.TerminalSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,6 +34,7 @@ class LinuxVm(private val context: Context) {
     private val socket = File(runtime, "control.sock")
     private val ubuntu = File(runtime, "ubuntu")
     private val display = File(ubuntu, "display.sock")
+    private val runtimeAssets = RuntimeAssets(context.assets, context.filesDir)
 
     val ubuntuInstalled: Boolean get() = File(ubuntu, ".ready").isFile
 
@@ -171,13 +173,13 @@ class LinuxVm(private val context: Context) {
         try {
             progress("Unpacking the ARM64 virtual machine")
             val emulator = File(staging, "qemu").apply { mkdir() }
-            context.assets.open("vm/qemu-arm64.tgz").use {
+            runtimeAssets.open("vm/qemu-arm64.tgz").use {
                 unpack(GZIPInputStream(it.buffered()), emulator) {}
             }
-            context.assets.open("vm/debian-boot.tgz").use {
+            runtimeAssets.open("vm/debian-boot.tgz").use {
                 unpack(GZIPInputStream(it.buffered()), staging) {}
             }
-            context.assets.open("vm/seed.iso").use { input ->
+            runtimeAssets.open("vm/seed.iso").use { input ->
                 File(staging, "seed.iso").outputStream().use { output -> input.copyTo(output) }
             }
             File(staging, "tmp").mkdir()

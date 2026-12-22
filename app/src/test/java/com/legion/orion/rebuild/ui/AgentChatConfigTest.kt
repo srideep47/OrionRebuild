@@ -58,6 +58,8 @@ class AgentChatConfigTest {
             chat.close()
         }
         withTimeout(5_000) { connection.join() }
+        assertTrue(chat.state.value.ended)
+        assertTrue(!chat.state.value.connected && !chat.state.value.working)
         readers.forEach { thread ->
             thread.join(5_000)
             assertTrue("${thread.name} did not stop", !thread.isAlive)
@@ -68,7 +70,7 @@ class AgentChatConfigTest {
     @Test fun sessionOptionsSelectHaikuOnlyForQaClaudeAndIsolateSourceGrokLeader() {
         val qa = "com.legion.orion.rebuild.honorqa"
         val regular = "com.legion.orion.rebuild"
-        assertEquals(listOf("--model", "haiku"), Agent.Claude.sessionOptions(qa))
+        assertEquals(listOf("--model", "haiku", "--effort", "low"), Agent.Claude.sessionOptions(qa))
         assertTrue(Agent.Claude.sessionOptions(regular).isEmpty())
         for (packageName in listOf(qa, regular)) {
             assertTrue(Agent.Grok.sessionOptions(packageName).isEmpty())
@@ -161,7 +163,11 @@ class AgentChatConfigTest {
         } finally { chat.close() }
     }
 
-    @Test fun acpBypassOptionAutoApprovesToolPermissionRequests() {
+    @Test fun acpBypassOptionAutoApprovesToolPermissionRequests() = exercisePermissions(true)
+
+    @Test fun concurrentPermissionsOnlyAdvertiseTheOldestUnansweredRequest() = exercisePermissions(false)
+
+    private fun exercisePermissions(bypass: Boolean) {
         val output = PipedInputStream(16_384)
         val server = PipedOutputStream(output)
         val replies = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
@@ -195,16 +201,57 @@ class AgentChatConfigTest {
             override fun exitValue() = 0
             override fun destroy() = server.close()
         }
+        val advertised = java.util.concurrent.LinkedBlockingQueue<Pair<String, () -> Unit>>()
+        val chatOnly = java.util.concurrent.LinkedBlockingQueue<String>()
+        val settled = java.util.concurrent.atomic.AtomicInteger()
         val events = object : ChatEvents {
             override fun turnStarted(summary: String) = Unit
             override fun turnEnded(summary: String, failed: Boolean) = Unit
-            override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) = Unit
-            override fun permissionSettled() = Unit
+            override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) { advertised.add(title to deny) }
+            override fun needsChatReview(title: String) { chatOnly.add(title) }
+            override fun permissionSettled() { settled.incrementAndGet() }
         }
-        val chat = AcpChat(Agent.Gemini, CoroutineScope(Dispatchers.Default), "/workspaces/test", { process }, events)
+        val chat = AcpChat(Agent.Antigravity, CoroutineScope(Dispatchers.Default), "/workspaces/test", { process }, events)
         try {
             runBlocking { withTimeout(5_000) { chat.start().join() } }
             assertEquals("ask", chat.state.value.settings.first { it.category == "mode" }.current)
+            if (!bypass) {
+                for (id in 1..3) {
+                    val request = JSONObject("""{"jsonrpc":"2.0","id":$id,"method":"session/request_permission","params":{"toolCall":{"title":"Test $id"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}""")
+                    server.write((request.toString() + "\n").toByteArray())
+                }
+                server.flush()
+                runBlocking { withTimeout(4000) {
+                    while (chat.state.value.items.filterIsInstance<PermissionItem>().size != 3) kotlinx.coroutines.delay(5)
+                } }
+                val first = checkNotNull(advertised.poll(2, TimeUnit.SECONDS))
+                assertEquals("Test 1", first.first)
+                val second = chat.state.value.items.filterIsInstance<PermissionItem>()[1]
+                chat.choose(second.key, "no")
+                assertEquals(0, settled.get())
+                assertTrue(advertised.isEmpty())
+                first.second()
+                first.second()
+                val last = checkNotNull(advertised.poll(2, TimeUnit.SECONDS))
+                assertEquals("Test 3", last.first)
+                last.second()
+                assertEquals(2, settled.get())
+                assertEquals(listOf(2, 1, 3), replies.map { it.getInt("id") })
+                assertTrue(replies.all { it.getJSONObject("result").getJSONObject("outcome").getString("optionId") == "no" })
+                val persistent = """{"jsonrpc":"2.0","id":4,"method":"session/request_permission","params":{"toolCall":{"title":"Always test"},"options":[{"optionId":"yes","name":"Allow for every future project","kind":"allow_always"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}"""
+                server.write((persistent + "\n").toByteArray())
+                server.flush()
+                assertEquals("Always test", chatOnly.poll(3, TimeUnit.SECONDS))
+                assertTrue(advertised.isEmpty())
+                val current = chat.state.value.items.filterIsInstance<PermissionItem>().last()
+                assertTrue(current.options.first().reviewLabel().startsWith("Always allow"))
+                chat.choose(current.key, "no")
+                server.write((persistent.replace("\"id\":4", "\"id\":5").replace("\"no\"", "\"yes\"") + "\n").toByteArray())
+                server.flush()
+                runBlocking { withTimeout(4000) { while (replies.size < 5) kotlinx.coroutines.delay(5) } }
+                assertEquals("cancelled", replies.last().getJSONObject("result").getJSONObject("outcome").getString("outcome"))
+                return
+            }
             chat.setOption("orion-bypass", "bypass")
             assertEquals("bypass", chat.state.value.settings.first { it.category == "mode" }.current)
 

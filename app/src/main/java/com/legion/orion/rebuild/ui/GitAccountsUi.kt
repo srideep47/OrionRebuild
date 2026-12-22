@@ -8,14 +8,13 @@ import android.os.PersistableBundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -78,146 +77,114 @@ internal fun GitAccountPromptDialog(
     state: WorkspaceUiState,
     model: WorkspaceViewModel,
 ) {
-    val accounts = state.gitAccounts
-    var rememberChoice by remember(prompt.id) { mutableStateOf(!prompt.fromAgent) }
-    var addingAccount by remember(prompt.id) { mutableStateOf(false) }
-
-    if (addingAccount) {
-        AddEditGitAccountSheet(
-            initial = null,
-            model = model,
-            onDismiss = { addingAccount = false },
-            onSaved = { saved ->
-                model.saveGitAccount(saved)
-                addingAccount = false
-            },
-        )
+    var adding by remember(prompt.id) { mutableStateOf(false) }
+    if (adding) {
+        AddEditGitAccountSheet(initial = null, model = model, onDismiss = { adding = false }, onSaved = {
+            model.saveGitAccount(it)
+            adding = false
+        })
         return
     }
+    key(prompt.id) {
+        GitPromptReview(prompt, state.gitAccounts, cancel = { model.cancelGitAccountPrompt(prompt.id) },
+            add = { adding = true }, local = { model.resolveGitAccountPromptFallback(prompt.id) },
+            submit = { account, remember -> model.resolveGitAccountPrompt(prompt.id, account, remember) })
+    }
+}
 
-    OrionSheet(
-        title = prompt.title,
-        onDismiss = { model.cancelGitAccountPrompt(prompt.id) },
-        showTitle = false,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(OrionColors.accentTint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(OrionIcons.Git, null, Modifier.size(18.dp), tint = OrionColors.accentText)
-                }
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(prompt.title, style = OrionType.sheetTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (prompt.fromAgent) {
-                            Box(Modifier.clip(OrionShapes.pill).background(OrionColors.needsYou.copy(alpha = .18f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                Text("Agent", style = OrionType.rowTitle.copy(fontSize = 10.5.sp, color = OrionColors.needsYouText))
-                            }
-                        }
-                    }
-                    Text(prompt.projectName, style = OrionType.secondary.copy(fontSize = 13.sp), maxLines = 1)
-                }
-                PillButton("Cancel", { model.cancelGitAccountPrompt(prompt.id) }, style = PillStyle.Plain)
+@Composable
+internal fun GitPromptReview(
+    prompt: GitAccountPromptState, accounts: List<GitAccount>, cancel: () -> Unit,
+    add: () -> Unit, local: () -> Unit, submit: (GitAccount, Boolean) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var rememberChoice by remember { mutableStateOf(!prompt.fromAgent) }
+    var selected by remember { mutableStateOf<GitAccount?>(null) }
+    var useLocal by remember { mutableStateOf(false) }
+    val chosen = selected
+    val stale = chosen != null && accounts.singleOrNull { it.id == chosen.id } != chosen
+    val destinations = prompt.destinations
+    val preview = rememberScrollState()
+    val details = rememberScrollState()
+    OrionSheet(prompt.title, cancel, showTitle = false) {
+        androidx.activity.compose.BackHandler(enabled = expanded) { expanded = false }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (expanded) "Review Git request" else prompt.title, style = OrionType.sheetTitle,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(prompt.projectName, style = OrionType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (prompt.waiting > 0) Text("Waiting Git requests: " + prompt.waiting,
+                    style = OrionType.secondary, color = OrionColors.accentText)
             }
-
-            if (prompt.actionSummary.isNotBlank()) {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF0C0D10))
-                        .border(.5.dp, Color.White.copy(alpha = .08f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    Text(
-                        prompt.actionSummary,
-                        style = OrionType.code.copy(fontSize = 12.sp, color = OrionColors.label),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            PillButton(if (expanded) "Back" else "Cancel", { if (expanded) expanded = false else cancel() },
+                style = PillStyle.Plain)
+        }
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+            .verticalScroll(if (expanded) details else preview).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (expanded) {
+                Text(prompt.title, style = OrionType.rowTitle)
+                Text(prompt.projectName, style = OrionType.secondary)
+            }
+            ListCard(color = OrionColors.surface2) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(prompt.actionSummary, style = OrionType.code,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    if (destinations != null) {
+                        Text(destinations.direction + " destinations (" + destinations.count + ")",
+                            style = OrionType.rowTitle)
+                        if (destinations.count == 0) Text("No configured destinations", style = OrionType.secondary)
+                        destinations.entries.take(if (expanded) Int.MAX_VALUE else 1).forEach { url ->
+                            Text(url, style = OrionType.code, maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        if (destinations.omitted > 0) Text("${destinations.omitted} additional destinations omitted. Check git remote -v.",
+                            style = OrionType.secondary)
+                    }
+                    if (!expanded) PillButton("Review details", { expanded = true }, style = PillStyle.Tinted)
                 }
             }
-
-            if (accounts.isEmpty()) {
-                ListCard(color = OrionColors.surface2) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No Git accounts added yet", style = OrionType.rowTitle.copy(fontSize = 15.sp))
-                        Text(
-                            "Add a GitHub, GitLab, Bitbucket, or SSH account to push, pull, and sign commits cleanly.",
-                            style = OrionType.secondary.copy(fontSize = 13.sp),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillButton("Add & sign in", { addingAccount = true }, style = PillStyle.Primary)
-                            if (prompt.allowLocalFallback) {
-                                PillButton("Use local config", { model.resolveGitAccountPromptFallback(prompt.id) }, style = PillStyle.Neutral)
-                            }
-                        }
-                    }
-                }
-            } else {
-                SectionHeader("Choose account")
-                ListCard(color = OrionColors.surface2) {
-                    accounts.forEachIndexed { idx, acc ->
-                        val isPreselected = acc.id == prompt.preselectedAccountId
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable(role = Role.Button) {
-                                    model.resolveGitAccountPrompt(prompt.id, acc.id, rememberChoice)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp),
-                        ) {
-                            GitAccountAvatar(acc, 34.dp)
+            if (!expanded) {
+                if (accounts.isEmpty()) Text("Add a Git account, then select it here.", style = OrionType.secondary)
+                else ListCard(color = OrionColors.surface2) {
+                    accounts.forEach { account ->
+                        Row(Modifier.fillMaxWidth().selectable(selected = chosen == account, role = Role.RadioButton) {
+                            selected = account
+                            useLocal = false
+                        }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GitAccountAvatar(account, 32.dp)
                             Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(acc.displayTitle, style = OrionType.rowTitle.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (acc.isDefault) {
-                                        Box(Modifier.clip(OrionShapes.pill).background(OrionColors.surface3)
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                            Text("Default", style = OrionType.secondary.copy(fontSize = 10.sp))
-                                        }
-                                    }
-                                    if (isPreselected) {
-                                        Box(Modifier.clip(OrionShapes.pill).background(OrionColors.accentTint)
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                            Text("Suggested", style = OrionType.secondary.copy(fontSize = 10.sp, color = OrionColors.accentText))
-                                        }
-                                    }
-                                }
-                                Text(acc.displayIdentity, style = OrionType.secondary.copy(fontSize = 12.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(acc.commitAuthor, style = OrionType.code.copy(fontSize = 11.5.sp, color = OrionColors.secondaryLabel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(account.displayTitle, style = OrionType.rowTitle)
+                                Text(account.displayIdentity, style = OrionType.secondary)
+                                if (account.commitAuthor != account.displayTitle && account.commitAuthor != account.displayIdentity)
+                                    Text(account.commitAuthor, style = OrionType.code)
+                                Text(account.authKind.label, style = OrionType.secondary)
+                                if (chosen == account || account.id == prompt.preselectedAccountId)
+                                    Text(if (chosen == account) "Selected" else "Suggested", style = OrionType.rowTitle,
+                                        color = OrionColors.accentText)
                             }
-                            Text(acc.authKind.label, style = OrionType.secondary.copy(fontSize = 11.5.sp, color = OrionColors.accentText))
-                            Icon(OrionIcons.Forward, null, Modifier.size(14.dp), tint = OrionColors.secondaryLabel)
                         }
-                        if (idx < accounts.lastIndex) HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
                     }
                 }
-
-                ListCard(color = OrionColors.surface2) {
-                    OrionRow(
-                        title = "Remember for ${prompt.projectName}",
-                        onClick = { rememberChoice = !rememberChoice },
-                        trailing = { OrionSwitch(rememberChoice, null) },
-                    )
+                if (chosen != null && !stale) {
+                    OrionRow("Remember for this project", onClick = { rememberChoice = !rememberChoice },
+                        trailing = { OrionSwitch(rememberChoice, null) })
                 }
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PillButton("+ Add account", { addingAccount = true }, style = PillStyle.Tinted)
-                    Spacer(Modifier.weight(1f))
-                    if (prompt.allowLocalFallback) {
-                        PillButton("Local config", { model.resolveGitAccountPromptFallback(prompt.id) }, style = PillStyle.Plain)
-                    }
-                }
+                if (prompt.allowLocalFallback) OrionRow("Local config", subtitle = "Use Ubuntu's Git settings",
+                    value = if (useLocal) "Selected" else null, onClick = { selected = null; useLocal = true })
+                PillButton("Add account", add, style = PillStyle.Tinted)
             }
+        }
+        if (!expanded) {
+            if (stale) Text("Account changed. Choose again.", style = OrionType.secondary)
+            else if (chosen != null) Text("Using " + chosen.displayTitle, style = OrionType.secondary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PillButton(if (useLocal) "Use local config" else "Use account", {
+                if (useLocal && prompt.allowLocalFallback) local()
+                else if (chosen != null && selected === chosen && !stale) submit(chosen, rememberChoice)
+            }, enabled = (useLocal && prompt.allowLocalFallback) || (chosen != null && !stale),
+                style = PillStyle.Primary)
         }
     }
 }
@@ -269,7 +236,7 @@ internal fun ProjectGitAccountSheet(
                             }
                             if (active) Icon(OrionIcons.Check, null, Modifier.size(16.dp), tint = OrionColors.accentText)
                         }
-                        HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
+                        OrionDivider()
                     }
                     val asking = currentBinding == GIT_ACCOUNT_ASK_EVERY_TIME || (currentBinding == null && accounts.size > 1)
                     Row(
@@ -375,7 +342,7 @@ internal fun GitAccountsManagerSheet(
                                 detectedList = detectedList.filterNot { it.id == det.id }
                             }, style = if (already) PillStyle.Neutral else PillStyle.Primary, enabled = !already)
                         }
-                        if (idx < detectedList.lastIndex) HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
+                        if (idx < detectedList.lastIndex) OrionDivider()
                     }
                 }
             }
@@ -478,7 +445,7 @@ internal fun AddEditGitAccountSheet(
     var label by rememberSaveable(initial?.id) { mutableStateOf(initial?.label.orEmpty()) }
     var host by rememberSaveable(initial?.id) { mutableStateOf(initial?.host ?: provider.defaultHost) }
     var username by rememberSaveable(initial?.id) { mutableStateOf(initial?.username.orEmpty()) }
-    var secret by rememberSaveable(initial?.id) { mutableStateOf(initial?.secret.orEmpty()) }
+    var secret by remember(initial?.id) { mutableStateOf(initial?.secret.orEmpty()) }
     var gitName by rememberSaveable(initial?.id) { mutableStateOf(initial?.gitName.orEmpty()) }
     var gitEmail by rememberSaveable(initial?.id) { mutableStateOf(initial?.gitEmail.orEmpty()) }
     var sshKeyPath by rememberSaveable(initial?.id) { mutableStateOf(initial?.sshKeyPath.orEmpty()) }
@@ -543,7 +510,7 @@ internal fun AddEditGitAccountSheet(
                                 OrionField(host, { host = it }, "Host (e.g. git.company.com)", mono = true, keyboard = CodeKeyboard, fill = OrionColors.surface1)
                             }
                             OrionField(secret, { secret = it; statusText = null },
-                                if (provider == GitProvider.GitHub) "Paste GitHub token (ghp_… / github_pat_…)" else "Paste personal access token / password",
+                                if (provider == GitProvider.GitHub) "Paste GitHub token (ghp_… / github_pat_…)" else "Paste personal access token / password", password = true,
                                 mono = true, keyboard = CodeKeyboard, fill = OrionColors.surface1)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PillButton(
@@ -570,7 +537,7 @@ internal fun AddEditGitAccountSheet(
                                     style = PillStyle.Primary,
                                     enabled = !verifying && secret.isNotBlank(),
                                 )
-                                if (verifying) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = OrionColors.accentText)
+                                if (verifying) OrionActivitySpinner(size = 16.dp, color = OrionColors.accentText)
                             }
                         }
                     }
@@ -600,7 +567,7 @@ internal fun AddEditGitAccountSheet(
                                 PillButton("Add SSH key in Browser ›", { openBrowserUrl(provider.sshSetupUrl(host)) }, style = PillStyle.Tinted)
                             }
                             if (sshPublicKey.isNotBlank()) {
-                                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF0B0C10)).padding(9.dp)) {
+                                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(OrionColors.bg).padding(9.dp)) {
                                     Text(sshPublicKey, style = OrionType.code.copy(fontSize = 11.sp, color = OrionColors.secondaryLabel),
                                         maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 }
@@ -644,7 +611,7 @@ internal fun AddEditGitAccountSheet(
                     OrionField(gitName, { gitName = it }, "Git commit author name", fill = OrionColors.surface1)
                     OrionField(gitEmail, { gitEmail = it }, "Git commit author email", mono = true, keyboard = CodeKeyboard, fill = OrionColors.surface1)
                 }
-                HorizontalDivider(thickness = .5.dp, color = OrionColors.separator)
+                OrionDivider()
                 OrionRow("Set as default account", onClick = { isDefault = !isDefault }, trailing = { OrionSwitch(isDefault, null) })
             }
 

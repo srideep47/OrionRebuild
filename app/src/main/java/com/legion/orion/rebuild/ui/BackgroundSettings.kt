@@ -71,13 +71,16 @@ private val ChildProcessMonitoring.guidance: String get() = when (this) {
 private const val developerGuidance =
     "In Developer options, turn on “Disable child process restrictions” if your phone offers it. This setting applies to all apps."
 
+private fun Context.childProcessCardVisible(monitoring: ChildProcessMonitoring) =
+    monitoring != ChildProcessMonitoring.Disabled && monitoring != ChildProcessMonitoring.Unsupported &&
+        !getSharedPreferences("background_setup", Context.MODE_PRIVATE).getBoolean("child_process_card_dismissed", false)
+
 @Composable
 internal fun ChildProcessSetupCard() {
     val monitoring = LocalBackgroundStatus.current?.childMonitoring ?: return
-    if (monitoring == ChildProcessMonitoring.Disabled || monitoring == ChildProcessMonitoring.Unsupported) return
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("background_setup", Context.MODE_PRIVATE) }
-    var dismissed by remember(prefs) { mutableStateOf(prefs.getBoolean("child_process_card_dismissed", false)) }
+    var dismissed by remember(prefs, monitoring) { mutableStateOf(!context.childProcessCardVisible(monitoring)) }
     if (dismissed) return
     ListCard {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -119,7 +122,9 @@ internal fun BackgroundLimitsSettings() {
             })
         }
     }
-    if (monitoring != null) {
+    // The card above already explains this until it is dismissed.
+    val explained = monitoring != null && remember(context) { context.childProcessCardVisible(monitoring) }
+    if (monitoring != null && !explained) {
         val explanation = if (monitoring == ChildProcessMonitoring.Disabled || monitoring == ChildProcessMonitoring.Unsupported)
             monitoring.guidance else "${monitoring.guidance} $developerGuidance"
         Text(explanation, style = OrionType.secondary)

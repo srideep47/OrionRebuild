@@ -3,7 +3,9 @@ package com.legion.orion.rebuild.ui
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -38,14 +40,17 @@ class CodexAppChatTest {
         }
         fun write(json: String) { upstream.write((json + "\n").toByteArray()); upstream.flush() }
         fun reply(request: JSONObject, result: String) = write("""{"id":${request.getInt("id")},"result":$result}""")
-        fun connect(sandbox: String = "readOnly", tools: Boolean = false) {
+        fun initialize(tools: Boolean = false) {
             val init = receive("initialize")
             if (tools) assertTrue(init.getJSONObject("params").getJSONObject("capabilities").getBoolean("experimentalApi"))
             reply(init, "{}")
             receive("initialized")
-            reply(receive("model/list"), """{"data":[{"model":"gpt-6.1-terra"}]}""")
+        }
+        fun connect(sandbox: String = "readOnly", tools: Boolean = false) {
+            initialize(tools)
+            reply(receive("model/list"), """{"data":[{"model":"gpt-6.1-sol"},{"model":"gpt-6.2-sol","defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"medium"},{"reasoningEffort":"high"}]}]}""")
             val start = receive("thread/start")
-            assertEquals("gpt-6.1-terra", start.getJSONObject("params").getString("model"))
+            assertEquals("gpt-6.2-sol", start.getJSONObject("params").getString("model"))
             assertEquals("user", start.getJSONObject("params").getString("approvalsReviewer"))
             if (tools) {
                 assertEquals("workspace-write", start.getJSONObject("params").getString("sandbox"))
@@ -53,12 +58,18 @@ class CodexAppChatTest {
             } else {
                 assertFalse(start.getJSONObject("params").has("sandbox"))
             }
-            reply(start, """{"model":"gpt-6.1-terra","sandbox":{"type":"$sandbox"},"thread":{"id":"local"}}""")
+            reply(start, """{"model":"gpt-6.2-sol","sandbox":{"type":"$sandbox"},"thread":{"id":"local"}}""")
         }
         fun notify(method: String, params: String) = write("""{"method":"$method","params":$params}""")
     }
 
-    private fun exercise(tools: OrionWorkspaceTools? = null, body: (Peer, CodexAppChat) -> Unit) {
+    private fun exercise(
+        tools: OrionWorkspaceTools? = null,
+        initialItems: List<ChatItem> = emptyList(),
+        resumeThreadId: String? = null,
+        onThreadIdentified: (String) -> Unit = {},
+        body: (Peer, CodexAppChat) -> Unit,
+    ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val peer = Peer()
         val events = object : ChatEvents {
@@ -67,7 +78,8 @@ class CodexAppChatTest {
             override fun needsPermission(title: String, allow: () -> Unit, deny: () -> Unit) {}
             override fun permissionSettled() {}
         }
-        val chat = CodexAppChat(scope, "/workspaces/test", { peer }, events, tools)
+        val chat = CodexAppChat(scope, "/workspaces/test", { peer }, events, tools,
+            initialItems, resumeThreadId, onThreadIdentified)
         try { chat.start(); body(peer, chat) } finally { chat.close(); scope.cancel() }
     }
 
@@ -75,6 +87,117 @@ class CodexAppChatTest {
         val deadline = System.nanoTime() + 3_000_000_000L
         while (!check() && System.nanoTime() < deadline) Thread.sleep(5)
         assertTrue(check())
+    }
+
+    @Test(timeout = 8_000) fun resumesSameThreadAndReplacesCachedPreviewWithVendorHistory() {
+        var identified: String? = null
+        exercise(initialItems = listOf(UserMessage("cache", "Original prompt")), resumeThreadId = SAVED_ID,
+            onThreadIdentified = { identified = it }) { peer, chat ->
+            peer.initialize()
+            peer.reply(peer.receive("model/list"), """{"data":[{"model":"gpt-6.1-terra"}]}""")
+            val read = peer.receive("thread/read")
+            assertEquals(SAVED_ID, read.getJSONObject("params").getString("threadId"))
+            peer.reply(read, """{"thread":{"id":"$SAVED_ID","cwd":"/workspaces/test"}}""")
+            val resume = peer.receive("thread/resume")
+            assertEquals(SAVED_ID, resume.getJSONObject("params").getString("threadId"))
+            assertFalse(resume.getJSONObject("params").has("model"))
+            peer.reply(resume, """{"model":"gpt-6.1-sol","reasoningEffort":"high","sandbox":{"type":"workspaceWrite"},
+                "thread":{"id":"$SAVED_ID","cwd":"/workspaces/test","turns":[{"id":"old-turn","items":[
+                {"id":"prompt","type":"userMessage","content":[{"type":"text","text":"Original prompt"}]},
+                {"id":"reply","type":"agentMessage","text":"Reply from Terminal"}]}]}}""".replace("\n", ""))
+            awaitState { chat.state.value.connected }
+            assertEquals(SAVED_ID, identified)
+            assertEquals("gpt-6.1-sol", chat.state.value.model)
+            assertEquals("high", chat.state.value.effort)
+            assertEquals("Original prompt", chat.state.value.items.filterIsInstance<UserMessage>().single().text)
+            assertEquals("Reply from Terminal", chat.state.value.items.filterIsInstance<AgentText>().single().text)
+
+            chat.send("Continue in UI")
+            val turn = peer.receive("turn/start").getJSONObject("params")
+            assertEquals(SAVED_ID, turn.getString("threadId"))
+            assertFalse(turn.has("model"))
+        }
+    }
+
+    @Test(timeout = 8_000) fun paginatedResumeLoadsEveryPageBeforeSendingQueuedPrompts() =
+        exercise(resumeThreadId = SAVED_ID) { peer, chat ->
+            peer.initialize()
+            peer.reply(peer.receive("model/list"), """{"data":[]}""")
+            peer.reply(peer.receive("thread/read"),
+                """{"thread":{"id":"$SAVED_ID","cwd":"/workspaces/test","historyMode":"paginated"}}""")
+            val resume = peer.receive("thread/resume")
+            assertTrue(resume.getJSONObject("params").getBoolean("excludeTurns"))
+            peer.reply(resume, """{"sandbox":{"type":"workspaceWrite"},"thread":{"id":"$SAVED_ID","cwd":"/workspaces/test"}}""")
+            val first = peer.receive("thread/turns/list")
+            assertEquals("full", first.getJSONObject("params").getString("itemsView"))
+            chat.send("Continue")
+            assertTrue(chat.state.value.items.filterIsInstance<UserMessage>().single().queued)
+            peer.reply(first, """{"nextCursor":"page-two","data":[{"id":"turn-1","items":[
+                {"id":"a","type":"agentMessage","text":"First reply"}]}]}""".replace("\n", ""))
+            val next = peer.receive("thread/turns/list")
+            assertEquals("page-two", next.getJSONObject("params").getString("cursor"))
+            peer.reply(next, """{"data":[{"id":"turn-2","items":[{"id":"a","type":"agentMessage","text":"Second reply"}]}]}""")
+            assertEquals(SAVED_ID, peer.receive("turn/start").getJSONObject("params").getString("threadId"))
+            assertEquals(listOf("First reply", "Second reply"), chat.state.value.items.filterIsInstance<AgentText>().map { it.text })
+            assertFalse(chat.state.value.items.filterIsInstance<UserMessage>().single().queued)
+        }
+
+    @Test(timeout = 8_000) fun resumeErrorsKeepCachedTranscriptAndEndTheConnection() =
+        exercise(initialItems = listOf(UserMessage("cache", "Original prompt")), resumeThreadId = SAVED_ID) { peer, chat ->
+            peer.initialize()
+            peer.reply(peer.receive("model/list"), """{"data":[]}""")
+            peer.reply(peer.receive("thread/read"), """{"thread":{"id":"$SAVED_ID","cwd":"/workspaces/test"}}""")
+            val resume = peer.receive("thread/resume")
+            peer.write("""{"id":${resume.getInt("id")},"error":{"code":-32000,"message":"Thread unavailable"}}""")
+            awaitState { chat.state.value.ended }
+            assertFalse(chat.state.value.connected)
+            assertEquals("Original prompt", chat.state.value.items.filterIsInstance<UserMessage>().single().text)
+            assertEquals("Could not resume this Codex chat. Thread unavailable",
+                chat.state.value.items.filterIsInstance<ChatNotice>().single().text)
+        }
+
+    @Test(timeout = 8_000) fun resumeStillChecksProjectIdentityWhenCatalogIsUnavailable() =
+        exercise(resumeThreadId = SAVED_ID) { peer, chat ->
+            peer.initialize()
+            val catalog = peer.receive("model/list")
+            peer.write("""{"id":${catalog.getInt("id")},"error":{"code":-32000,"message":"Catalog unavailable"}}""")
+            peer.reply(peer.receive("thread/read"), """{"thread":{"id":"$SAVED_ID","cwd":"/different/project"}}""")
+            awaitState { chat.state.value.ended }
+            assertFalse(chat.state.value.connected)
+            assertEquals("Could not resume this Codex chat. The saved chat does not belong to this project folder.",
+                chat.state.value.items.filterIsInstance<ChatNotice>().single().text)
+        }
+
+    @Test(timeout = 8_000) fun listsCodexCliAndAppServerThreadsInTheSelectedFolder() = runBlocking {
+        val peer = Peer()
+        val sessions = async(Dispatchers.IO) { listCodexSessions({ peer }, "/workspaces/test") }
+        try {
+            peer.initialize()
+            val first = peer.receive("thread/list")
+            val params = first.getJSONObject("params")
+            assertEquals("/workspaces/test", params.getString("cwd"))
+            val sources = params.getJSONArray("sourceKinds")
+            assertTrue((0 until sources.length()).map(sources::getString).containsAll(listOf("cli", "appServer")))
+            peer.reply(first, """{"nextCursor":"more","data":[
+                {"id":"$SAVED_ID","cwd":"/workspaces/test","preview":"Saved prompt","updatedAt":42},
+                {"id":"$OTHER_ID","cwd":"/other","name":"Other project","updatedAt":43}]}""".replace("\n", ""))
+            val next = peer.receive("thread/list")
+            assertEquals("more", next.getJSONObject("params").getString("cursor"))
+            peer.reply(next, """{"data":[{"id":"$OTHER_ID","cwd":"/workspaces/test","name":"Next saved chat","updatedAt":41}]}""")
+            assertEquals(listOf(AgentConversation(SAVED_ID, "Saved prompt", 42_000),
+                AgentConversation(OTHER_ID, "Next saved chat", 41_000)), sessions.await())
+        } finally {
+            peer.destroy()
+        }
+    }
+
+    @Test(timeout = 8_000) fun newThreadExplicitlySendsSol62High() = exercise { peer, chat ->
+        peer.connect()
+        awaitState { chat.state.value.connected }
+        assertTrue(chat.send("check"))
+        val params = peer.receive("turn/start").getJSONObject("params")
+        assertEquals("gpt-6.2-sol", params.getString("model"))
+        assertEquals("high", params.getString("effort"))
     }
 
     @Test(timeout = 8_000) fun modelAndEffortUseTheProviderCatalogAndReachTheNextTurn() = exercise { peer, chat ->
@@ -148,7 +271,7 @@ class CodexAppChatTest {
         val start = peer.receive("turn/start")
         assertEquals("First", start.getJSONObject("params").getJSONArray("input").getJSONObject(0).getString("text"))
         peer.reply(start, """{"turn":{"id":"t1"}}""")
-        chat.send("Second")
+        org.junit.Assert.assertTrue(chat.acceptDraft("Second"))
         peer.notify("item/agentMessage/delta", """{"threadId":"other","turnId":"t1","itemId":"item0","delta":"unrelated"}""")
         peer.notify("item/agentMessage/delta", """{"threadId":"local","turnId":"t1","itemId":"item0","delta":"a"}""")
         peer.notify("item/completed", """{"threadId":"local","turnId":"t1","item":{"id":"item0","type":"agentMessage","text":"alpha"}}""")
@@ -165,6 +288,50 @@ class CodexAppChatTest {
         } })
     }
 
+    @Test(timeout = 8_000) fun promotionInterruptsOnceAndStartsTheSelectedMessageNext() = exercise { peer, chat ->
+        peer.connect()
+        chat.send("First")
+        peer.reply(peer.receive("turn/start"), """{"turn":{"id":"first"}}""")
+        chat.send("Second")
+        chat.send("Third")
+        val frame = chat.state.value
+        val queued = frame.items.filterIsInstance<UserMessage>().filter { it.queued }
+        val tap = QueuePromotion(queued.last(), frame)
+        assertTrue(chat.sendNow(tap))
+        assertFalse(chat.sendNow(tap))
+        assertFalse(chat.sendNow(QueuePromotion(queued.first(), frame)))
+        assertEquals(queued.last().key, chat.state.value.nextMessageKey)
+        val interrupt = peer.receive("turn/interrupt")
+        assertEquals("first", interrupt.getJSONObject("params").getString("turnId"))
+        peer.reply(interrupt, "{}")
+        peer.notify("turn/completed", """{"threadId":"local","turn":{"id":"first","status":"interrupted"}}""")
+        val start = peer.receive("turn/start")
+        assertEquals("Third", start.getJSONObject("params").getJSONArray("input").getJSONObject(0).getString("text"))
+        assertEquals(null, chat.state.value.nextMessageKey)
+        assertEquals("Second", chat.state.value.items.filterIsInstance<UserMessage>().single { it.queued }.text)
+    }
+
+    @Test(timeout = 8_000) fun delayedStopPreservesReplacementTurnAndItsQueue() = exercise { peer, chat ->
+        peer.connect()
+        chat.send("First")
+        peer.reply(peer.receive("turn/start"), """{"turn":{"id":"first"}}""")
+        val original = chat.state.value.items.filterIsInstance<UserMessage>().first().key
+        fun currentKey() = chat.state.value.items.filterIsInstance<UserMessage>().last { !it.queued }.key
+        chat.send("Second")
+        chat.send("Third")
+        val shown = chat.state.value
+        val lateTap = QueuePromotion(shown.items.filterIsInstance<UserMessage>().last(), shown)
+        peer.notify("turn/completed", """{"threadId":"local","turn":{"id":"first","status":"completed"}}""")
+        peer.reply(peer.receive("turn/start"), """{"turn":{"id":"second"}}""")
+        assertFalse(chat.sendNow(lateTap))
+        assertFalse(chat.cancelIfCurrent { currentKey() == original })
+        assertEquals("Third", chat.state.value.items.filterIsInstance<UserMessage>().single { it.queued }.text)
+        val second = currentKey()
+        assertTrue(chat.cancelIfCurrent { currentKey() == second })
+        assertEquals("second", peer.receive("turn/interrupt").getJSONObject("params").getString("turnId"))
+        assertFalse(chat.state.value.items.any { it is UserMessage && it.queued })
+    }
+
     @Test(timeout = 8_000) fun approvalsRequireExplicitChoiceAndStopUsesConfirmedTurn() = exercise { peer, chat ->
         peer.connect(); chat.send("Run a test")
         val start = peer.receive("turn/start")
@@ -175,6 +342,11 @@ class CodexAppChatTest {
         assertNull(card.chosen); assertTrue(card.title.contains("pwd"))
         chat.choose(card.key, "acceptForSession"); chat.choose(card.key, "decline")
         val answer = peer.receive()
+        peer.write("""{"id":"why","method":"item/commandExecution/requestApproval","params":{"threadId":"local","turnId":"t1","command":"rm old.txt","cwd":"/workspaces/test","reason":"May I tidy up?"}}""")
+        awaitState { chat.state.value.items.filterIsInstance<PermissionItem>().size == 2 }
+        val asked = chat.state.value.items.filterIsInstance<PermissionItem>().last()
+        assertEquals("May I tidy up?", asked.title); assertTrue("rm old.txt" in asked.detail && "/workspaces/test" in asked.detail)
+        chat.choose(asked.key, "decline"); assertEquals("why", peer.receive().getString("id"))
         assertEquals("ask", answer.getString("id")); assertEquals("decline", answer.getJSONObject("result").getString("decision"))
         peer.write("""{"id":"broad","method":"item/permissions/requestApproval","params":{"threadId":"local","turnId":"t1","permissions":{"network":{"enabled":true}}}}""")
         val restricted = peer.receive().getJSONObject("result")
@@ -231,5 +403,10 @@ class CodexAppChatTest {
             assertTrue(ran.getJSONArray("contentItems").getJSONObject(0).getString("text").contains("ran:echo ok"))
             assertTrue(chat.state.value.items.none { it is PermissionItem })
         }
+    }
+
+    private companion object {
+        const val SAVED_ID = "00000000-0000-4000-8000-000000000001"
+        const val OTHER_ID = "00000000-0000-4000-8000-000000000002"
     }
 }

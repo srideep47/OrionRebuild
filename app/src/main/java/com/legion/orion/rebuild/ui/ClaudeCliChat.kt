@@ -1,5 +1,6 @@
 package com.legion.orion.rebuild.ui
 
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,26 +21,35 @@ internal class ClaudeCliChat(
     private val launch: suspend (List<String>) -> Process,
     private val events: ChatEvents,
     private val sessionOptions: List<String>,
+    initialItems: List<ChatItem> = emptyList(),
+    private val resumeSessionId: String? = null,
+    private val onSessionId: (String) -> Unit = {},
 ) : NativeAgentChat {
-    private val mutable = MutableStateFlow(AgentChatState(Agent.Claude))
+    private val mutable = MutableStateFlow(AgentChatState(Agent.Claude, items = initialItems, settings = listOf(PERMISSION_SETTING)))
     override val state = mutable.asStateFlow()
     private val outbound = Channel<String>(Channel.UNLIMITED)
     private val ready = CompletableDeferred<Unit>()
     private var child: Process? = null
     private val initId = UUID.randomUUID().toString()
-    private val queue = ArrayDeque<UserMessage>()
-    private var active: UserMessage? = null
+    private val queue = ArrayDeque<QueuedTurn>()
+    private data class QueuedTurn(val message: UserMessage, val mediaFiles: List<File>)
+    private var active: QueuedTurn? = null
     private var stopping = false
     private var messageId: String? = null
     private val partialKeys = mutableSetOf<String>()
-    private val permissions = linkedMapOf<String, JSONObject>()
+    private data class PendingPermission(val card: PermissionItem, val input: JSONObject)
+    private val permissions = linkedMapOf<String, PendingPermission>()
     private var advertisedPermission: String? = null
-    private data class SettingChange(val requestId: String, val option: ChatSetting, val value: String)
+    private data class SettingChange(val requestId: String, val option: ChatSetting, val value: String) {
+        var reportedMode: String? = null
+    }
     private var settingChange: SettingChange? = null
+    private var reportedSessionId: String? = null
 
     override fun start(): Job = scope.launch(Dispatchers.IO) {
         try {
-            val process = launch(COMMAND + sessionOptions)
+            val resumeArgs = Agent.Claude.conversationId(resumeSessionId)?.let { listOf("--resume", it) }.orEmpty()
+            val process = launch(COMMAND + sessionOptions + resumeArgs)
             synchronized(this@ClaudeCliChat) {
                 if (state.value.ended) { process.destroy(); return@launch }
                 child = process
@@ -79,23 +89,42 @@ internal class ClaudeCliChat(
         }
     }
 
-    @Synchronized override fun send(text: String) {
+    @Synchronized override fun sendWithMedia(text: String, mediaFiles: List<File>): Boolean {
         val prompt = text.trim()
-        if (prompt.isEmpty() || state.value.ended) return
+        if ((prompt.isEmpty() && mediaFiles.isEmpty()) || state.value.ended) return false
+        val resolved = prompt.ifEmpty { "Inspect the attached media." }
         val waiting = !state.value.connected || active != null || settingChange != null
-        val user = UserMessage(UUID.randomUUID().toString(), prompt, waiting)
-        if (waiting) { queue.addLast(user); add(user) } else begin(user)
+        val user = UserMessage(UUID.randomUUID().toString(), resolved, waiting)
+        val queuedTurn = QueuedTurn(user, mediaFiles)
+        if (waiting) { queue.addLast(queuedTurn); mutable.value = state.value.withQueued(user) } else begin(queuedTurn)
+        return true
     }
 
-    private fun begin(user: UserMessage) {
-        active = user
+    private fun begin(entry: QueuedTurn) {
+        val user = entry.message
+        active = entry
         stopping = false
         messageId = null
         partialKeys.clear()
         mutable.value = state.value.startTurn(user)
         events.turnStarted(user.text.lineSequence().first().take(120))
+        val contentBlocks = JSONArray()
+        entry.mediaFiles.forEach { file ->
+            encodeImageAttachment(file)?.let { (mime, b64) ->
+                contentBlocks.put(
+                    JSONObject().put("type", "image")
+                        .put("source", JSONObject().put("type", "base64").put("media_type", mime).put("data", b64)),
+                )
+            }
+        }
+        val payloadContent: Any = if (contentBlocks.length() > 0) {
+            contentBlocks.put(JSONObject().put("type", "text").put("text", user.text))
+            contentBlocks
+        } else {
+            user.text
+        }
         sendFrame(JSONObject().put("type", "user").put("parent_tool_use_id", JSONObject.NULL)
-            .put("session_id", "").put("message", JSONObject().put("role", "user").put("content", user.text)))
+            .put("session_id", "").put("message", JSONObject().put("role", "user").put("content", payloadContent)))
     }
 
     @Synchronized override fun cancel() {
@@ -105,15 +134,21 @@ internal class ClaudeCliChat(
     }
 
     @Synchronized override fun editQueued(key: String, text: String): Boolean {
-        val message = queue.editQueuedMessage(key, text) ?: return false
-        put(message)
+        val idx = queue.indexOfFirst { it.message.key == key }
+        val value = text.trim()
+        if (idx < 0 || value.isEmpty()) return false
+        val updated = queue[idx].message.copy(text = value)
+        queue[idx] = queue[idx].copy(message = updated)
+        mutable.value = state.value.withQueued(updated)
         return true
     }
 
-    @Synchronized override fun sendNow(key: String) {
-        if (!queue.moveQueuedMessageFirst(key)) return
+    @Synchronized override fun sendNow(request: QueuePromotion): Boolean {
+        if (!queue.promote(request, state.value) { it.message }) return false
+        mutable.value = state.value.copy(nextMessageKey = request.message.key)
         if (active != null) interruptCurrent()
         else if (state.value.connected && settingChange == null) queue.removeFirstOrNull()?.let(::begin)
+        return true
     }
 
     private fun interruptCurrent() {
@@ -136,13 +171,14 @@ internal class ClaudeCliChat(
         if (!state.value.connected || state.value.ended || active != null || settingChange != null) return
         val option = state.value.settings.firstOrNull { it.id == id } ?: return
         if (value == option.current || option.choices.none { it.value == value }) return
+        val request = when (id) {
+            "model" -> JSONObject().put("subtype", "set_model").put("model", value)
+            PERMISSIONS -> JSONObject().put("subtype", "set_permission_mode").put("mode", value)
+            else -> return
+        }
         val change = SettingChange(UUID.randomUUID().toString(), option, value)
         settingChange = change
         mutable.value = state.value.copy(configuring = true)
-        val request = when (id) {
-            "model" -> JSONObject().put("subtype", "set_model").put("model", value)
-            else -> JSONObject().put("subtype", "set_permission_mode").put("mode", value)
-        }
         sendFrame(JSONObject().put("type", "control_request").put("request_id", change.requestId).put("request", request))
         scope.launch {
             delay(15_000)
@@ -162,14 +198,11 @@ internal class ClaudeCliChat(
         }
         val currentModel = state.value.model ?: sessionOptions.getOrNull(sessionOptions.indexOf("--model") + 1)
             .takeIf { "--model" in sessionOptions }
+        val permission = state.value.settings.first { it.id == PERMISSIONS }
+        val currentMode = init?.reportedPermissionMode("current_permission_mode") ?: permission.current
         val settings = buildList {
             if (models.isNotEmpty()) add(ChatSetting("model", "Model", "model", currentModel, models))
-            add(ChatSetting("permissions", "Permission mode", "mode", "default", listOf(
-                ChatChoice("default", "Ask when needed", "Asks permission before shell commands or file writes."),
-                ChatChoice("acceptEdits", "Auto-accept edits", "Applies file edits automatically; asks for shell commands."),
-                ChatChoice("bypassPermissions", "Bypass permissions", "Full access: runs commands and edits files without asking for permission."),
-                ChatChoice("plan", "Plan mode", "Explores the project and designs a plan before changing files."),
-            )))
+            add(permission.copy(current = currentMode))
         }
         val commands = readCommands(init)
         val mcp = readStringNames(init?.optJSONArray("mcp_servers"))
@@ -208,8 +241,42 @@ internal class ClaudeCliChat(
         }
     }
 
+    private fun AgentChatState.withPermissionMode(mode: String): AgentChatState = copy(
+        settings = settings.map { if (it.id == PERMISSIONS) it.copy(current = mode) else it },
+    )
+
+    private fun JSONObject.reportedPermissionMode(field: String): String? = (opt(field) as? String)
+        ?.takeIf { it.isNotBlank() }
+        ?.let { if (it == "manual") "default" else it }
+
+    private fun receiveSystem(frame: JSONObject) {
+        val current = state.value
+        val reportedMode = frame.reportedPermissionMode("permissionMode")
+        val updated = when (frame.optString("subtype")) {
+            "init" -> current.copy(
+                model = frame.optString("model").takeIf { it.isNotBlank() } ?: current.model,
+                commands = readCommands(frame).ifEmpty { current.commands },
+                mcpServers = readStringNames(frame.optJSONArray("mcp_servers")).ifEmpty { current.mcpServers },
+                tools = readStringNames(frame.optJSONArray("tools")).ifEmpty { current.tools },
+            )
+            "status" -> current
+            else -> return
+        }
+        if (reportedMode != null) {
+            settingChange?.takeIf { it.option.id == PERMISSIONS }?.reportedMode = reportedMode
+            mutable.value = updated.withPermissionMode(reportedMode)
+        } else mutable.value = updated
+    }
+
     @Synchronized private fun receive(frame: JSONObject) {
         if (state.value.ended) return
+        if (frame.isNull("parent_tool_use_id")) {
+            val id = Agent.Claude.conversationId(frame.optString("session_id"))
+            if (id != null && id != reportedSessionId) {
+                reportedSessionId = id
+                onSessionId(id)
+            }
+        }
         when (frame.optString("type")) {
             "control_response" -> {
                 val response = frame.optJSONObject("response") ?: return
@@ -218,8 +285,18 @@ internal class ClaudeCliChat(
                     settingChange = null
                     val updated = change.option.copy(current = change.value)
                     if (response.optString("subtype") == "success") {
-                        mutable.value = state.value.copy(settings = state.value.settings.map { if (it.id == updated.id) updated else it },
-                            model = if (updated.id == "model") updated.currentLabel else state.value.model)
+                        if (updated.id == PERMISSIONS) {
+                            val confirmedMode = response.optJSONObject("response")?.reportedPermissionMode("mode")
+                                ?: change.reportedMode ?: change.value
+                            mutable.value = state.value.withPermissionMode(confirmedMode)
+                        } else {
+                            mutable.value = state.value.copy(
+                                settings = state.value.settings.map { if (it.id == updated.id) updated else it },
+                                model = updated.currentLabel,
+                            )
+                        }
+                    } else if (updated.id == PERMISSIONS) {
+                        notice("Claude Code declined ${updated.currentLabel ?: "the selected permission mode"} for this session.", true)
                     } else notice("Claude Code could not apply ${updated.label.lowercase()}.", true)
                     mutable.value = state.value.copy(configuring = false)
                     queue.removeFirstOrNull()?.let(::begin)
@@ -237,15 +314,12 @@ internal class ClaudeCliChat(
             "control_request" -> permissionRequest(frame)
             "control_cancel_request" -> {
                 val id = frame.optString("request_id")
-                if (permissions.remove(id) != null) { markPermission(id, "cancelled"); syncApproval() }
+                permissions.remove(id)?.let {
+                    put(it.card.copy(chosen = "cancelled"))
+                    syncApproval()
+                }
             }
-            "system" -> if (frame.optString("subtype") == "init") {
-                val initModel = frame.optString("model").takeIf { it.isNotBlank() } ?: state.value.model
-                val commands = readCommands(frame).ifEmpty { state.value.commands }
-                val mcp = readStringNames(frame.optJSONArray("mcp_servers")).ifEmpty { state.value.mcpServers }
-                val tools = readStringNames(frame.optJSONArray("tools")).ifEmpty { state.value.tools }
-                mutable.value = state.value.copy(model = initModel, commands = commands, mcpServers = mcp, tools = tools)
-            }
+            "system" -> receiveSystem(frame)
             "stream_event", "assistant", "user" -> {
                 if (active == null || !frame.isNull("parent_tool_use_id")) return
                 when (frame.optString("type")) {
@@ -267,7 +341,8 @@ internal class ClaudeCliChat(
                 }
             }
             "result" -> {
-                val turn = active ?: return
+                val entry = active ?: return
+                val turn = entry.message
                 val failed = frame.optBoolean("is_error") || frame.optString("subtype") != "success"
                 val error = if (failed && !stopping) reportError(frame, turn) else null
                 if (stopping) notice("Stopped", false)
@@ -277,7 +352,7 @@ internal class ClaudeCliChat(
                 dismissPermissions()
                 events.turnEnded(state.value.turnSummary(turn.key, stopping, error), error != null)
                 active = null
-                mutable.value = state.value.copy(working = false)
+                mutable.value = state.value.finishTurn(stopped = stopping, failed = error != null)
                 queue.removeFirstOrNull()?.let(::begin)
             }
         }
@@ -287,7 +362,7 @@ internal class ClaudeCliChat(
         val reason = frame.optString("result").ifBlank { frame.optJSONArray("errors")?.optString(0).orEmpty() }.trim()
         val guidance = when {
             NOT_LOGGED_IN.matches(reason) ->
-                "Native chat needs an Anthropic API key or supported cloud credentials in Orion Linux. For a Claude subscription, open Official apps or Terminal."
+                CLAUDE_NEEDS_KEY
             reason.isNotEmpty() -> reason.take(800)
             else -> "Claude Code could not finish this turn. Check the API or cloud provider configuration."
         }
@@ -477,50 +552,40 @@ internal class ClaudeCliChat(
             respond(id, JSONObject().put("behavior", "deny").put("message", "This request requires review in the official terminal UI."))
             return
         }
-        val mode = state.value.settings.firstOrNull { it.id == "permissions" }?.current
-        if (mode == "bypassPermissions") {
-            respond(id, JSONObject().put("behavior", "allow").put("updatedInput", input))
-            return
-        }
         if (id in permissions) return
         val title = "$name\n" + input.toString(2)
-        permissions[id] = input
-        add(PermissionItem("permission-$id", title, OPTIONS))
+        // A CLI may reuse a wire request ID after cancellation. UI and notification handles must not.
+        val card = PermissionItem("permission-" + UUID.randomUUID(), title, OPTIONS)
+        permissions[id] = PendingPermission(card, input)
+        add(card)
         if (permissions.size == 1) syncApproval()
     }
 
     @Synchronized override fun choose(itemKey: String, optionId: String) {
         if (optionId != "allow" && optionId != "deny") return
-        val id = itemKey.removePrefix("permission-")
-        val input = permissions.remove(id) ?: return
+        val (id, pending) = permissions.entries.firstOrNull { it.value.card.key == itemKey } ?: return
+        permissions.remove(id)
+        val input = pending.input
         val decision = if (optionId == "allow") JSONObject().put("behavior", "allow").put("updatedInput", input)
             else JSONObject().put("behavior", "deny").put("message", "The user denied this request.")
         respond(id, decision)
-        markPermission(id, optionId)
+        put(pending.card.copy(chosen = optionId))
         syncApproval()
     }
 
-    private fun markPermission(id: String, choice: String) {
-        val item = state.value.items.firstOrNull { it.key == "permission-$id" } as? PermissionItem ?: return
-        put(item.copy(chosen = choice))
-    }
-
     private fun syncApproval() {
-        val next = permissions.keys.firstOrNull()
-        if (next == advertisedPermission) return
+        val item = permissions.values.firstOrNull()?.card
+        if (item?.key == advertisedPermission) return
         if (advertisedPermission != null) events.permissionSettled()
-        advertisedPermission = next
-        val id = next ?: return
-        val key = "permission-$id"
-        val item = state.value.items.firstOrNull { it.key == key } as? PermissionItem ?: return
-        events.needsPermission(item.title, { choose(key, "allow") }, { choose(key, "deny") })
+        advertisedPermission = item?.key
+        if (item != null) events.needsPermission(item.title, { choose(item.key, "allow") }, { choose(item.key, "deny") })
     }
 
     private fun dismissPermissions() {
         if (permissions.isEmpty()) return
-        for (id in permissions.keys) {
+        for ((id, pending) in permissions) {
             respond(id, JSONObject().put("behavior", "deny").put("message", "The request was cancelled."))
-            markPermission(id, "cancelled")
+            put(pending.card.copy(chosen = "cancelled"))
         }
         permissions.clear()
         syncApproval()
@@ -547,24 +612,32 @@ internal class ClaudeCliChat(
 
     private fun clearQueue() {
         queue.clear()
-        mutable.value = state.value.copy(items = state.value.items.filterNot { it is UserMessage && it.queued })
+        mutable.value = state.value.clearWaiting()
     }
 
     @Synchronized private fun end(reason: String?) {
         if (state.value.ended) return
         dismissPermissions()
-        clearQueue()
+        queue.clear()
         if (reason != null) notice(reason, true)
         if (active != null) events.turnEnded(reason ?: "Chat closed", reason != null)
         active = null
         settingChange = null
-        mutable.value = state.value.copy(ended = true, working = false, connected = false, configuring = false)
+        mutable.value = state.value.disconnected(unexpected = reason != null)
         ready.complete(Unit)
         outbound.close()
         child?.destroy()
     }
 
     private companion object {
+        const val PERMISSIONS = "permissions"
+        val PERMISSION_SETTING = ChatSetting(PERMISSIONS, "Permission mode", "mode", "default", listOf(
+            ChatChoice("default", "Ask when needed", "Asks before tools that require approval."),
+            ChatChoice("acceptEdits", "Auto-accept edits", "Automatically allows routine file edits and asks for other tools when needed."),
+            ChatChoice("plan", "Plan mode", "Explores the project and plans changes before editing source files."),
+        ))
+        const val CLAUDE_NEEDS_KEY =
+            "This chat view works with an Anthropic API key. With a Claude subscription, use Claude Code's own screen."
         val NOT_LOGGED_IN = Regex("""Not logged in(?:\s*[·.:\-–—]?\s*Please run /login)?[.!]?""", RegexOption.IGNORE_CASE)
         val OPTIONS = listOf(PermissionOption("allow", "Allow once", "allow_once"), PermissionOption("deny", "Deny", "reject_once"))
         // Login shell loads the owner's guest provider environment. Only fixed arguments are passed to bash.

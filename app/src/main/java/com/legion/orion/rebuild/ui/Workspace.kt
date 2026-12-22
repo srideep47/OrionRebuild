@@ -60,7 +60,7 @@ internal fun Setup(state: WorkspaceUiState, retry: () -> Unit) {
         Text(state.setup, style = OrionType.secondary.copy(fontSize = 15.sp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(22.dp))
         if (state.setupFailed) PillButton("Retry", retry, style = PillStyle.Primary)
-        else LinearProgressIndicator(Modifier.width(180.dp).clip(OrionShapes.pill), color = OrionColors.accent, trackColor = OrionColors.surface2)
+        else OrionLinearProgress(modifier = Modifier.width(180.dp))
     }
 }
 
@@ -72,22 +72,46 @@ private val starterDetail = mapOf(
 
 /** The New project sheet from the design: starter cards, a grouped details card and one clear action. */
 @Composable
-internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter, String, Boolean) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var remote by rememberSaveable { mutableStateOf("") }
+internal fun NewProjectDialog(
+    onDismiss: () -> Unit, suggestedName: String, accounts: List<com.legion.orion.rebuild.runtime.GitAccount>,
+    addAccount: @Composable (() -> Unit) -> Unit, onCreate: (String, Starter, CloneReview?, Boolean) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(suggestedName) }
+    // A pasted URL may contain credentials. Keep it out of Android saved state.
+    var remote by remember { mutableStateOf("") }
+    var clonePending by rememberSaveable { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     var starter by rememberSaveable { mutableStateOf(Starter.Empty) }
     var initializeGit by rememberSaveable { mutableStateOf(true) }
-    val clone = remote.isNotBlank()
-    val create = { if (name.isNotBlank()) onCreate(name.trim(), if (clone) Starter.Empty else starter, remote.trim(), initializeGit) }
+    val clone = remote.isNotBlank() || clonePending
+    val parsed = remember(remote) { CloneRemote.parse(remote) }
+    val problem = projectNameIssue(name) ?: if (clone && parsed == null)
+        "Use an HTTPS repository URL without credentials, query parameters or fragments." else null
+    if (adding) {
+        addAccount { adding = false }
+        return
+    }
+    if (reviewing && parsed != null) {
+        CloneReviewDialog(name.trim(), parsed, accounts, { reviewing = false }, { adding = true }) {
+            onCreate(it.destination, Starter.Empty, it, false)
+        }
+        return
+    }
+    val create: () -> Unit = {
+        if (problem == null) {
+            if (clone) reviewing = true else onCreate(name.trim(), starter, null, initializeGit)
+        }
+    }
     OrionSheet("New project", onDismiss, showTitle = false) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Cancel", Modifier.clickable(role = Role.Button, onClick = onDismiss).padding(vertical = 8.dp),
                 style = OrionType.body.copy(fontSize = 17.sp), color = OrionColors.accentText)
             Text("New project", Modifier.weight(1f), style = OrionType.rowTitle.copy(fontSize = 17.sp),
                 color = OrionColors.label, textAlign = TextAlign.Center)
-            Text(if (clone) "Clone" else "Create", Modifier.clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create)
+            Text(if (clone) "Review" else "Create", Modifier.clickable(enabled = problem == null, role = Role.Button, onClick = create)
                 .padding(vertical = 8.dp), style = OrionType.rowTitle.copy(fontSize = 17.sp),
-                color = if (name.isNotBlank()) OrionColors.accentText else OrionColors.secondaryLabel)
+                color = if (problem == null) OrionColors.accentText else OrionColors.secondaryLabel)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!clone) {
@@ -117,7 +141,7 @@ internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter,
                 }
                 Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(.5.dp).background(OrionColors.separator))
                 FormRow("Clone") {
-                    OrionField(remote, { remote = it }, "Git URL (optional)", mono = true, fill = Color.Transparent, keyboard = CodeKeyboard)
+                    OrionField(remote, { remote = it; clonePending = it.isNotBlank() }, "Git URL (optional)", mono = true, fill = Color.Transparent, keyboard = CodeKeyboard)
                 }
                 if (!clone) {
                     Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(.5.dp).background(OrionColors.separator))
@@ -128,12 +152,16 @@ internal fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Starter,
                 }
             }
         }
+        if (clonePending && remote.isBlank()) {
+            Text("Re-enter the repository URL after reopening.", style = OrionType.secondary)
+            PillButton("Use a starter instead", { clonePending = false })
+        } else if (problem != null && (name.isNotBlank() || clone)) Text(problem, style = OrionType.secondary)
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
-            .background(if (name.isNotBlank()) OrionColors.accentFill else OrionColors.surface2)
-            .clickable(enabled = name.isNotBlank(), role = Role.Button, onClick = create), contentAlignment = Alignment.Center) {
-            Text(if (clone) "Clone project" else "Create project", style = OrionType.rowTitle.copy(fontSize = 17.sp),
-                color = if (name.isNotBlank()) OrionColors.label else OrionColors.secondaryLabel)
+            .background(if (problem == null) OrionColors.accentFill else OrionColors.surface2)
+            .clickable(enabled = problem == null, role = Role.Button, onClick = create), contentAlignment = Alignment.Center) {
+            Text(if (clone) "Review clone" else "Create project", style = OrionType.rowTitle.copy(fontSize = 17.sp),
+                color = if (problem == null) OrionColors.onAccent else OrionColors.secondaryLabel)
         }
     }
 }
@@ -189,12 +217,12 @@ internal fun TerminalContent(session: TerminalSession, modifier: Modifier = Modi
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        KeyCap("Paste") { view?.pasteClipboard() }
                         for ((label, stroke) in listOf(
-                            "Esc" to OrionKeyStroke("Escape"), "Tab" to OrionKeyStroke("Tab"), "Ctrl C" to OrionKeyStroke("c", ctrl = true),
-                            "↑" to OrionKeyStroke("ArrowUp"), "↓" to OrionKeyStroke("ArrowDown"), "←" to OrionKeyStroke("ArrowLeft"), "→" to OrionKeyStroke("ArrowRight"),
+                            "↑" to OrionKeyStroke("ArrowUp"), "↓" to OrionKeyStroke("ArrowDown"), "Esc" to OrionKeyStroke("Escape"),
+                            "Tab" to OrionKeyStroke("Tab"), "Ctrl C" to OrionKeyStroke("c", ctrl = true), "←" to OrionKeyStroke("ArrowLeft"), "→" to OrionKeyStroke("ArrowRight"),
                             "Ctrl D" to OrionKeyStroke("d", ctrl = true), "Ctrl L" to OrionKeyStroke("l", ctrl = true), "|" to OrionKeyStroke("|"), "~" to OrionKeyStroke("~"),
                         )) KeyCap(label) { view?.sendKey(stroke.key, stroke.ctrl, stroke.alt) }
+                        KeyCap("Paste") { view?.pasteClipboard() }
                     }
                     KeyCap("Enter") { view?.sendKey("Enter", modifiers.ctrl, modifiers.alt) }
                     KeyCap("Keyboard") { view?.showKeyboard() }
@@ -221,10 +249,10 @@ internal fun ProjectCommandsDialog(commands: ProjectCommands, close: () -> Unit,
         AlertAction("Save", { save(ProjectCommands(build, run)) }, primary = true),
     ), message = "Bash runs these from the project folder.") {
         Text("Build", Modifier.fillMaxWidth(), style = OrionType.secondary.copy(fontSize = 13.sp))
-        OrionField(build, { build = it }, "make", mono = true, keyboard = CodeKeyboard, focus = true)
+        OrionField(build, { build = it }, "make", mono = true, keyboard = LiteralKeyboard, focus = true)
         Spacer(Modifier.height(4.dp))
         Text("Run", Modifier.fillMaxWidth(), style = OrionType.secondary.copy(fontSize = 13.sp))
-        OrionField(run, { run = it }, "./app", mono = true, keyboard = CodeKeyboard)
+        OrionField(run, { run = it }, "./app", mono = true, keyboard = LiteralKeyboard)
     }
 }
 
@@ -241,7 +269,7 @@ internal fun PackagesPanel(session: TerminalSession?, run: (String, String) -> U
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OrionField(names, { names = it }, "Package names, e.g. gcc make", Modifier.weight(1f), mono = true,
-                keyboard = CodeKeyboard, fill = OrionColors.surface1)
+                keyboard = LiteralKeyboard, fill = OrionColors.surface1)
             PillButton("Install", { run("Install", names) }, style = PillStyle.Primary, enabled = names.isNotBlank())
         }
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
@@ -266,11 +294,14 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
     var showDesktop by rememberSaveable(state.vmGuest) { mutableStateOf(preferDesktop || state.vmGuest == VmGuest.Ubuntu) }
     val busy = state.vmPreparing
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ToolTitle(if (busy || state.vmRunning) state.vmGuest.label else if (preferDesktop) "Linux desktop" else "Linux VM",
+        // The window already shows its own name.
+        if (!busy && !state.vmRunning) Text("A full ARM64 Linux system in a virtual machine.",
+            Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp), style = OrionType.secondary)
+        else ToolTitle(state.vmGuest.label,
             when {
                 state.vmRunning -> "Running on this phone"
                 busy -> "Starting…"
-                else -> "A full ARM64 Linux system in a virtual machine"
+                else -> ""
             })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.vmRunning) {
@@ -279,7 +310,7 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
                 PillButton("Shut down", { stopping = true }, style = PillStyle.Destructive)
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().clip(OrionShapes.pill), color = OrionColors.accent, trackColor = OrionColors.surface2)
+        if (busy) OrionLinearProgress(modifier = Modifier.fillMaxWidth())
         if (state.vmMessage.isNotEmpty()) Text(state.vmMessage, Modifier.padding(horizontal = 6.dp), style = OrionType.secondary.copy(fontSize = 14.sp))
         when {
             showDesktop && state.vmDisplay != null -> Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp))) {
@@ -288,7 +319,7 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
             state.vmSession != null -> Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OrionColors.surface1)) {
                 TerminalContent(state.vmSession, Modifier.fillMaxSize())
             }
-            !state.vmRunning -> ListCard {
+            !state.vmRunning -> Box(Modifier.padding(horizontal = 12.dp)) { ListCard {
                 VmChoice("Ubuntu desktop", if (state.ubuntuDesktopInstalled) "Graphical ARM64 Linux session" else "Import the Ubuntu desktop ZIP first",
                     if (state.ubuntuDesktopInstalled) "Start" else "Import", !busy, divider = true) {
                     if (state.ubuntuDesktopInstalled) model.bootVm(VmGuest.Ubuntu, origin = origin)
@@ -296,7 +327,7 @@ internal fun VmPanel(state: WorkspaceUiState, model: WorkspaceViewModel, preferD
                 }
                 VmChoice("Debian console", "systemd and containers in a terminal", "Start", !busy, divider = true) { model.bootVm(VmGuest.Debian, origin = origin) }
                 VmChoice("Debian from a disk file", "Use your own disk image", "Choose", !busy) { selectDebian.launch(arrayOf("*/*")) }
-            }
+            } }
         }
     }
 }
@@ -343,8 +374,8 @@ private fun LogText(text: String) {
 }
 
 /**
- * Commands, package names, file names and URLs must be entered exactly. A URI keyboard with no
- * suggestions stops keyboards such as SwiftKey from capitalising, correcting or adding spaces.
+ * URI layout keeps slashes accessible for paths and URLs. Shell commands need stricter
+ * input handling since some IMEs still rewrite hyphens and spaces with this layout.
  */
 internal val CodeKeyboard = KeyboardOptions(
     capitalization = KeyboardCapitalization.None,
@@ -352,15 +383,26 @@ internal val CodeKeyboard = KeyboardOptions(
     keyboardType = KeyboardType.Uri,
 )
 
+// Use the same literal input mode for the editor and shell syntax. The characters
+// stay visible. This changes the IME's suggestion policy, not the visual transformation.
+internal val LiteralKeyboard = CodeKeyboard.copy(keyboardType = KeyboardType.Password)
+
 @Composable
-internal fun TextPrompt(title: String, label: String, action: String, close: () -> Unit, code: Boolean = false, confirm: (String) -> Unit) {
-    var value by remember { mutableStateOf("") }
+internal fun TextPrompt(title: String, label: String, action: String, close: () -> Unit, code: Boolean = false,
+                        initial: String = "", confirm: (String) -> Unit) {
+    var value by remember { mutableStateOf(initial) }
+    // The current name starts selected, so typing replaces it. A file keeps its ending.
+    val cursor = remember { com.legion.orion.rebuild.ui.theme.FieldCursor().apply {
+        val end = if (code) initial.lastIndexOf('.').takeIf { it > 0 } ?: initial.length else initial.length
+        range = androidx.compose.ui.text.TextRange(0, end)
+    } }
     OrionAlert(title, close, listOf(
         AlertAction("Cancel", close),
         AlertAction(action, { confirm(value) }, primary = true, enabled = value.isNotBlank()),
     )) {
-        OrionField(value, { value = it }, label, mono = code, focus = true,
-            keyboard = if (code) CodeKeyboard else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+        OrionField(value, { value = it }, label, mono = code, focus = true, cursor = cursor,
+            keyboard = if (code) LiteralKeyboard else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            onDone = { if (value.isNotBlank()) confirm(value) })
     }
 }
 
