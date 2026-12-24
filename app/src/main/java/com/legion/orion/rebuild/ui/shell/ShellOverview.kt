@@ -35,6 +35,8 @@ import com.legion.orion.rebuild.shell.*
 import com.legion.orion.rebuild.ui.*
 import com.legion.orion.rebuild.ui.theme.*
 import com.legion.orion.rebuild.workspace.Project
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,9 +144,11 @@ internal fun ShellOverview(
     val wide = maxWidth >= 600.dp
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val columns = if (wide) GridCells.Adaptive(230.dp) else GridCells.Fixed(if (maxWidth < 336.dp * scale) 1 else 2)
-    val cardHeight = (if (candidates.size >= 12) 116.dp else 138.dp) * scale
+    val cardHeight = (if (wide) 190.dp else if (candidates.size >= 12) 176.dp else 210.dp) * scale
     // Groups follow recent use, like the windows inside them.
-    val groups = remember(selected) { selected.groupBy { it.spaceId }.toList() }
+    // A phone has no room for a heading per project, so there the newest window simply comes first.
+    val grouped = wide && candidates.size > 8
+    val groups = remember(selected, grouped) { if (grouped) selected.groupBy { it.spaceId }.toList() else listOf<Pair<String?, List<ShellWindow>>>(null to selected) }
     val runningCount = candidates.count { w -> linked[w.id].orEmpty().any { it.active } }
     val needsCount = candidates.count { w -> linked[w.id].orEmpty().any { it.unresolved } }
 
@@ -158,7 +162,7 @@ internal fun ShellOverview(
             } else LazyVerticalGrid(columns, Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 groups.forEach { (id, windows) ->
-                    item("space:$id", span = { GridItemSpan(maxLineSpan) }) {
+                    if (grouped) item("space:$id", span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(10.dp).background(projects.tileColor(id), CircleShape))
                             Text(if (id == com.legion.orion.rebuild.workspace.DRIVE_ID) "Orion drive" else projects.nameOf(id), Modifier.weight(1f),
@@ -170,6 +174,7 @@ internal fun ShellOverview(
                         WindowPreviewCard(
                             window = window,
                             projectName = projects.nameOf(window.projectId),
+                            place = if (grouped || window.projectId == null || window.projectId == com.legion.orion.rebuild.workspace.DRIVE_ID) null else projects.nameOf(window.projectId),
                             job = remember(window, shell.jobs) { shell.jobFor(window) },
                             projectState = sessions[window.id],
                             chat = chatForWindow(window.id),
@@ -203,6 +208,7 @@ internal fun ShellOverview(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (selectMode) {
                 Text(if (selectedIds.size == 1) "1 selected" else "${selectedIds.size} selected", Modifier.weight(1f).padding(start = 6.dp), style = OrionType.rowTitle)
+                if (!grouped && selectedIds.size < selected.size) PillButton("All", { selectedIds = selected.mapTo(mutableSetOf()) { it.id } })
                 PillButton("Cancel", { selectMode = false; selectedIds = emptySet() })
                 PillButton("Close", {
                     dismissals = dismissals + selectedIds
@@ -250,6 +256,7 @@ private fun DockFilterChip(
 private fun WindowPreviewCard(
     window: ShellWindow,
     projectName: String,
+    place: String?,
     job: ShellJob?,
     projectState: ProjectState?,
     chat: NativeAgentChat?,
@@ -317,14 +324,11 @@ private fun WindowPreviewCard(
                 window.type == WindowType.Files -> window.title
                 else -> window.displayTitle
             }
-            Text(
-                cardName,
-                Modifier.weight(1f),
-                style = OrionType.rowTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(cardName, style = OrionType.rowTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp),
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (place != null) Text(place, style = OrionType.secondary.copy(fontSize = 11.sp, lineHeight = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (job != null && job.active) {
                 StatusGlyph(job.state, size = 12.dp)
             }
@@ -401,10 +405,14 @@ private fun LiveWindowPreview(
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(OrionColors.bg)
-                .padding(8.dp),
+                .background(OrionColors.bg),
         ) {
-            when (window.type) {
+            val shot = WindowShots[window.id]
+            val working = chat != null && remember(chat) { chat.state.map { it.working }.distinctUntilChanged() }.collectAsState(false).value
+            // What it really looked like. Work that goes on out of sight still shows its latest words.
+            if (shot != null && !working) androidx.compose.foundation.Image(shot, null, Modifier.fillMaxSize(),
+                alignment = Alignment.TopCenter, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().padding(8.dp)) { when (window.type) {
                 WindowType.Agent -> LiveAgentPreview(chat, job, projectState, window)
                 WindowType.Terminal -> LiveTerminalPreview(projectState)
                 WindowType.Editor -> LiveEditorPreview(window, projectState)
@@ -417,7 +425,7 @@ private fun LiveWindowPreview(
                 WindowType.TaskManager -> LiveTaskManagerPreview()
                 WindowType.Desktop, WindowType.Vm -> LiveLinuxPreview(window, projectState)
                 else -> LiveGenericPreview(window, job)
-            }
+            } }
         }
     }
 }
@@ -459,7 +467,7 @@ private fun LiveAgentPreview(chat: NativeAgentChat?, job: ShellJob?, projectStat
                             overflow = TextOverflow.Ellipsis,
                         )
                         is AgentText -> Text(
-                            item.text.take(260),
+                            item.text.take(260).replace("**", "").replace("`", ""),
                             style = OrionType.secondary.copy(fontSize = 10.sp),
                             color = OrionColors.label,
                             maxLines = 3,

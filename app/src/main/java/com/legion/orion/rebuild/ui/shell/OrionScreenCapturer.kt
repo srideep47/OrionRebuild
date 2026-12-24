@@ -97,10 +97,18 @@ internal object OrionScreenCapturer {
                 runCatching { webView.draw(android.graphics.Canvas(bitmap)) }.exceptionOrNull()?.let {
                     return Result.failure(it)
                 }
+                if (bitmap.isOneColour()) return Result.failure(IllegalStateException(
+                    "The picture came out empty. Bring the page to the front with orionctl browser show and try again."))
                 return saveBitmap(bitmap, dest)
             } finally {
                 bitmap.recycle()
             }
+    }
+
+    private fun Bitmap.isOneColour(): Boolean {
+        val first = getPixel(0, 0)
+        for (y in 0 until height step 6) for (x in 0 until width step 6) if (getPixel(x, y) != first) return false
+        return true
     }
 
     private suspend fun saveBitmap(bitmap: Bitmap, dest: File): Result<Pair<Int, Int>> = withContext(Dispatchers.IO) {

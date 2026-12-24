@@ -53,7 +53,7 @@ internal suspend fun sendOrionTurn(
             ?: return "Could not prepare the Orion Assistant folder."
         if (!unchanged() || prefs.draftDestination(store.state.value) != expected) return changed
         val created = store.windows.open(WindowType.Agent, projectId, "Orion", background = true,
-            initialUi = mapOf(ASK_ORION to "1", ORION_THREAD to "1", "provider" to provider, "min" to "1") +
+            initialUi = mapOf(ASK_ORION to "1", ORION_THREAD to "1", "provider" to provider, "min" to "1", "chatPreview" to text.trim().take(120)) +
                 if (agent == null) emptyMap() else mapOf("view" to "chat"))
         if (!prefs.selectConversation(ConversationSelection(created)) { store.state.value }) return changed
         created
@@ -133,6 +133,11 @@ internal fun OrionThread(window: ShellWindow, model: WorkspaceViewModel, prefs: 
     val items = native?.items ?: api?.items ?: saved
     val lines = remember(items) { items.conversationLines().asReversed() }
     val working = native?.working == true || api?.busy == true
+    // A reply read in this sheet is read everywhere.
+    val store = ShellStore.get(androidx.compose.ui.platform.LocalContext.current)
+    val read = store.state.collectAsStateWithLifecycle().value.jobs
+        .filter { it.windowId == window.id && it.state == OrionJobState.Finished && !it.seen }.map { it.id }
+    LaunchedEffect(read, working) { if (!working) read.forEach(store.jobs::markSeen) }
     val pending = items.lastOrNull { it is PermissionItem && it.chosen == null } != null || api?.pending != null
     val partial = api?.partial.orEmpty()
     val list = key(window.id) { rememberLazyListState() }

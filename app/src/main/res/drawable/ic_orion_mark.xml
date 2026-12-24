@@ -1,0 +1,20 @@
+<!-- The planet from the Ask Orion button. Drawn inside the 66 dp circle every launcher keeps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="-22" android:pivotX="54" android:pivotY="54">
+        <path android:pathData="M24,54 A30,9.5 0 0 1 84,54" android:strokeColor="#8CB8CCF5" android:strokeWidth="3.2" android:strokeLineCap="round" />
+    </group>
+    <path android:pathData="M54,35 A19,19 0 1 1 53.99,35 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="47" android:centerY="45" android:gradientRadius="31">
+                <item android:offset="0" android:color="#FFD5ECFF" />
+                <item android:offset="0.42" android:color="#FF62A3FF" />
+                <item android:offset="1" android:color="#FF2638B4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:rotation="-22" android:pivotX="54" android:pivotY="54">
+        <path android:pathData="M24,54 A30,9.5 0 0 0 84,54" android:strokeColor="#FFFFFFFF" android:strokeWidth="3.6" android:strokeLineCap="round" />
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M75.5,29 L77,33.5 L81.5,35 L77,36.5 L75.5,41 L74,36.5 L69.5,35 L74,33.5 Z" />
+</vector>

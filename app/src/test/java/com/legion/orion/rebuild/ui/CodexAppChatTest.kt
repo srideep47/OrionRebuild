@@ -68,7 +68,7 @@ class CodexAppChatTest {
         initialItems: List<ChatItem> = emptyList(),
         resumeThreadId: String? = null,
         onThreadIdentified: (String) -> Unit = {},
-        body: (Peer, CodexAppChat) -> Unit,
+        defaults: Map<String, String> = emptyMap(), body: (Peer, CodexAppChat) -> Unit,
     ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val peer = Peer()
@@ -79,7 +79,7 @@ class CodexAppChatTest {
             override fun permissionSettled() {}
         }
         val chat = CodexAppChat(scope, "/workspaces/test", { peer }, events, tools,
-            initialItems, resumeThreadId, onThreadIdentified)
+            initialItems, resumeThreadId, onThreadIdentified, defaults)
         try { chat.start(); body(peer, chat) } finally { chat.close(); scope.cancel() }
     }
 
@@ -402,6 +402,17 @@ class CodexAppChatTest {
             assertTrue(ran.getBoolean("success"))
             assertTrue(ran.getJSONArray("contentItems").getJSONObject(0).getString("text").contains("ran:echo ok"))
             assertTrue(chat.state.value.items.none { it is PermissionItem })
+        }
+    }
+
+    @Test(timeout = 8_000) fun aNewChatStartsWithTheOwnersLastChoiceOfAccess() {
+        val tools = OrionWorkspaceTools(folder.newFolder("remembered")) { error("No command expected") }
+        exercise(tools, defaults = mapOf("sandbox" to "dangerFullAccess", "model" to "no-longer-offered")) { peer, chat ->
+            peer.connect(sandbox = "workspaceWrite", tools = true)
+            awaitState { chat.state.value.connected }
+            assertEquals("dangerFullAccess", chat.state.value.settings.first { it.id == "sandbox" }.current)
+            chat.send("Go")
+            assertEquals("never", peer.receive("turn/start").getJSONObject("params").getString("approvalPolicy"))
         }
     }
 

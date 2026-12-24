@@ -35,6 +35,8 @@ class JobFixture : Instrumentation() {
     }
 
     override fun onStart() {
+        if (voiceMode == "device") return runDeviceControlFixture()
+        if (voiceMode?.startsWith("rightClick:") == true) return voiceMode!!.split(":").let { runRightClickFixture(it[1].toFloat(), it[2].toFloat()) }
         if (disposable && targetContext.packageName.endsWith(".honorqa") &&
             (voiceMode == "sealLive" || voiceMode == "probeLive"))
             return runPersonalLiveFixture(seal = voiceMode == "sealLive")

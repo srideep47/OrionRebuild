@@ -59,7 +59,7 @@ internal fun Instrumentation.runTerminalHandoffFixture() {
                                 OrionTheme {
                                     Surface {
                                         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                                            if (waits.pending(window.id)) TerminalWaitBar { waits.cancel(window.id) }
+                                            if (waits.pending(window.id)) TerminalWaitBar({}) { waits.cancel(window.id) }
                                             if (allowExit) PillButton("Exit test CLI", { release.complete(Unit) })
                                         }
                                     }

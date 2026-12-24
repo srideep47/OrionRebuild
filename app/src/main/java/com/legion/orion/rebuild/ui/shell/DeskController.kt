@@ -40,8 +40,11 @@ internal class DeskController(private val host: MainActivity, val desktop: LiveD
 
     suspend fun perform(command: LiveCommand, current: () -> Boolean): JSONObject {
         if (running) return liveDenied("Finish the current action first")
-        fun valid() = !revoked && current() && desktop.available()
-        if (desktop.waitingForFrame()) withTimeoutOrNull(1800) {
+        // Phone commands work in other apps and make their own checks: unlocked, allowed app, not stopped.
+        val outside = trusted && command.request?.let { it.action == "app" && it.text.trimStart().startsWith("phone.") } == true &&
+            com.legion.orion.rebuild.device.OrionDeviceService.active != null
+        fun valid() = !revoked && current() && (outside || desktop.available())
+        if (!outside && desktop.waitingForFrame()) withTimeoutOrNull(1800) {
             while (!revoked && current() && desktop.waitingForFrame()) delay(80)
         }
         if (!valid()) return liveDenied(desktop.blockReason() ?: "Request expired")
@@ -110,7 +113,7 @@ internal class DeskController(private val host: MainActivity, val desktop: LiveD
             "app" -> {
                 if (!trusted) return liveDenied("Turn on full control for Orion first")
                 val control = model.appControl ?: return liveDenied("Desktop unavailable")
-                return try { control.run(AppControl.words(r.text)) { !revoked } }
+                return try { control.run(AppControl.words(r.text), request = this) { !revoked } }
                 catch (e: IllegalStateException) { liveDenied(e.message ?: "Could not do that") }
                 catch (e: IllegalArgumentException) { liveDenied(e.message ?: "Could not do that") }
             }

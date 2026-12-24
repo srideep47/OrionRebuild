@@ -76,6 +76,10 @@ internal fun rememberSessionStart(app: String? = null): SessionStart {
 private fun whoApp(id: String) = osApps.firstOrNull { it.id == id } ?: osApps.first { it.id == "Orion" }
 private fun whoName(id: String) = if (id == OWN_MODEL) "your own model" else agentShort(id) ?: "Orion"
 
+/** Set on an agent's app when Orion opens it with a project already chosen. */
+internal const val START_PROJECT = "startProject"
+internal const val START_AT = "startAt"
+
 @Stable
 internal class HomeActions(
     val sessions: SessionActions,
@@ -312,7 +316,9 @@ internal fun StartComposer(start: SessionStart, projects: List<Project>, actions
             },
             trail = {
                 val empty = start.text.isBlank()
-                SendButton(if (empty) SendMode.Voice else SendMode.Send, true, "Ask Orion", OrionIcons.AgentOrion) {
+                // Inside an agent's app this button only ever sends. Orion is one tap away in that app's menu.
+                if (start.app != null) SendButton(SendMode.Send, !empty, "Send", OrionIcons.Send) { send() }
+                else SendButton(if (empty) SendMode.Voice else SendMode.Send, true, "Ask Orion", OrionIcons.AgentOrion) {
                     if (empty) actions.ask() else send()
                 }
             },

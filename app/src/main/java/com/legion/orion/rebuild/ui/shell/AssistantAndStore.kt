@@ -1,5 +1,6 @@
 package com.legion.orion.rebuild.ui.shell
 
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.legion.orion.rebuild.ui.theme.OrionContextMenu
 import com.legion.orion.rebuild.ui.theme.OrionMenuAction
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -653,6 +654,20 @@ internal fun SystemAssistantSheet(
         }
     }
 
+    var messageBox by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    // One tap carries on: the words go through the same send path as anything typed here.
+    var carryingOn by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(carryingOn, query) {
+        if (carryingOn && query == CARRY_ON) { carryingOn = false; submit(query) }
+    }
+    val openPlan by model.plans.plan.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!model.plans.wanted) return@LaunchedEffect
+        model.plans.wanted = false
+        kotlinx.coroutines.delay(350)
+        if (composer.value.isBlank()) { drafts.edit(composer, CARRY_ON, currentDestination()); carryingOn = true }
+    }
+
     val startLive = LocalStartLive.current
     val startDesk = LocalStartDesk.current
     val liveKey = remember(context) { GeminiLiveKey.get(context.applicationContext) }
@@ -1046,6 +1061,7 @@ internal fun SystemAssistantSheet(
             restoreDesktop()
             val ready = voiceKey
             if (ready?.canStart == true && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                LiveOrigin.from(messageBox)
                 dismiss()
                 startLive(ready)
             } else liveSettings = true
@@ -1161,6 +1177,24 @@ internal fun SystemAssistantSheet(
             if (welcome) {
                 Text("What are we working on?", Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     style = OrionType.sheetTitle.copy(fontSize = 28.sp, lineHeight = 36.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            // Another agent's question is answered by the owner, one tap from here.
+            val asking = remember(shell.jobs) { shell.jobs.filter { it.input != null && it.windowId != conversation?.id } }
+            if (!pickingModel) asking.take(2).forEach { job ->
+                val who = shell.windows.firstOrNull { it.id == job.windowId }
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(OrionShapes.card).background(OrionColors.needsYou.copy(alpha = .14f)).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text((agentShort(who?.ui?.get("provider")) ?: job.title) + " is waiting for you", style = OrionType.rowTitle.copy(fontSize = 15.sp), color = OrionColors.label)
+                        Text(who?.displayTitle ?: job.summary, style = OrionType.secondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    PillButton("Answer", { dismiss(); com.legion.orion.rebuild.shell.ShellStore.get(context).windows.focus(job.windowId, jump = true) }, style = PillStyle.Primary)
+                }
+            }
+            openPlan?.takeIf { !pickingModel && (!it.finished || System.currentTimeMillis() - it.updatedAt < 60_000) }?.let { plan ->
+                PlanCard(plan, working = connecting != null || shell.jobs.any { it.active && it.windowId == conversation?.id && !it.isOpenEndedSession },
+                    carryOn = if (query.isBlank()) ({ drafts.edit(composer, CARRY_ON, destination); carryingOn = true }) else null,
+                    forget = { model.plans.save(null) }, Modifier.padding(top = if (welcome) 18.dp else 0.dp, bottom = 10.dp))
             }
             if (!inlineSwitch && !pickingModel && otherDraft != null) {
                 switchDraft()
@@ -1403,7 +1437,8 @@ internal fun SystemAssistantSheet(
             }
         }
         Column(Modifier.fillMaxWidth().verticalScroll(sheetScroll)) {
-            com.legion.orion.rebuild.ui.ComposerBox(Modifier.bringIntoViewRequester(composerAnchor).padding(vertical = 4.dp)) {
+            com.legion.orion.rebuild.ui.ComposerBox(Modifier.bringIntoViewRequester(composerAnchor).padding(vertical = 4.dp)
+                .onGloballyPositioned { messageBox = it }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val canRun = connecting == null && !drafts.staging && !tooLarge && query.isNotBlank() && !voice.isListening && !checkingDevice
                 fun runQuery() {
@@ -1444,7 +1479,7 @@ internal fun SystemAssistantSheet(
                     drafts.edit(composer, it, destination)
                 }, "Ask Orion…", input,
                     // Preserve literal command text and edits to dictated requests.
-                    keyboard = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false),
+                    keyboard = com.legion.orion.rebuild.ui.CodeKeyboard,
                     focus = focusQuery && lastResult == null, fill = androidx.compose.ui.graphics.Color.Transparent, cursor = drafts.cursor, maxVisibleLines = if (shortDisplay) 2 else 4, onDone = ::runQuery)
                 if (query.isNotBlank() || drafts.staging) {
                     val action = when {
@@ -1549,7 +1584,7 @@ internal fun OrionAppStoreSheet(
                         SectionHeader("Installed Linux Launchers")
                         ListCard(color = OrionColors.surface2) {
                             linuxApps.take(8).forEachIndexed { idx, app ->
-                                OrionRow(app.name, value = if (app.graphical) "X11 GUI" else if (app.opensWeb) "Workbench" else "Terminal",
+                                OrionRow(app.name, value = if (app.graphical) "Window" else if (app.opensWeb) "Workbench" else "Terminal",
                                     divider = idx < minOf(linuxApps.lastIndex, 7),
                                     onClick = { dismiss(); onOpenLinuxApp(app) })
                             }
@@ -1586,6 +1621,19 @@ internal fun OrionAppStoreSheet(
                     }
                 }
                 2 -> {
+                    SectionHeader("Desktop apps")
+                    ListCard(color = OrionColors.surface2) {
+                        com.legion.orion.rebuild.runtime.LinuxCatalog.apps.forEachIndexed { index, item ->
+                            val have = linuxApps.firstOrNull { it.id == "linux:" + item.launcher } ?: linuxApps.firstOrNull { it.graphical && it.name.startsWith(item.name, true) }
+                            val busy = shell.jobs.any { it.active && it.title == "Get ${item.name}" }
+                            OrionRow(item.name, subtitle = item.about, divider = index < com.legion.orion.rebuild.runtime.LinuxCatalog.apps.lastIndex, trailing = {
+                                if (busy) com.legion.orion.rebuild.ui.theme.OrionActivitySpinner(size = 18.dp)
+                                else PillButton(if (have != null) "Open" else "Get", { dismiss(); if (have != null) onOpenLinuxApp(have) else model.getLinuxApp(item) },
+                                    style = if (have != null) PillStyle.Neutral else PillStyle.Tinted)
+                            })
+                        }
+                    }
+                    Text("From Ubuntu. Anything else you or an agent install with apt appears on Home too.", style = OrionType.secondary)
                     SectionHeader("Developer Toolchains")
                     ListCard(color = OrionColors.surface2) {
                         listOf(

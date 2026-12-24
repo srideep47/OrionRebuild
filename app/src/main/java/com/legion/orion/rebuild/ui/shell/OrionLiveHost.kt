@@ -87,6 +87,7 @@ internal fun OrionLiveHost(
     }
     val store = remember(activity) { com.legion.orion.rebuild.shell.ShellStore.get(activity) }
     var resumeControl by remember { mutableStateOf(false) }
+    fun worksOutside() = ownerMode && com.legion.orion.rebuild.device.OrionDeviceService.active != null
     val bubble = remember(activity) { LiveBubble(activity.applicationContext, { store.liveCall.value },
         { call?.let { maxOf(it.meter.value, it.voice.value) } ?: 0f }) {
         activity.startActivity(android.content.Intent(activity, MainActivity::class.java)
@@ -220,12 +221,13 @@ internal fun OrionLiveHost(
             }
         }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) { resumeControl = controlWanted; releaseControl() }
+            // With phone control on, "open my calendar" must not end what was asked in the same breath.
+            if (event == Lifecycle.Event.ON_PAUSE && !worksOutside()) { resumeControl = controlWanted; releaseControl() }
             if (event == Lifecycle.Event.ON_STOP) leave()
             if (event == Lifecycle.Event.ON_START) { quiet?.cancel(); bubble.hide() }
-            if (event == Lifecycle.Event.ON_RESUME && call != null) { controlWanted = resumeControl; resumeControl = false }
+            if (event == Lifecycle.Event.ON_RESUME && call != null && desk == null) { controlWanted = resumeControl; resumeControl = false }
         }
-        val detachFocus = sharing.observeFocus(activity) { if (desk != null) releaseControl() }
+        val detachFocus = sharing.observeFocus(activity) { if (desk != null && !worksOutside()) releaseControl() }
         activity.lifecycle.addObserver(observer)
         onDispose {
             detachFocus()
@@ -424,9 +426,7 @@ internal fun LiveCallPanel(
     }
     // The same in-memory review survives a resize or rotation during confirmation.
     val draftReview = remember { movableContentOf<ColumnScope> { scope -> latestReview(scope) } }
-    androidx.compose.animation.AnimatedVisibility(full,
-        enter = androidx.compose.animation.fadeIn(OrionMotion.enter(220)) + androidx.compose.animation.scaleIn(OrionMotion.enter(260), .94f),
-        exit = androidx.compose.animation.fadeOut(OrionMotion.exit(STAGE_EXIT)) + androidx.compose.animation.scaleOut(OrionMotion.exit(STAGE_EXIT), .92f)) {
+    LiveMorph(full, dockBottom) {
         LiveStage(status, muted, vision, frame, seen, meter, session?.voice, caption, transcript, keyboardRequest != null, controlling, muteFocus,
             minimize = setStage?.let { { it(false) } }, toggleMute, select, toggleControl, session?.let { it::sendText }, end, aware, setAware) { draftReview(this) }
     }

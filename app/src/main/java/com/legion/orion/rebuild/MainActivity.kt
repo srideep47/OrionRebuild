@@ -63,6 +63,21 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
+    internal var deskKeys: ((KeyEvent) -> Boolean)? = null
+    // Public in Android itself. Only the AndroidX subclass carries the library-only mark.
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        event.action == KeyEvent.ACTION_DOWN && deskKeys?.invoke(event) == true || super.dispatchKeyEvent(event)
+
+    private val rightClick = com.legion.orion.rebuild.ui.shell.RightClick()
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean =
+        rightClick.translate(window.decorView, event) { super.dispatchTouchEvent(it) } ?: super.dispatchTouchEvent(event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>?, menu: android.view.Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data?.add(com.legion.orion.rebuild.ui.shell.shortcutGroup())
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         captureOpeningKey(event) || super.onKeyDown(keyCode, event)
 
@@ -102,6 +117,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ReportDrawnWhen { workspace.value != null }
+            val holds = androidx.compose.ui.platform.LocalViewConfiguration.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides
+                androidx.compose.runtime.remember(holds) { com.legion.orion.rebuild.ui.shell.RightClickConfiguration(holds, rightClick) }) {
             OrionTheme {
                 ProvideBackgroundStatus {
                     com.legion.orion.rebuild.ui.shell.OrionLiveHost(this@MainActivity) {
@@ -119,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

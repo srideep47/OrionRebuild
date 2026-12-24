@@ -64,11 +64,11 @@ internal fun Instrumentation.runVoiceSurfaceFixture() {
                     }
                     val mute = { muted = !muted; events.add(if (muted) "mute" else "unmute"); Unit }
                     val select = { next: Vision -> source = next; if (next == Vision.Screen) stage = false; events.add(next.name); Unit }
-                    if (stage) LiveStage("Live", muted, source, FrameState.Queued, null, mic, voice, caption,
+                    LiveMorph(stage, down) { LiveStage("Live", muted, source, FrameState.Queued, null, mic, voice, caption,
                         LiveDraft().append("Did the build pass?"), keyboardOnly = false, controlling = control, muteFocus = focus,
                         minimize = { stage = false }, toggleMute = mute, select = select, toggleControl = { control = !control },
-                        send = { events.add("sent"); true }, end = { done.countDown() }) { Text("Test draft for review") }
-                    else Box(Modifier.fillMaxSize(), contentAlignment = if (down) Alignment.BottomCenter else Alignment.TopCenter) {
+                        send = { events.add("sent"); true }, end = { done.countDown() }) { Text("Test draft for review") } }
+                    if (!stage) Box(Modifier.fillMaxSize(), contentAlignment = if (down) Alignment.BottomCenter else Alignment.TopCenter) {
                         LivePill(Modifier, "Live", source, FrameState.Queued, muted, control, false, "", focus, mute, select,
                             { control = !control }, { done.countDown() }, down, { down = !down }, { stage = true }, null, false, "",
                             { events.add("sent"); true }, caption, mic, voice)

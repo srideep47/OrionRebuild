@@ -34,13 +34,22 @@ internal object LinuxDesktopApps {
         awaitClose { observer.stopWatching() }
     }.conflate()
 
-    fun list(directory: File, guest: File): List<LinuxDesktopApp> = directory.listFiles().orEmpty()
+    /** The user's own launchers, then everything Ubuntu packages installed. A launcher of the same name in the user's folder wins. */
+    fun installed(guest: File, own: File): List<LinuxDesktopApp> {
+        val mine = list(own, guest)
+        val known = own.listFiles().orEmpty().mapTo(mutableSetOf()) { it.nameWithoutExtension }
+        val system = listOf("usr/local/share/applications", "usr/share/applications").flatMap { list(File(guest, it), guest, system = true) }
+            .filter { it.id.removePrefix("linux:") !in known }.distinctBy { it.id }
+        return (mine + system).sortedWith(compareBy<LinuxDesktopApp, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
+    }
+
+    fun list(directory: File, guest: File, system: Boolean = false): List<LinuxDesktopApp> = directory.listFiles().orEmpty()
         .asSequence()
         .filter { it.extension == "desktop" && it.isFile && it.length() in 1..65_536 }
         .mapNotNull { file ->
             runCatching {
                 if (file.canonicalFile.parentFile != directory.canonicalFile) null
-                else parse(file.nameWithoutExtension, file.readText())?.let { app -> app.copy(iconFile = iconFile(guest, app.icon)) }
+                else parse(file.nameWithoutExtension, file.readText(), system)?.let { app -> app.copy(iconFile = iconFile(guest, app.icon)) }
             }.getOrNull()
         }
         .sortedWith(compareBy<LinuxDesktopApp, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id })
@@ -65,7 +74,11 @@ internal object LinuxDesktopApps {
         }
     }
 
-    fun parse(id: String, text: String): LinuxDesktopApp? {
+    /**
+     * [system] launchers come from Ubuntu packages and know nothing about Orion: a program with a window is graphical,
+     * and terminal programs stay in the terminal so that Home does not fill up with tools.
+     */
+    fun parse(id: String, text: String, system: Boolean = false): LinuxDesktopApp? {
         if (!id.matches(Regex("[A-Za-z0-9_.-]{1,200}"))) return null
         val fields = linkedMapOf<String, String>()
         var inEntry = false
@@ -81,7 +94,8 @@ internal object LinuxDesktopApps {
         }
         if (fields["Type"] != "Application" || fields["Hidden"] == "true" || fields["NoDisplay"] == "true") return null
         val opensWeb = fields["X-Orion-Workbench"] == "true"
-        val graphical = fields["X-Orion-Graphical"] == "true"
+        val graphical = fields["X-Orion-Graphical"] == "true" || system && !opensWeb && fields["Terminal"] != "true"
+        if (system && (!graphical || !fields["OnlyShowIn"].isNullOrBlank() || fields["Categories"].orEmpty().split(';').any { it == "Settings" || it == "Screensaver" })) return null
         if (opensWeb && graphical || !opensWeb && !graphical && fields["Terminal"] != "true") return null
         val name = fields["Name"]?.let(::unescape)?.trim()?.takeIf { it.isNotBlank() && it.none(Char::isISOControl) } ?: return null
         val command = fields["Exec"]?.let(::unescape)?.let { commandLine(it, name) } ?: return null

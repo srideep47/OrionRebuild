@@ -340,7 +340,7 @@ internal fun AgentChatContent(
             onThinking = { store.windows.saveUi(window.id, mapOf("chatThinking" to if (it) "on" else "off")) },
             onArtifacts = { store.windows.saveUi(window.id, mapOf("chatArtifacts" to if (it) "on" else "off")) },
             onInlineDiffs = { store.windows.saveUi(window.id, mapOf("chatInlineDiffs" to if (it) "on" else "off")) },
-            onChoose = { id, value -> chat?.setOption(id, value) },
+            onChoose = { id, value -> chat?.let { it.setOption(id, value); model.rememberAgentChoice(it.state.value.agent, id, value) } },
             openTerminal = { closePanel(); openTerminal() },
             openAccount = { panel = "account" },
             openPlugins = { panel = "plugins" },
@@ -875,7 +875,10 @@ internal fun AgentChatContent(
                     chips = {
                         if (state.settings.isNotEmpty()) ComposerChip(modelOption?.currentLabel ?: state.model.orEmpty().ifEmpty { "Model" },
                             "Model and access: $setup", { focusCategory = "model"; panel = "settings" }, Modifier.padding(start = 4.dp, end = 8.dp),
-                            detail = effortOption?.currentLabel)
+                            detail = effortOption?.currentLabel,
+                            // Working without questions is worth seeing at every glance.
+                            leading = if (modeOption?.current in setOf("dangerFullAccess", "bypassPermissions", "bypass")) ({
+                                Icon(OrionIcons.Terminal, "Full access", Modifier.size(15.dp), tint = OrionColors.needsYouText) }) else null)
                     },
                     trail = {
                         if (state.working && typed) ComposerButton(OrionIcons.StopSession, "Stop", { model.stopChat(window.id) })
@@ -1329,6 +1332,7 @@ private fun ToolStepRow(
         "move" -> "Moved" to OrionColors.needsYouText
         "search" -> "Searched" to OrionColors.accentText
         "execute" -> "Ran" to OrionColors.needsYouText
+        "control" -> "Orion" to OrionColors.accentText
         "fetch" -> "Fetched" to OrionColors.accentText
         "think" -> "Think" to OrionColors.secondaryLabel
         else -> "Tool" to OrionColors.secondaryLabel

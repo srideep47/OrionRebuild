@@ -30,6 +30,8 @@ internal class CodexAppChat(
     initialItems: List<ChatItem> = emptyList(),
     private val resumeThreadId: String? = null,
     private val onThreadIdentified: (String) -> Unit = {},
+    /** What the owner last chose for this agent. Access also applies to a resumed chat; its model stays as it was. */
+    private val defaults: Map<String, String> = emptyMap(),
 ) : NativeAgentChat {
     private val mutable = MutableStateFlow(AgentChatState(Agent.Codex, items = initialItems))
     override val state = mutable.asStateFlow()
@@ -185,11 +187,16 @@ internal class CodexAppChat(
         val requestWorkspaceWrites = restrict || workspaceTools != null
         if (requestWorkspaceWrites) params.put("sandbox", "workspace-write")
         if (workspaceTools != null) {
-            params.put("dynamicTools", OrionWorkspaceTools.specifications())
+            params.put("dynamicTools", OrionWorkspaceTools.specifications().also { tools ->
+                if (workspaceTools.control != null) tools.put(OrionWorkspaceTools.controlSpecification(com.legion.orion.rebuild.ui.shell.AppControl.lines()))
+            })
             params.put("developerInstructions", "This session runs in Orion's Ubuntu on Android. Use orion_list_files, " +
                 "orion_read_file, and orion_write_file for project files. Use orion_run_command for build, test, Git, " +
                 "and install commands. The standard Linux command sandbox may fail to start under Android's guest runtime. " +
-                "Orion asks for one-time approval for each command and returns its actual output. Respect a denial.")
+                "To run a server or anything that must keep going, use orionctl jobs.start \"COMMAND\"; processes left in the background with & or nohup end with the command. " +
+                "Orion asks for one-time approval for each command and returns its actual output. Respect a denial." +
+                if (workspaceTools.control != null) " You are Orion's own assistant: use the orion tool for anything in the app or on the phone. It needs no approval " +
+                    "and no help command. Prefer one call with several commands, then answer in one or two sentences." else "")
         }
         request("thread/start", params) { result ->
             val sandbox = result.optJSONObject("sandbox")?.value("type")
@@ -258,6 +265,8 @@ internal class CodexAppChat(
             modelSettingsChanged = true
         }
         showModelSettings(selectedModel, selectedEffort)
+        for (option in if (resumeThreadId == null) listOf("model", "effort", "sandbox") else listOf("sandbox"))
+            defaults[option]?.let { setOption(option, it) }
         onThreadIdentified(id)
         mutable.value = state.value.copy(connected = true)
         if (workspaceTools != null && !workspaceWritable) notice("Codex opened this project in read-only mode.")
@@ -514,11 +523,17 @@ internal class CodexAppChat(
                     toolName.contains("command", true) || toolName.contains("exec", true) || toolName.contains("bash", true) -> "execute"
                     else -> "other"
                 }
-                val argsText = raw.opt("arguments")?.toString()?.take(600).orEmpty()
-                val resText = raw.opt("result")?.toString()?.take(4_000)
+                val args = raw.optJSONObject("arguments") ?: raw.value("arguments")?.let { runCatching { JSONObject(it) }.getOrNull() }
+                val named = OrionWorkspaceTools.stepTitle(toolName, args)
+                val argsText = if (named != null) named else raw.opt("arguments")?.toString()?.take(600).orEmpty()
+                val resText = raw.optJSONArray("contentItems")?.objects()?.mapNotNull { it.value("text") }?.joinToString("\n")?.take(4_000)
+                    ?: raw.opt("result")?.toString()?.take(4_000)
                     ?: raw.optJSONObject("error")?.value("message")
-                    ?: ""
-                ToolItem(key, toolName, inferredKind, status, detail = argsText, output = resText)
+                    ?: raw.value("id")?.let(toolOutputs::get)
+                    ?: streamedOutput
+                val failed = done && raw.has("success") && !raw.optBoolean("success", true)
+                ToolItem(key, named ?: toolName, if (toolName == OrionWorkspaceTools.CONTROL) "control" else inferredKind,
+                    if (failed) "failed" else status, detail = argsText, output = resText)
             }
             "webSearch" -> ToolItem(key, raw.value("query") ?: "Web search", "search", status, detail = raw.value("query").orEmpty())
             else -> null
@@ -567,9 +582,14 @@ internal class CodexAppChat(
     private fun workspaceToolCall(id: Any, params: JSONObject, ourTurn: Boolean) {
         val tools = workspaceTools
         val name = params.value("tool")
+        params.value("callId")?.let { toolCalls[id.toString()] = it }
         val args = params.optJSONObject("arguments")
         if (!ourTurn || tools == null || args == null || name == null || params.value("namespace") != null) {
             replyToWorkspaceTool(id, false, "This tool is unavailable for the current turn.")
+            return
+        }
+        if (name == OrionWorkspaceTools.CONTROL) {
+            launchWorkspaceCall(id) { tools.control(args) }
             return
         }
         if (name != OrionWorkspaceTools.EXECUTE) {
@@ -595,7 +615,7 @@ internal class CodexAppChat(
             }
             return
         }
-        requestApproval(id, "Run in Orion Ubuntu · $workspace\n${JSONArray(argv)}\nThis command can access the Ubuntu environment.") { choice ->
+        requestApproval(id, "Run in Orion Ubuntu · $workspace\n${OrionWorkspaceTools.readable(argv)}\nThis command can access the Ubuntu environment.") { choice ->
             if (choice != "accept") replyToWorkspaceTool(id, false, "The user declined this command.")
             else launchWorkspaceCall(id) {
                 val result = tools.execute(argv)
@@ -622,7 +642,15 @@ internal class CodexAppChat(
         workspaceCalls.toList().forEach { it.cancel() }
     }
 
+    /** What each tool call answered. Codex does not repeat it, and a step without its result explains nothing. */
+    private val toolCalls = HashMap<String, String>()
+    private val toolOutputs = HashMap<String, String>()
+
     private fun replyToWorkspaceTool(id: Any, success: Boolean, output: String) {
+        toolCalls.remove(id.toString())?.let { call ->
+            toolOutputs[call] = output.take(4_000)
+            (item(itemKey(call)) as? ToolItem)?.takeIf { it.output.isBlank() }?.let { upsert(it.copy(output = output.take(4_000))) }
+        }
         emit(obj("id" to id, "result" to obj("success" to success,
             "contentItems" to JSONArray().put(obj("type" to "inputText", "text" to output)))))
     }
@@ -709,7 +737,11 @@ internal class CodexAppChat(
     private fun emit(message: JSONObject) { outbound.trySend(message.toString()) }
     private fun itemKey(providerId: String, turnId: String? = turn) = "item-$turnId-$providerId"
     private fun item(key: String) = state.value.items.find { it.key == key }
-    private fun notice(message: String, error: Boolean = false) = upsert(ChatNotice("notice-${++sequence}", message, error))
+    private fun notice(message: String, error: Boolean = false) {
+        // A weak connection retries many times. Saying it once is enough.
+        if (!error && (state.value.items.lastOrNull() as? ChatNotice)?.let { !it.error && it.text == message } == true) return
+        upsert(ChatNotice("notice-${++sequence}", message, error))
+    }
     private fun upsert(item: ChatItem) {
         val items = state.value.items
         val index = items.indexOfFirst { it.key == item.key }

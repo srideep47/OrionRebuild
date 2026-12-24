@@ -133,6 +133,22 @@ internal class AgentBrowser(private val context: Context, private val store: She
         return JSONObject(text).also { check(!it.has("moved")) { "The page moved to another site. Read it again." } }
     }
 
+    /** A page that is not on screen paints nothing. For a picture it is laid behind the desktop for a moment. */
+    private suspend fun <T> painted(view: WebView, picture: suspend () -> T): T {
+        val behind = (context as? android.app.Activity)?.findViewById<android.view.ViewGroup>(android.R.id.content)
+        if (view.isAttachedToWindow || view.parent != null || behind == null) return picture()
+        behind.addView(view, 0, android.widget.FrameLayout.LayoutParams(view.width, view.height))
+        try {
+            val drawn = CompletableDeferred<Unit>()
+            view.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) { drawn.complete(Unit) }
+            })
+            withTimeoutOrNull(2_000) { drawn.await() }
+            delay(200)
+            return picture()
+        } finally { if (view.parent === behind) behind.removeView(view) }
+    }
+
     private fun site(view: WebView): Uri = Uri.parse(view.url?.takeIf(PreviewPolicy::accepts) ?: error("The page did not load."))
 
     private suspend fun read(project: Project, window: ShellWindow, view: WebView, from: Int = 0, limit: Int = 6_000): JSONObject {
@@ -218,7 +234,7 @@ internal class AgentBrowser(private val context: Context, private val store: She
                 permit(project, site(view).host.orEmpty())
                 val path = request.optString("out").ifBlank { ".orion/screenshots/browser-${System.currentTimeMillis()}.png" }
                 val file = output(path)
-                val (width, height) = OrionScreenCapturer.captureView(file, view).getOrThrow()
+                val (width, height) = painted(view) { OrionScreenCapturer.captureView(file, view).getOrThrow() }
                 return JSONObject().put("relativePath", path).put("width", width).put("height", height).put("tab", window.id)
             }
             "click", "type" -> {

@@ -33,9 +33,9 @@
     </queries>
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_orion"
+        android:icon="@mipmap/ic_launcher"
         android:networkSecurityConfig="@xml/preview_network_security"
-        android:label="Orion Rebuild"
+        android:label="Orion"
         android:theme="@style/Theme.OrionRebuild">
         <service
             android:name=".shell.WorkspaceService"
@@ -45,6 +45,19 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Run user-started local development terminals, builds, agents and servers until they finish or the user stops them." />
+        </service>
+        <!-- Off until the owner turns it on in Android's accessibility settings. -->
+        <service
+            android:name=".device.OrionDeviceService"
+            android:exported="false"
+            android:label="@string/device_control"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/orion_device" />
         </service>
         <receiver android:name=".shell.JobResponseReceiver" android:exported="false" />
         <receiver

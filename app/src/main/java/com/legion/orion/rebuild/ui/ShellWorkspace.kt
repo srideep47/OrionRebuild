@@ -823,6 +823,7 @@ private fun ShellSettings(state: WorkspaceUiState, model: WorkspaceViewModel, st
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeader("Display")
+            com.legion.orion.rebuild.ui.shell.MonitorRows(Modifier, OrionColors.surface1) {}
             ListCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -849,6 +850,9 @@ private fun ShellSettings(state: WorkspaceUiState, model: WorkspaceViewModel, st
                         }, { choosing = false })
                     }
                 }
+                var shortcuts by remember { mutableStateOf(false) }
+                OrionRow("Keyboard shortcuts", divider = true, disclosure = true, onClick = { shortcuts = true })
+                if (shortcuts) com.legion.orion.rebuild.ui.shell.ShortcutsSheet { shortcuts = false }
                 OrionRow("Pin desktop dock", divider = true,
                     onClick = { prefs.updateDockPinned(!prefs.dockPinned) },
                     trailing = { OrionSwitch(prefs.dockPinned, null) })
@@ -867,6 +871,11 @@ private fun ShellSettings(state: WorkspaceUiState, model: WorkspaceViewModel, st
                         com.legion.orion.rebuild.ui.shell.OwnerAccess.set(context, control)
                         aware = com.legion.orion.rebuild.ui.shell.OwnerAccess.aware(context)
                     }, trailing = { OrionSwitch(control, null) })
+                val phoneOn = com.legion.orion.rebuild.device.rememberPhoneControlOn()
+                var phoneSheet by remember { mutableStateOf(false) }
+                if (control) OrionRow("Use other apps", subtitle = "Opens, reads and taps in apps you allow", value = if (phoneOn) "On" else "Off",
+                    divider = true, disclosure = true, onClick = { phoneSheet = true })
+                if (phoneSheet) com.legion.orion.rebuild.device.PhoneControlSheet(model.phone, phoneOn) { phoneSheet = false }
                 if (control) OrionRow("Speak up about work", subtitle = "Tells you in a call when a job ends or needs you",
                     onClick = {
                         aware = !aware
@@ -949,7 +958,7 @@ private fun SettingsNavigation(scroll: androidx.compose.foundation.ScrollState, 
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         val labels = if (maxWidth < 270.dp) listOf("View", "AI", "System")
-            else listOf("Display", "Accounts", "System")
+            else listOf("Display", "Orion & AI", "System")
         SegmentedControl(labels, selected, { index ->
             scope.launch { scroll.animateScrollTo(anchors[index].coerceAtMost(scroll.maxValue)) }
         }, segmentHeight = 34.dp)

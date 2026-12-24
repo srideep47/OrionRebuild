@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_control">Orion phone control</string>
+    <string name="device_control_about">Lets Orion Agent open other apps, read what is on their screen, press buttons and type when you ask it to. Orion asks once for each app and again before it sends, buys or deletes. It never uses payment, password or permission screens. A Stop button stays on screen while it works. What it reads goes to the AI service you chose.</string>
+</resources>

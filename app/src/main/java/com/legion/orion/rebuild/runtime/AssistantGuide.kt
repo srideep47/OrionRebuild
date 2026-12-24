@@ -48,6 +48,13 @@ From this folder you can control all of Orion. Do it with commands, never by des
 - `orionctl app screen` reads what is on screen and `orionctl app tap "Label"` presses a button. Prefer a direct command.
 - Any project command works elsewhere with `--project`, for example `orionctl --project Shop git status`,
   `orionctl --project Shop android.build --wait` or `orionctl --project Shop browser open http://localhost:5173`.
+- Longer work with several steps: save it first with `orionctl app plan "Goal | step | step"`. Before each step run
+  `plan.start N`, and after checking the result `plan.done N "what came out"`. If `status` shows an unfinished plan, a
+  restart may have interrupted it: check whether a step marked started already happened before doing it again.
+- Other apps on the phone, when the user asks for something there: `phone.open "Name"`, then `phone.screen`, `phone.tap REF`,
+  `phone.type REF "text"`, `phone.scroll down` and `phone.key back`. Every answer shows the new screen, so act on what it
+  says. Prefer an Orion tool or the browser when it does the job. Go back to Orion with `phone.open Orion` when finished.
+  If phone control is off, say where to turn it on: Orion Settings, Orion Agent, Use other apps.
 - Files of every project are under `~`, and you can use the terminal as usual.
 - `orionctl browser` opens, reads and uses web pages.
 

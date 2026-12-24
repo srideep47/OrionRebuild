@@ -74,6 +74,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
+import com.legion.orion.rebuild.runtime.LinuxCatalog
+import com.legion.orion.rebuild.runtime.LinuxCatalogApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -144,6 +148,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     internal val blenderPluginProjects = enabledBlenderProjects.asStateFlow()
     /** Set while Orion's workspace is on the phone, on screen or behind other apps. */
     internal var agentBrowser: AgentBrowser? = null
+    internal val plans = AssistantPlans(app)
+    /** Orion's hands in other apps. Stop there also ends what the assistant is doing. */
+    internal val phone by lazy {
+        com.legion.orion.rebuild.device.PhoneControl(app) {
+            shell.state.value.windows.filter { it.isAssistantWindow }.forEach { stopChat(it.id) }
+        }
+    }
     internal var appControl: com.legion.orion.rebuild.ui.shell.AppControl? = null
     internal var desktopPrefs: com.legion.orion.rebuild.ui.shell.DesktopPrefs? = null
 
@@ -379,6 +390,36 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         (records.firstOrNull { it.id == selected } ?: records.firstOrNull())?.let(::select)
     }
 
+    private suspend fun refreshLinuxApps() {
+        installedLinuxApps.value = withContext(Dispatchers.IO) {
+            LinuxDesktopApps.installed(linux.guestFile("/"), File(linux.drive, ".local/share/applications"))
+        }
+    }
+
+    /** Linux programs with windows need a display, which a new Orion does not carry. */
+    private fun linuxDisplayMissing() = !linux.guestFile(LinuxCatalog.DISPLAY_SERVER).exists()
+
+    /** One tap: the program, the display it needs and a place on Home. Progress stays visible in its own window. */
+    internal fun getLinuxApp(item: LinuxCatalogApp) {
+        val window = shell.windows.open(WindowType.Packages, DRIVE_ID, "Getting ${item.name}")
+        val target = target(window) ?: return
+        tracked(window.id, JobKind.Package, "Get ${item.name}", emptyMap(), "Ubuntu package manager") { log ->
+            linux.prepare {}
+            val packages = (if (linuxDisplayMissing()) LinuxCatalog.display else emptyList()) + item.packages
+            val code = terminalJob({ linux.terminal(target.root, listOf("/bin/bash", "-c", LinuxCatalog.installScript, "get") + packages, log::append) }) { next ->
+                update(target) { it.copy(tools = next) }
+            }
+            if (code == 0) {
+                if (item.launcher == LinuxCatalog.DESKTOP_LAUNCHER) withContext(Dispatchers.IO) {
+                    File(linux.drive, ".local/share/applications/${item.launcher}.desktop").writeText(LinuxCatalog.desktopLauncher)
+                }
+                refreshLinuxApps()
+                notice("${item.name} is on Home.")
+            }
+            code
+        }
+    }
+
     private var started = false
 
     private fun startOnce() {
@@ -397,8 +438,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             state.first { it.ready }
             val applications = File(linux.drive, ".local/share/applications")
             withContext(Dispatchers.IO) { applications.mkdirs() }
-            LinuxDesktopApps.watch(applications).collect {
-                installedLinuxApps.value = withContext(Dispatchers.IO) { LinuxDesktopApps.list(applications, linux.guestFile("/")) }
+            // Programs that apt installs, whoever ran it, appear on Home by themselves.
+            val shared = linux.guestFile("/usr/share/applications")
+            withContext(Dispatchers.IO) { shared.mkdirs() }
+            merge(LinuxDesktopApps.watch(applications), LinuxDesktopApps.watch(shared)).collectLatest {
+                delay(300)
+                refreshLinuxApps()
             }
         }
         runAction { withContext(Dispatchers.IO) { refreshGitAccountState() } }
@@ -1424,12 +1469,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
 
     /** A reviewed command gets its own Ubuntu PTY and tracked job. Never inject
      * model text into an existing shell, an agent prompt or a password request. */
-    internal fun runDeskCommand(project: Project, command: String, background: Boolean = false): String? {
-        val window = shell.windows.open(WindowType.Terminal, project.id, "Orion command",
+    internal fun runDeskCommand(project: Project, command: String, background: Boolean = false, agentJob: Boolean = false): String? {
+        val title = if (agentJob) command.lineSequence().first().take(60) else "Orion command"
+        val window = shell.windows.open(WindowType.Terminal, project.id, title,
             background = background,
             initialUi = if (background) mapOf("deskCommand" to "1", "min" to "1") else mapOf("deskCommand" to "1"))
         val target = target(window) ?: return null
-        return trackedWithId(window.id, JobKind.Terminal, "Orion command", mapOf("shell" to "ubuntu", "ownerCommand" to "1"),
+        return trackedWithId(window.id, JobKind.Terminal, title, mapOf("shell" to "ubuntu", "ownerCommand" to "1") + if (agentJob) mapOf("bridge" to "1") else emptyMap(),
             "Command in ${project.name}") { log, _ ->
             linux.prepare {}
             val argv = buildResources().toolEnvironment() + listOf("/bin/bash", "-c", command)
@@ -1489,6 +1535,11 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         if (entry.opensWeb) shell.windows.saveUi(window.id, mapOf(LINUX_APP_ERROR to ""))
         return trackedSession(window.id, kind, entry.name, mapOf(LINUX_APP_ID to entry.id), "Linux application", recovery) { log, ready ->
             linux.prepare {}
+            if (entry.graphical && linuxDisplayMissing()) {
+                notice("Setting up Linux windows. This happens once.")
+                val code = terminalJob({ linux.terminal(target.root, listOf("/bin/bash", "-c", LinuxCatalog.installScript, "get") + LinuxCatalog.display, log::append) }) {}
+                if (code != 0) { notice("Linux windows could not be set up. Check the internet connection and try again."); return@trackedSession code }
+            }
             if (entry.graphical) return@trackedSession runGraphicalApp(target, entry, log, ready.takeIf { recovery != null })
             coroutineScope {
                 val address = CompletableDeferred<String>()
@@ -1528,10 +1579,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                                         ready: (() -> Unit)?): Int = coroutineScope {
         val socket = "/tmp/og-${UUID.randomUUID().toString().take(8)}"
         val geometry = if (app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) "1024x576" else "800x832"
+        // A phone packs its pixels too tightly for desktop programs. A monitor does not.
+        val density = (foregroundActivity?.get() ?: app).resources.displayMetrics.density
+        val scale = if (density >= 2f) 2 else 1
         val file = linux.guestFile(socket)
         var probe: Job? = null
         try {
-            terminalJob({ linux.graphicalApp(target.root, socket, geometry, entry.command, log::append) }) { session ->
+            terminalJob({ linux.graphicalApp(target.root, socket, geometry, scale, entry.command, log::append) }) { session ->
                 update(target) { it.copy(graphicalSocket = file) }
                 if (ready != null) probe = launch {
                     if (awaitDisplaySocket({ session.isRunning }, {
@@ -1667,6 +1721,32 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     internal fun awaitingAgentTerminalExit(windowId: String) = terminalHandoffs.pending(windowId)
 
     internal fun cancelAgentTerminalHandoff(windowId: String) = terminalHandoffs.cancel(windowId)
+
+    private val agentChoicePrefs = app.getSharedPreferences("agent-choices", android.content.Context.MODE_PRIVATE)
+    /** New chats start the way the owner last set this agent up, permission mode included. */
+    internal fun rememberAgentChoice(agent: Agent, option: String, value: String) =
+        agentChoicePrefs.edit().putString("${agent.name}.$option", value).apply()
+    private fun agentChoices(agent: Agent): Map<String, String> = agentChoicePrefs.all.entries
+        .filter { it.key.startsWith(agent.name + ".") }.associate { it.key.substringAfter('.') to it.value.toString() }
+
+    private val leavingTerminals = mutableSetOf<String>()
+
+    /** Leaves the agent's CLI the way a person would: Ctrl+C, once more, then end of input. The CLI saves its own chat. */
+    internal fun leaveAgentTerminal(windowId: String) {
+        val terminal = _state.value.sessions[windowId]?.agent?.takeIf { it.isRunning } ?: return
+        if (!leavingTerminals.add(windowId)) return
+        scope.launch {
+            try {
+                for (key in listOf("\u0003", "\u0003", "\u0003", "\u0004")) {
+                    if (!terminal.isRunning) return@launch
+                    terminal.send(key)
+                    delay(700)
+                }
+                delay(2_000)
+                if (terminal.isRunning) notice("The CLI is still open. Close it in the terminal, then it continues in Chat.")
+            } finally { delay(1_500); leavingTerminals.remove(windowId) }
+        }
+    }
 
     /** The native chat running in a window, if any. */
     internal fun chat(windowId: String): NativeAgentChat? = chats[windowId]?.client
@@ -1887,16 +1967,24 @@ class WorkspaceViewModel private constructor(private val app: Application) {
             Agent.Codex -> {
                 val tools = if (project.id == DRIVE_ID) null else OrionWorkspaceTools(project.root,
                     // Orion's own controls ask by themselves where it matters.
-                    automatic = { argv -> argv.size >= 2 && argv[0] == "orionctl" && argv[1] == "app" && isOwner(project.root.canonicalFile) }) { argv ->
+                    automatic = { argv -> argv.size >= 2 && argv[0] == "orionctl" &&
+                        (argv[1] == "app" && isOwner(project.root.canonicalFile) || argv[1] in ORION_LOOKS && argv.size <= 3 ||
+                            // The browser asks the owner about each site and before anything is sent or bought.
+                            argv[1] == "browser") },
+                    control = if (!isOwner(project.root.canonicalFile)) null else ({ line ->
+                        check(isOwner(project.root.canonicalFile)) { "Control is off." }
+                        checkNotNull(appControl) { "Ask the user to open Orion first." }
+                            .run(com.legion.orion.rebuild.ui.shell.AppControl.words(line)) { isOwner(project.root.canonicalFile) }
+                    })) { argv ->
                     runApprovedWorkspaceCommand(project.root, argv)
                 }
                 CodexAppChat(scope, workspace, launch, events, tools, initialItems = restoredHistory,
-                    resumeThreadId = resume, onThreadIdentified = identified)
+                    resumeThreadId = resume, onThreadIdentified = identified, defaults = agentChoices(agent))
             }
             Agent.Claude -> ClaudeCliChat(scope, launch, events, agent.sessionOptions(app.packageName), initialItems = restoredHistory,
                 resumeSessionId = resume, onSessionId = identified)
             Agent.Antigravity, Agent.Grok -> AcpChat(agent, scope, workspace, launch, events, initialItems = restoredHistory,
-                resumeSessionId = resume, onSessionId = identified)
+                resumeSessionId = resume, onSessionId = identified, autoApprove = agentChoices(agent)[AcpChat.BYPASS_SETTING_ID] == "bypass")
         }
         val observer = QueueObserver(resume, current = { chats[window.id]?.providerId === sessionId },
             bind = { provider -> binding.bind(shell.state.value, provider) },
@@ -1936,6 +2024,12 @@ class WorkspaceViewModel private constructor(private val app: Application) {
     }
 
     private suspend fun runApprovedWorkspaceCommand(project: File, argv: List<String>): ShellResult {
+        // The app can answer this itself. Starting Linux and Python for it would take longer than the work.
+        if (argv.size >= 2 && argv[0] == "orionctl" && argv[1] == "app" && isOwner(project.canonicalFile)) return try {
+            val answer = checkNotNull(appControl) { "Ask the user to open Orion first." }.run(argv.drop(2)) { isOwner(project.canonicalFile) }
+            ShellResult(if (answer.optBoolean("ok", true)) 0 else 1, answer.toString(1))
+        } catch (error: IllegalStateException) { ShellResult(1, error.message ?: "That did not work.") }
+        catch (error: IllegalArgumentException) { ShellResult(1, error.message ?: "That did not work.") }
         val output = ByteArrayOutputStream()
         val limit = 24_000
         var truncated = false
@@ -1968,7 +2062,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     if (terminal != null) {
                         when (terminalHandoffs.await(current, agent, terminal)) {
                             HandoffResult.Ready -> Unit
-                            HandoffResult.Failed -> {
+                            // Ctrl+C ends some CLIs with an error code. Asked for, that is a normal way out.
+                            HandoffResult.Failed -> if (window.id !in leavingTerminals) {
                                 notice("Terminal ended unexpectedly. Choose Chat again to resume.")
                                 return@runAction
                             }
@@ -2190,7 +2285,10 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         val target = target(origin) ?: return@current
         tracked(origin.id, JobKind.Package, "APT · $command", emptyMap(), "Ubuntu package manager") { log ->
             linux.prepare {}
-            terminalJob({ linux.terminal(target.root, listOf("/usr/bin/apt") + args, log::append) }) { next ->
+            // A new Ubuntu has no package lists, and then every name is "not found". Installing fetches them first.
+            val run = if (command == "Install") listOf("/bin/bash", "-c", LinuxCatalog.installScript.replace("-y --no-install-recommends", ""), "get") + names
+                else listOf("/usr/bin/apt") + args
+            terminalJob({ linux.terminal(target.root, run, log::append) }) { next ->
                 update(target) { it.copy(tools = next) }
             }
         }
@@ -2804,9 +2902,15 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         return true
     }
 
-    private fun hasAndroidBuild(project: Target) =
-        File(project.root, "gradle/wrapper/gradle-wrapper.jar").isFile ||
-            File(project.root, "app/src/main/AndroidManifest.xml").isFile
+    private fun hasAndroidBuild(project: Target) = hasAndroidBuild(project.root)
+    private fun hasAndroidBuild(folder: File) =
+        File(folder, "gradle/wrapper/gradle-wrapper.jar").isFile || File(folder, "app/src/main/AndroidManifest.xml").isFile
+
+    /** The owner gave the agent working here full access, so its builds do not ask either. */
+    private fun fullAccessIn(projectId: String) = shell.state.value.windows.any { w ->
+        w.projectId == projectId && chats[w.id]?.client?.state?.value?.let { frame ->
+            frame.working && frame.settings.any { it.id == "sandbox" && it.current == "dangerFullAccess" } } == true
+    }
 
     private fun refreshApkAvailability(project: Target) {
         val canBuildApk = hasAndroidBuild(project)
@@ -2819,14 +2923,14 @@ class WorkspaceViewModel private constructor(private val app: Application) {
         WorkstationBudget.sample(app, shell.state.value)
     }
 
-    private fun build(project: Target, agentRequest: Boolean = false): String? {
+    private fun build(project: Target, agentRequest: Boolean = false, folder: File = project.root): String? {
         if (!canStartTask(project) || shell.state.value.jobs.any {
                 it.projectId == project.id && it.active && it.kind == JobKind.Build && it.details["action"] == "apk"
             }) return null
         val origin = if (agentRequest) agentBuildWindow(project.id) else window(project, WindowType.Build)
         val details = mapOf("action" to "apk") + if (agentRequest) mapOf("bridge" to "android.build") else emptyMap()
         return tracked(origin.id, JobKind.Build, "Build APK", details, "Debug build of ${project.name}") { transcript ->
-            val wrapper = File(project.root, "gradle/wrapper/gradle-wrapper.jar")
+            val wrapper = File(folder, "gradle/wrapper/gradle-wrapper.jar")
             val buildTarget = Target(project.project, origin.id)
             update(project) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null, projectTask = null) }
             if (agentRequest) update(buildTarget) { it.copy(building = true, buildLog = "Waiting for build tools\n", apk = null) }
@@ -2854,7 +2958,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 }
             }
             try {
-                if (agentRequest && wrapper.isFile) {
+                if (agentRequest && wrapper.isFile && !fullAccessIn(project.id)) {
                     val approval = CompletableDeferred<Boolean>()
                     shell.jobs.awaitInput(
                         transcript.id,
@@ -2864,7 +2968,7 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     check(approval.await()) { "The Android Gradle build was declined." }
                 }
                 buildLock.withLock {
-                    check(hasAndroidBuild(project)) { "No Android project found. Set a Linux build command in Commands." }
+                    check(hasAndroidBuild(folder)) { "No Android project found. Set a Linux build command in Commands." }
                     val resources = buildResources()
                     check(resources.canStartApk) { "Available memory is too low to build an APK. Close other work and retry." }
                     val start = android.os.SystemClock.elapsedRealtime()
@@ -2876,10 +2980,10 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                         } else state
                     }
                     val apk = if (wrapper.isFile) {
-                        val result = GradleBuildRunner(tools, resources).assembleDebugApk(project.root, onLog = log)
+                        val result = GradleBuildRunner(tools, resources).assembleDebugApk(folder, onLog = log)
                         check(result.success) { "Gradle exited with status ${result.exitCode}." }
                         requireNotNull(result.apk)
-                    } else OfflineAndroidBuilder(tools, resources).build(project.root, File(app.filesDir, "outputs/${project.id}"), log)
+                    } else OfflineAndroidBuilder(tools, resources).build(folder, File(app.filesDir, "outputs/${project.id}"), log)
                     log("Build finished in ${(android.os.SystemClock.elapsedRealtime() - start) / 1000.0}s")
                     log(apk.name)
                     update(project) { it.copy(apk = apk) }
@@ -2983,8 +3087,8 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                         "browser <open URL|tabs|read|click REF|type REF TEXT [--enter]|scroll|wait TEXT|back|forward|reload|screenshot|console|js CODE|show|close>",
                         "git.accounts", "git.use ACCOUNT_ID_OR_LABEL",
                         "git [--account ACCOUNT] <git args...>",
-                        "android.build", "android.install BUILD_JOB_OR_APK_PATH", "android.launch INSTALL_JOB",
-                        "blender status", "blender open", "jobs.status JOB", "jobs.cancel JOB",
+                        "android.build [FOLDER]", "android.install BUILD_JOB_OR_APK_PATH", "android.launch INSTALL_JOB",
+                        "blender status", "blender open", "jobs.start COMMAND", "jobs.status JOB", "jobs.cancel JOB",
                     ))
                     if (blenderEnabled) addAll(listOf("blender status JOB", "blender inspect",
                         "blender run SCRIPT [--wait] [--out DIR]", "blender fetch JOB [--out DIR]"))
@@ -3152,11 +3256,13 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 JSONObject().put("job", jobId)
             }
             "android.build" -> {
-                check(project.id != DRIVE_ID && hasAndroidBuild(target)) { "Open the Android project folder before building." }
+                val folder = withContext(Dispatchers.IO) { projects.resolve(project, reference) }
+                check(project.id != DRIVE_ID && hasAndroidBuild(folder)) {
+                    "No Android project there. Give its folder, for example orionctl android.build my-app. It needs app/src/main/AndroidManifest.xml or a Gradle wrapper." }
                 check(shell.state.value.jobs.none {
                     it.projectId == project.id && it.active && it.details["bridge"] == "android.install"
                 }) { "Wait for the current installation to finish." }
-                val id = build(target, agentRequest = true) ?: error("Save the files and wait for any current build to finish.")
+                val id = build(target, agentRequest = true, folder = folder) ?: error("Save the files and wait for any current build to finish.")
                 JSONObject().put("job", id)
             }
             "android.install" -> {
@@ -3204,6 +3310,16 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                     ?: error("Install the workspace APK first and pass its install job ID.")
                 launchAndroidPackage(packageName)
                 JSONObject().put("package", packageName)
+            }
+            // A process left behind with & dies with the command that started it. A job lives until someone stops it.
+            "jobs.start" -> {
+                require(reference.isNotBlank() && reference.length <= 4096) { "Give the command to run." }
+                val id = runDeskCommand(project, reference, background = true, agentJob = true) ?: error("The command could not start.")
+                delay(1_800)
+                val job = shell.state.value.jobs.firstOrNull { it.id == id }
+                JSONObject().put("job", id).put("running", job?.active == true)
+                    .put("log", withContext(Dispatchers.IO) { transcripts.read(id).takeLast(3000) })
+                    .put("next", "It keeps running in Orion. Check with jobs.status and end it with jobs.cancel.")
             }
             "jobs.status", "jobs.cancel" -> {
                 val job = shell.state.value.jobs.firstOrNull {
@@ -3659,3 +3775,6 @@ private val GIT_SNAPSHOT = """
     m branches; g branch --format='%(HEAD)%09%(refname:short)%09%(upstream:track)' 2>/dev/null
     exit 0
 """.trimIndent()
+
+/** orionctl commands that only look, and only at the agent's own project. Nobody needs to approve them. */
+private val ORION_LOOKS = setOf("--help", "help", "capabilities", "doctor", "system.status", "workspace.status", "window.list", "jobs.list", "jobs.status")

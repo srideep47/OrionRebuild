@@ -32,6 +32,30 @@ class LinuxDesktopAppsTest {
         assertEquals(icon.canonicalFile, app.iconFile)
     }
 
+    @Test fun packagedProgramsAppearWithoutAnOrionLauncher() {
+        val guest = folder.newFolder("guest")
+        val system = File(guest, "usr/share/applications").apply { mkdirs() }
+        val own = File(guest, "root/.local/share/applications").apply { mkdirs() }
+        fun entry(dir: File, id: String, vararg more: String) = File(dir, "$id.desktop").writeText(
+            (listOf("[Desktop Entry]", "Type=Application", "Name=$id", "Exec=$id %F") + more).joinToString("\n"))
+        entry(system, "geany", "Terminal=false")
+        entry(system, "vim", "Terminal=true")
+        entry(system, "openbox", "NoDisplay=true")
+        entry(system, "xfce-panel", "OnlyShowIn=XFCE;")
+        entry(system, "gimp")
+        entry(own, "gimp", "Terminal=false", "X-Orion-Graphical=true", "Comment=mine")
+        val apps = LinuxDesktopApps.installed(guest, own)
+        assertEquals(listOf("geany", "gimp"), apps.map { it.name })
+        assertTrue(apps.all { it.graphical })
+        assertEquals(listOf("geany"), apps[0].command)
+    }
+
+    @Test fun theCatalogNamesAreSafeForApt() {
+        val names = LinuxCatalog.display + LinuxCatalog.apps.flatMap { it.packages }
+        assertTrue(names.all { it.matches(Regex("[a-z0-9][a-z0-9+.-]+")) })
+        assertTrue(LinuxDesktopApps.parse(LinuxCatalog.DESKTOP_LAUNCHER, LinuxCatalog.desktopLauncher)!!.graphical)
+    }
+
     @Test fun readsTheInstalledWorkbenchLauncher() {
         val app = LinuxDesktopApps.parse("org.orion.Workbench.sqlite3", """
             [Desktop Entry]

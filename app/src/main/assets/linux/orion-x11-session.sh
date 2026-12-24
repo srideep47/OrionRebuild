@@ -34,8 +34,27 @@ fi
 
 export DISPLAY=":$(cat "$display_file")"
 export XDG_SESSION_TYPE=x11
-if command -v openbox >/dev/null; then
-    openbox --sm-disable &
-    wm_pid=$!
+if [[ "${ORION_SCALE:-1}" -gt 1 ]]; then
+    # Each toolkit has its own word for it.
+    export GDK_SCALE=$ORION_SCALE QT_SCALE_FACTOR=$ORION_SCALE XCURSOR_SIZE=$((24 * ORION_SCALE))
 fi
-"$@"
+if [[ -z "${ORION_OWN_WINDOWS:-}" && "$*" != *ORION_OWN_WINDOWS=1* ]] && command -v openbox >/dev/null; then
+    # One program fills its Orion window. Orion draws the title bar, so Linux does not draw a second one.
+    config=$(mktemp)
+    printf '%s' '<openbox_config xmlns="http://openbox.org/3.4/rc"><applications><application type="normal"><decor>no</decor><maximized>yes</maximized></application></applications></openbox_config>' > "$config"
+    # A window that opens while openbox is still starting can be missed and stay invisible. Wait until it is ready.
+    ready=$(mktemp -u)
+    openbox --sm-disable --config-file "$config" --startup "touch $ready" &
+    wm_pid=$!
+    for _ in {1..60}; do
+        if [[ -e "$ready" ]] || ! kill -0 "$wm_pid" 2>/dev/null; then break; fi
+        sleep 0.1
+    done
+    rm -f -- "$ready"
+    sleep 0.3
+fi
+if command -v dbus-run-session >/dev/null && [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+    dbus-run-session -- "$@"
+else
+    "$@"
+fi

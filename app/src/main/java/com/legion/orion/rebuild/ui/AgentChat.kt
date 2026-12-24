@@ -245,6 +245,8 @@ internal class AcpChat(
     initialItems: List<ChatItem> = emptyList(),
     private val resumeSessionId: String? = null,
     private val onSessionId: (String) -> Unit = {},
+    /** The owner chose "bypass" for this agent before. */
+    autoApprove: Boolean = false,
 ) : NativeAgentChat {
     private val _state = MutableStateFlow(AgentChatState(agent, items = initialItems))
     override val state: StateFlow<AgentChatState> = _state.asStateFlow()
@@ -261,7 +263,7 @@ internal class AcpChat(
     private data class QueuedPrompt(val message: UserMessage, val mediaFiles: List<File>)
     private var keys = 0
     private val stderr = StringBuilder()
-    @Volatile private var autoApprovePermissions = false
+    @Volatile private var autoApprovePermissions = autoApprove
 
     private fun withBypassSetting(settings: List<ChatSetting>): List<ChatSetting> {
         val clean = settings.filterNot { it.id == BYPASS_SETTING_ID }
@@ -908,7 +910,7 @@ internal class AcpChat(
 
     companion object {
         private const val CANCELLED = "\u0000cancelled"
-        private const val BYPASS_SETTING_ID = "orion-bypass"
+        const val BYPASS_SETTING_ID = "orion-bypass"
 
         suspend fun listSessions(agent: Agent, workspace: String, launch: suspend (List<String>) -> Process): List<AgentConversation> =
             withContext(Dispatchers.IO) {

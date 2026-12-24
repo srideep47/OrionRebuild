@@ -854,12 +854,13 @@ private fun CommandField(label: String, command: String, edit: () -> Unit) {
 // Agents
 
 @Composable
-internal fun TerminalWaitBar(cancel: () -> Unit) {
+internal fun TerminalWaitBar(now: () -> Unit, cancel: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(OrionColors.surface2).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Exit the CLI to continue in Chat. Cancelling keeps Terminal running.",
+        Text("Continue in Chat? A reply still being written here would stop.",
             Modifier.weight(1f), style = OrionType.secondary)
-        PillButton("Cancel switch", cancel)
+        PillButton("Stay", cancel)
+        PillButton("Switch now", now, style = PillStyle.Primary)
     }
 }
 
@@ -904,7 +905,7 @@ internal fun AgentsWindow(state: ProjectState, model: WorkspaceViewModel, store:
             }
             Spacer(Modifier.fillMaxWidth().height(.5.dp).background(OrionColors.separator))
             if (model.awaitingAgentTerminalExit(window.id)) {
-                TerminalWaitBar { model.cancelAgentTerminalHandoff(window.id) }
+                TerminalWaitBar({ model.leaveAgentTerminal(window.id) }) { model.cancelAgentTerminalHandoff(window.id) }
             }
             if (session != null) TerminalContent(session, Modifier.weight(1f).fillMaxWidth().background(OrionColors.surface1))
             val shell by store.state.collectAsStateWithLifecycle()

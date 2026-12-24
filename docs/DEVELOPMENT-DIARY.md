@@ -1505,3 +1505,18 @@ draft76c emulator APK matched 21be52ea29ebd35990952a9001349302f4d2f07f2ea89c2cb6
 - Optimised build (tools/device/honorqa-fast.gradle), four cold starts: 427, 331, 289 and 394 ms. The debug build took 992 to 1,627 ms. Two rounds of the same tour: 9 of 1,120 and 6 of 1,134 frames late, 99th percentile 61 and 44 ms, with screen recording on. About 200 MB PSS, idle CPU 0 to 0.3%.
 - 581 unit tests, no failures, lint clean. Device tests compile and were not run. No real Live call, graphical Linux app, large screen or fresh install was tested.
 - The manifest now also asks for FOREGROUND_SERVICE_MICROPHONE and the optional SYSTEM_ALERT_WINDOW, so Live can continue outside the app.
+
+
+## 2026-12-24 - Phone control, plans, Linux programs and a second screen
+
+- The owner had asked Orion to "Open codex with random project selected". It ran ten commands, asked for approval to read its own help, and was stopped. Causes: no command to open an agent with a project, a Linux process started for every step, and no list of commands in the model's hands. The assistant now has one direct tool that lists every command and takes several per call. The same request finished in under 30 seconds on the Redmi without a question.
+- Steps were all called "orion_run_command" and failed ones had green ticks. They now show the command, the result and failure.
+- Added plans that are saved before each step. On the Redmi, Orion was force-closed during step 2 of 3. Home offered Carry on, step 1 was kept, and only the interrupted job ran again.
+- Orion delegated a Python task to Codex on the Redmi, waited, told the owner about an approval, and reported 4 of 4 tests passed.
+- Added phone control through an accessibility service (device/). The six-step device fixture passed on the emulator. It found that Android's own dialogs were offered as an app, so they are now closed. A force-stop leaves the service marked as crashed; Orion now says to turn it off and on.
+- Linux programs from apt now appear on Home. Before, only hand-written launchers did, no display server was installed, and installs failed on a new Ubuntu because it had no package lists. Not yet installed on the Redmi.
+- Added moving Orion to another screen, right-click and 14 shortcuts. The first version of the shortcuts did nothing unless something had keyboard focus; they now come from the activity. Checked on an emulated 1920x1080 display.
+- A web page test failed because PRoot kills background processes when the command that started them ends. Added orionctl jobs.start for servers.
+- All windows shows real miniatures, newest first. New icon, a dark launch screen, and the app is called Orion.
+- Later that day Codex, with full access on the Redmi, made and built an Android app. It showed that android.build only took the project's top folder; it now takes any folder. Agents remember model, effort and access for new chats. Browser pictures of pages that are not on screen were blank and now are not. Final version: unit tests pass, lint clean.
+- Geany, from the App Store on the Redmi, first showed a black screen. Codex found the cause on the phone: the program started before openbox was ready, and its window was never shown. The session now waits for openbox. Linux programs are drawn at twice the size on dense screens. Installing took several minutes; dpkg no longer forces every file to disk, not measured yet.

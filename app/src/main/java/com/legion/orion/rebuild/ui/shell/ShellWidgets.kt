@@ -84,7 +84,7 @@ internal val ShellWindow.displayTitle: String get() {
         WindowType.Editor -> ui["document"]?.substringAfterLast('/')?.ifBlank { "Editor" }
         WindowType.Browser, WindowType.Preview -> ui["url"]?.substringAfter("://")?.substringBefore('/')?.takeIf { it.isNotEmpty() }
         // A session goes by what was asked, so three Codex windows read differently.
-        WindowType.Agent -> sessionTitle.takeIf { isSession && ui["provider"] != "Orion" && !isAssistantWindow && it != "New session" }
+        WindowType.Agent -> sessionTitle.takeIf { isSession && ui["provider"] != "Orion" && it != "New session" }
         else -> null
     } ?: return title
     return if (type == WindowType.Editor || type == WindowType.Agent) detail else "${type.label} · $detail"

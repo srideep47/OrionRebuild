@@ -27,6 +27,14 @@ Open **Ask Orion → Gemini Live** to speak or **Ask Orion → Type to control**
 | Android panels | Wi-Fi, Bluetooth, Battery Saver and Orion app settings | The user reviews before switching out of Orion. Leaving the app ends Live. These shortcuts do not modify settings. |
 | History | Recent actions, open jobs, live counts, needs-input state | Up to 32 local operation receipts record time, operation name and dispatch outcome. No command text or captured output is stored in those receipts. |
 
+## Whole app and phone
+
+Orion's assistant has one direct tool for everything in `orionctl app help`: windows, projects, files, sessions, jobs, settings, plans, Linux apps and the phone. Several commands can go in one call and stop at the first failure. Ordinary projects never get it.
+
+- **Plans.** `plan "Goal | step | step"`, then `plan.start N` and `plan.done N`. The plan is saved before each step. After a restart Home offers **Carry on**.
+- **Other apps.** `phone.open`, `phone.screen`, `phone.tap`, `phone.hold`, `phone.type`, `phone.scroll`, `phone.key`, `phone.wait`, `phone.picture`. Off until the owner turns on **Orion phone control** in Android's accessibility settings. Orion asks once per app and again before a press that sends, spends, agrees or deletes. System dialogs, permission screens, payment apps, password managers and password fields are always closed, and one-time codes are hidden. **Stop** stays on screen and holds until the owner writes something new. What is read goes to the chosen AI provider.
+- **Servers.** Any agent can run `orionctl jobs.start "COMMAND"`. It asks for approval like other commands and shows as a job that can be stopped.
+
 ## Codex preference
 
 New Codex threads prefer GPT-6.2 Sol with high reasoning. Fresh Codex terminal launches receive an explicit model and reasoning option. Owner handoffs check both catalog choices and the actual selected settings before sending. Missing choices stop the submission. Ordinary conversation resume retains its saved model. Manually selecting a different model in a standalone chat remains possible.

@@ -78,9 +78,10 @@ internal fun ActivitySheet(shell: ShellState, projects: List<Project>, initial: 
                     PillButton("↩ Return to ${w.displayTitle}", onReturn, style = PillStyle.Tinted)
                 }
             }
-            val unseenInterrupted = shell.jobs.count { it.state == OrionJobState.Interrupted && !it.seen }
+            // Everything that only needs to be known about. Questions stay until they are answered.
+            val unseenInterrupted = shell.jobs.count { (it.state == OrionJobState.Interrupted || it.state == OrionJobState.Failed) && !it.seen }
             if (unseenInterrupted > 0 && dismissAllInterrupted != null) {
-                PillButton("Dismiss $unseenInterrupted interrupted", dismissAllInterrupted, style = PillStyle.Plain)
+                PillButton("Clear $unseenInterrupted from this list", dismissAllInterrupted, style = PillStyle.Plain)
             }
         }
         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {

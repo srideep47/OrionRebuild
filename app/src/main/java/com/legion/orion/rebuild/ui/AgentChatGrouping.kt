@@ -167,7 +167,10 @@ internal fun summarizeActivityGroup(items: List<ChatItem>, active: Boolean, stop
     count("Read", setOf("read"), "file")
     count("Ran", setOf("execute"), "command")
     count("Searched", setOf("search", "fetch"), "time")
-    val named = setOf("read", "execute", "search", "fetch")
+    // One step in Orion says what it was. That is shorter than a count and tells more.
+    val controls = tools.filter { it.kind == "control" }
+    if (controls.size == 1) parts.add(controls[0].title.let { if (it.length > 60) it.take(60) + "…" else it }) else if (controls.size > 1) parts.add("${controls.size} steps in Orion")
+    val named = setOf("read", "execute", "search", "fetch", "control")
     val other = tools.count { it.kind !in named && it.kind != "edit" && it.added == 0 && it.removed == 0 }
     if (other > 0) parts.add("Used $other ${if (other == 1) "tool" else "tools"}")
     if (tools.isEmpty() && thoughtCount > 0) parts.add("Thought it through")

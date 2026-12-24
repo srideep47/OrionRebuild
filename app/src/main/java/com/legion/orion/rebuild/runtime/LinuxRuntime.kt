@@ -114,9 +114,9 @@ class LinuxRuntime(
 
     private val x11Session by lazy { context.assets.open("linux/orion-x11-session.sh").bufferedReader().use { it.readText() } }
 
-    internal fun graphicalApp(project: File, guestSocket: String, geometry: String, command: List<String>,
+    internal fun graphicalApp(project: File, guestSocket: String, geometry: String, scale: Int, command: List<String>,
                               record: (ByteArray) -> Unit): TerminalSession =
-        terminal(project, listOf("/bin/bash", "-c", x11Session, "orion-x11", guestSocket, geometry) + command, record)
+        terminal(project, listOf("/usr/bin/env", "ORION_SCALE=$scale", "/bin/bash", "-c", x11Session, "orion-x11", guestSocket, geometry) + command, record)
 
     /**
      * Orion's interactive prompt: the folder relative to the project and the Git branch, e.g. `~/src main $`.

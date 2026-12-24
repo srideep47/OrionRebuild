@@ -60,8 +60,11 @@ internal val ShellWindow.sessionTitle: String
     get() {
         val asked = ui["chatPreview"]?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
         return when {
-            ui[SESSION_NAMED] == "1" || isAssistantWindow -> title
+            ui[SESSION_NAMED] == "1" -> title
+            // Orion's own chats are all called Orion, so they also go by what was asked.
+            isAssistantWindow && !title.matches(Regex("Orion( \\d+)?")) -> title
             asked != null -> asked
+            isAssistantWindow -> "Orion"
             else -> "New session"
         }
     }
@@ -166,7 +169,7 @@ private fun SessionRow(item: SessionItem, now: Long, current: Boolean, actions: 
                 Text(item.title, style = OrionType.body.copy(fontSize = 16.sp, lineHeight = 21.sp,
                     fontWeight = if (item.unread || item.state == OrionJobState.NeedsYou) FontWeight.SemiBold else FontWeight.Medium),
                     color = OrionColors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.detail ?: listOfNotNull(agentShort(item.window.ui["provider"]), item.project, sessionAge(item.updated, now)).joinToString(" · "),
+                Text(item.detail ?: listOfNotNull(item.project, sessionAge(item.updated, now)).joinToString(" · "),
                     style = OrionType.secondary.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     color = if (item.state == OrionJobState.Failed) OrionColors.failedText else OrionColors.secondaryLabel,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

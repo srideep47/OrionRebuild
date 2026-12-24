@@ -1,5 +1,7 @@
 # Orion: engineering handoff
 
+**24 December 2026 update.** New since the last commit: `device/` (phone control), `shell/AssistantPlan.kt`, `runtime/LinuxCatalog.kt`, `ui/shell/Monitor.kt`, `WindowShots.kt`, `LiveMorph.kt`, and Orion's direct tool in `OrionWorkspaceTools.kt`. [Goals](GOALS.md) section 7 lists the owner's requests from the ChatGPT session and what is still unchecked. Device check for phone control: `am instrument -w -e voice device`, see `DeviceControlFixture.kt`.
+
 **22 December 2026 update.** The desktop Home is back and improved, and every AI agent is its own app. [Goals](GOALS.md) is the checklist with what was and was not verified; the last [diary](DEVELOPMENT-DIARY.md) entry has the measurements. Where this file describes screens differently, those two are newer. For speed checks use `tools/device/honorqa-fast.gradle`, never a debug build.
 
 **21 December 2026 update.** For current assistant behavior, use [Orion commands](ORION-COMMANDS.md), [Ask Orion](ORION-ASSISTANT.md) and the [development diary](DEVELOPMENT-DIARY.md). The older provider examples and test results below describe the December 3 build. Gemini Live now supports trusted owner commands without screen sharing. Orion delegates to GPT-6.2 Sol High for Codex. Directly resumed chats keep their saved configuration.

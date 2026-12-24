@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.legion.orion.rebuild.MainActivity
+import com.legion.orion.rebuild.device.OrionDeviceService
 import com.legion.orion.rebuild.shell.SESSION_ARCHIVED
 import com.legion.orion.rebuild.shell.*
 import com.legion.orion.rebuild.ui.*
@@ -38,7 +39,7 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             AppCommand("screen", "", "Text and buttons visible in Orion now"),
             AppCommand("tap", "LABEL", "Press a visible button by its exact label", 1),
             AppCommand("windows", "", "Every open window with its ID"),
-            AppCommand("open", "APP [PROJECT]", "Open an app: files, editor, terminal, browser, git, build, linux, settings, taskmanager, codex, claude, grok, antigravity", 1, 2),
+            AppCommand("open", "APP [PROJECT]", "Open an app: files, editor, terminal, browser, git, build, linux, settings, taskmanager, codex, claude, grok, antigravity. With an agent, PROJECT is chosen for the next session", 1, 2),
             AppCommand("focus", "WINDOW", "Bring a window to the front", 1),
             AppCommand("minimize", "WINDOW", "Hide a window. Its work continues", 1),
             AppCommand("maximize", "WINDOW", "Make a window fill the desktop", 1),
@@ -49,7 +50,15 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             AppCommand("home", "", "Show the desktop"),
             AppCommand("projects", "", "All projects and folders"),
             AppCommand("project.create", "NAME", "Create a project folder", 1),
+            AppCommand("project.open", "PROJECT", "Show a project's files", 1),
+            AppCommand("file.list", "PROJECT [FOLDER]", "What is in a project or one of its folders", 1, 2),
+            AppCommand("file.search", "PROJECT WORDS", "Find files by name", 2),
+            AppCommand("file.read", "PROJECT PATH", "Read a text file", 2),
             AppCommand("file.open", "PROJECT PATH", "Open a file in the editor", 2),
+            AppCommand("file.create", "PROJECT PATH TEXT", "Create a text file. Never replaces one", 3),
+            AppCommand("file.trash", "PROJECT PATH", "Move a file or folder to Trash. It can be restored", 2),
+            AppCommand("file.restore", "PROJECT PATH", "Bring something back from Trash", 2),
+            AppCommand("browser.open", "URL", "Show a page in Orion's browser", 1),
             AppCommand("sessions", "", "Conversations with every agent"),
             AppCommand("session.start", "AGENT PROJECT MESSAGE", "Give an agent (codex, claude, grok, antigravity) a task in the background", 3),
             AppCommand("session.read", "SESSION", "The latest messages and whether it is working or waiting", 1),
@@ -59,6 +68,10 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             AppCommand("session.rename", "SESSION NAME", "Rename a session", 2),
             AppCommand("session.pin", "SESSION", "Pin or unpin a session", 1),
             AppCommand("session.archive", "SESSION", "Put a session away. It can be reopened", 1),
+            AppCommand("plan", "[GOAL | STEP | STEP…]", "Save the steps of longer work so it survives a restart. Without words: show the plan", 0, 1),
+            AppCommand("plan.start", "NUMBER", "Say a step is beginning, before doing it", 1),
+            AppCommand("plan.done", "NUMBER [RESULT]", "Say a step is confirmed done", 1, 2),
+            AppCommand("plan.clear", "", "Forget the plan when the work is over"),
             AppCommand("jobs", "", "Running and recent work across all projects"),
             AppCommand("job.log", "JOB", "The end of a job's output", 1),
             AppCommand("job.stop", "JOB", "Stop a job", 1),
@@ -68,6 +81,14 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             AppCommand("linux", "[NAME]", "List Linux apps, or open one", 0, 1),
             AppCommand("phone.apps", "[WORDS]", "Android apps on the phone", 0, 1),
             AppCommand("phone.open", "NAME", "Open an Android app", 1),
+            AppCommand("phone.screen", "", "Read the Android app in front: its text and numbered buttons and fields"),
+            AppCommand("phone.tap", "REF", "Press something from phone.screen, by reference or exact label", 1),
+            AppCommand("phone.hold", "REF", "Press and hold", 1),
+            AppCommand("phone.type", "REF TEXT [--enter]", "Fill in a field. --enter presses the keyboard's Enter", 2),
+            AppCommand("phone.scroll", "up|down|left|right [REF]", "Scroll the main list, or the one named", 1, 2),
+            AppCommand("phone.key", "back|home|recents", "Press a phone button", 1),
+            AppCommand("phone.wait", "\"WORDS\" [SECONDS]", "Wait until words appear in the app in front", 1, 2),
+            AppCommand("phone.picture", "", "Take a picture of the app in front, for when its text is not enough"),
             AppCommand("phone.settings", "wifi|bluetooth|battery|orion_settings", "Open a phone settings page", 1),
         )
 
@@ -99,6 +120,8 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             return command to args
         }
 
+        fun lines() = commands.map { (it.name + " " + it.use).trim() + ": " + it.about }
+
         fun help() = JSONArray(commands.map { JSONObject().put("command", (it.name + " " + it.use).trim()).put("does", it.about) })
     }
 
@@ -129,14 +152,23 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
         check(questions.confirm(title, detail, yes) && allowed()) { "The owner said no. Do not retry. Ask them what they want instead." }
     }
 
-    suspend fun run(words: List<String>, allowed: () -> Boolean = { true }): JSONObject = withContext(Dispatchers.Main.immediate) {
+    /** Grows each time the owner writes to Orion. A new message is what lets Orion go on after Stop. */
+    private fun ownerMessages(): Int = store.state.value.windows.filter { it.isAssistantWindow }
+        .sumOf { w -> model.chat(w.id)?.state?.value?.items?.count { it is UserMessage && !it.queued } ?: 0 }
+
+    suspend fun run(words: List<String>, request: Any? = null, allowed: () -> Boolean = { true }): JSONObject = withContext(Dispatchers.Main.immediate) {
         if (words.isEmpty() || words[0] == "help") return@withContext ok("Commands").put("commands", help())
         val (command, args) = parse(words)
         check(allowed()) { "Control is off." }
-        perform(command.name, args, allowed)
+        if (command.name.startsWith("phone.") && command.name !in setOf("phone.apps", "phone.open", "phone.settings"))
+            model.phone.run(command.name, args, request ?: ownerMessages(), allowed) {
+                val home = checkNotNull(model.createFolder(ASSISTANT_FOLDER)) { "The Orion drive is not ready." }
+                java.io.File(home.root, ".orion/phone.jpg") to ".orion/phone.jpg"
+            }
+        else perform(command.name, args, request, allowed)
     }
 
-    private suspend fun perform(name: String, args: List<String>, allowed: () -> Boolean): JSONObject {
+    private suspend fun perform(name: String, args: List<String>, request: Any?, allowed: () -> Boolean): JSONObject {
         val shell = store.state.value
         val manager = store.windows
         when (name) {
@@ -145,6 +177,8 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                 return ok(active?.let { "In front: ${it.displayTitle}" } ?: "The desktop is in front")
                     .put("openWindows", shell.windows.count { it.open })
                     .put("running", shell.jobs.count { it.active && it.input == null && !it.isOpenEndedSession })
+                    .put("plan", model.plans.plan.value?.takeIf { !it.finished }?.json() ?: JSONObject.NULL)
+                    .put("phoneControl", if (OrionDeviceService.active != null) "on" else "off")
                     .put("waitingForOwner", JSONArray(shell.jobs.filter { it.input != null }.take(12).map(::describe)))
                     .put("device", withContext(Dispatchers.IO) { WorkspaceCommands.resources(host, shell) })
             }
@@ -181,7 +215,8 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                 val shown = if (current != null) current.also { manager.focus(it.id) }
                     else manager.open(kind, if (agent != null) null else projectId, agent?.label ?: type.label,
                         initialUi = if (agent != null) mapOf("provider" to agent.name) else emptyMap())
-                return ok("Opened ${agent?.label ?: type.label}").put("window", short(shown.id))
+                if (agent != null && place != null) manager.saveUi(shown.id, mapOf(START_PROJECT to place.id, START_AT to System.currentTimeMillis().toString()))
+                return ok("Opened ${agent?.label ?: type.label}" + if (place != null) " with ${place.name} chosen" else "").put("window", short(shown.id))
             }
             "focus" -> { manager.focus(window(args[0]).id); return ok("In front") }
             "minimize" -> { manager.minimize(window(args[0]).id); return ok("Minimised") }
@@ -220,6 +255,81 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                 checkNotNull(model.createFolder(path)) { "The folder could not be created." }
                 return ok("Created $path").put("project", path)
             }
+            "project.open" -> {
+                val place = project(args[0])
+                return ok("Opened ${place.name}").put("window", short(manager.open(WindowType.Files, place.id).id))
+            }
+            "file.list", "file.search" -> {
+                val place = project(args[0])
+                val names = withContext(Dispatchers.IO) {
+                    if (name == "file.search") deskSearch(place.root, args[1])
+                    else (args.getOrNull(1)?.let { deskFile(place.root, it) } ?: place.root).listFiles().orEmpty()
+                        .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })).take(200).map { it.name + if (it.isDirectory) "/" else "" }
+                }
+                return ok(if (names.isEmpty()) "Nothing there" else "${names.size} found").put("files", JSONArray(names))
+            }
+            "file.read" -> {
+                val place = project(args[0])
+                val text = withContext(Dispatchers.IO) {
+                    val file = deskFile(place.root, args[1])
+                    check(file.isFile) { "No such file." }
+                    file.reader().use { r -> CharArray(12_000).let { String(it, 0, r.read(it).coerceAtLeast(0)) } }
+                }
+                check('\u0000' !in text) { "That is not a text file." }
+                return ok("Read ${args[1]}").put("text", text.lineSequence().joinToString("\n") { ownerExcerpt(it) })
+            }
+            "file.create" -> {
+                val place = project(args[0])
+                withContext(Dispatchers.IO) {
+                    val file = deskFile(place.root, args[1])
+                    file.parentFile?.mkdirs()
+                    check(file.createNewFile()) { "That file exists already. Nothing was changed." }
+                    file.writeText(args[2])
+                }
+                refreshFiles(place.id)
+                return ok("Created ${args[1]}")
+            }
+            "file.trash" -> {
+                val place = project(args[0])
+                val file = withContext(Dispatchers.IO) { deskFile(place.root, args[1]).also { check(it.exists() && it != place.root) { "No such file." } } }
+                val editing = model.state.value.sessions.values.any { s -> s.openDocuments.any { it.isDirty && it.file?.startsWith(file) == true } }
+                check(!editing) { "It has unsaved changes in the editor. Ask the owner first." }
+                if (file.isDirectory) confirm("Move ${args[1]} to Trash?", "The whole folder in ${place.name}. It can be restored from Trash.", "Move to Trash", allowed)
+                withContext(Dispatchers.IO) { com.legion.orion.rebuild.workspace.Projects(host.applicationContext).moveToTrash(place, args[1]) }
+                refreshFiles(place.id)
+                return ok("Moved ${args[1]} to Trash")
+            }
+            "file.restore" -> {
+                val place = project(args[0])
+                val files = com.legion.orion.rebuild.workspace.Projects(host.applicationContext)
+                val kept = withContext(Dispatchers.IO) { files.listTrash(place) }
+                val match = kept.filter { it == args[1] || it.substringAfter('_', it) == args[1].substringAfterLast('/') }
+                check(match.isNotEmpty()) { "It is not in Trash." }
+                check(match.size == 1) { "Several match. Use one of: " + match.joinToString(", ") }
+                withContext(Dispatchers.IO) { files.restoreFromTrash(place, match[0], args[1].substringBeforeLast('/', "")) }
+                refreshFiles(place.id)
+                return ok("Restored ${args[1]}")
+            }
+            "browser.open" -> {
+                val url = PreviewPolicy.address(args[0]) ?: error("Use an HTTPS address or a localhost URL.")
+                return ok("Opened the page").put("window", short(manager.open(WindowType.Browser, null, siteName(url), initialUi = mapOf("url" to url)).id))
+            }
+            "plan" -> {
+                val words = args.firstOrNull() ?: return model.plans.plan.value?.let { ok("${it.done} of ${it.steps.size} done").put("plan", it.json()) } ?: ok("There is no plan.")
+                val parts = words.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+                check(model.plans.plan.value?.finished != false) { "A plan is still open: \"${model.plans.plan.value?.goal}\". Finish it, or ask the owner before plan.clear." }
+                val plan = AssistantPlan.of(parts.firstOrNull().orEmpty(), parts.drop(1), System.currentTimeMillis())
+                model.plans.save(plan)
+                return ok("Saved ${plan.steps.size} steps")
+            }
+            "plan.start", "plan.done" -> {
+                val plan = checkNotNull(model.plans.plan.value) { "There is no plan." }
+                val number = args[0].toIntOrNull() ?: error("Give the step's number.")
+                val next = plan.mark(number, if (name == "plan.done") PlanStep.DONE else PlanStep.STARTED, args.getOrNull(1).orEmpty(), System.currentTimeMillis())
+                model.plans.save(next)
+                return ok(if (next.finished) "All steps are done" else "${next.done} of ${next.steps.size} done")
+            }
+            "plan.clear" -> { model.plans.save(null); return ok("The plan is cleared") }
             "file.open" -> {
                 val place = project(args[0])
                 val file = withContext(Dispatchers.IO) { deskFile(place.root, args[1]) }
@@ -298,7 +408,10 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                 return ok("Settings").put("settings", JSONArray(listOf(
                     setting("layout", prefs.layoutMode.name.lowercase(), "auto, phone, desk"), setting("scale", prefs.deskScale.toString(), "0.85 to 1.75"),
                     setting("dock", if (prefs.dockPinned) "on" else "off", "on, off"), setting("widgets", if (prefs.showWidgets) "on" else "off", "on, off"),
-                    setting("awake", if (shell.keepCpuAwake) "on" else "off", "on, off"))))
+                    setting("awake", if (shell.keepCpuAwake) "on" else "off", "on, off"),
+                    setting("sessions_awake", if (shell.keepSessionsAwake) "on" else "off", "on, off"),
+                    setting("speak_up", if (OwnerAccess.aware(host)) "on" else "off", "on, off"),
+                    setting("ask_with", agentShort(prefs.assistantProvider).orEmpty(), "claude, codex, grok, antigravity"))))
             }
             "set" -> {
                 val prefs = checkNotNull(model.desktopPrefs) { "Open Orion on the phone first." }
@@ -310,6 +423,9 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                     "dock" -> prefs.updateDockPinned(on())
                     "widgets" -> prefs.updateShowWidgets(on())
                     "awake" -> store.setKeepCpuAwake(on())
+                    "sessions_awake" -> store.setKeepSessionsAwake(on())
+                    "speak_up" -> OwnerAccess.setAware(host, on())
+                    "ask_with" -> check(prefs.updateAssistantProvider((liveAgents[value] ?: error("Use claude, codex, grok or antigravity.")).name)) { "It could not be changed." }
                     else -> error("Unknown setting. Run settings.")
                 }
                 return ok("${args[0]} is now $value")
@@ -329,6 +445,7 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
                     .filter { args.isEmpty() || it.contains(args[0], true) }.distinct().take(120)))
                 val target = apps.filter { it.first.equals(args[0], true) }.singleOrNull() ?: error("No single app has that name. Run phone.apps.")
                 check(allowed()) { "Control is off." }
+                if (OrionDeviceService.active != null) return model.phone.open(target.second, request ?: ownerMessages(), allowed)
                 val intent = host.packageManager.getLaunchIntentForPackage(target.second) ?: error("Android cannot open it.")
                 host.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return ok("Asked Android to open ${target.first}")
@@ -340,6 +457,9 @@ internal class AppControl(private val host: MainActivity, private val model: Wor
             else -> error("Unknown command.")
         }
     }
+
+    private fun refreshFiles(projectId: String) = store.state.value.windows
+        .filter { it.open && it.projectId == projectId && it.type == WindowType.Files }.forEach { model.refreshFiles(it) }
 
     private fun setting(name: String, value: String, allowed: String) = JSONObject().put("setting", name).put("value", value).put("allowed", allowed)
 

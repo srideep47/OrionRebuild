@@ -9,6 +9,8 @@ import java.nio.file.StandardCopyOption
 
 /** The host owns file boundaries even when the guest cannot start its kernel sandbox. */
 internal class OrionWorkspaceTools(project: File, val automatic: (List<String>) -> Boolean = { false },
+                                   /** Orion's own controls, only for its assistant. Runs one command line and returns its answer. */
+                                   val control: (suspend (String) -> JSONObject)? = null,
                                    private val command: suspend (List<String>) -> ShellResult) {
     private val root = project.canonicalFile
 
@@ -67,6 +69,25 @@ internal class OrionWorkspaceTools(project: File, val automatic: (List<String>) 
         return values
     }
 
+    /** Several steps in one call. Stops at the first that fails, so nothing builds on a mistake. */
+    suspend fun control(params: JSONObject): Pair<Boolean, String> {
+        val run = control ?: error("Only Orion's own assistant has this tool.")
+        val lines = params.optJSONArray("commands") ?: error("Pass commands as a list of lines.")
+        require(lines.length() in 1..12) { "Pass 1 to 12 commands." }
+        val answers = JSONArray()
+        for (index in 0 until lines.length()) {
+            val line = lines.optString(index).trim().removePrefix("orionctl app ")
+            val answer = try { run(line) } catch (error: IllegalStateException) { JSONObject().put("ok", false).put("error", error.message) }
+                catch (error: IllegalArgumentException) { JSONObject().put("ok", false).put("error", error.message) }
+            answers.put(JSONObject().put("command", line).put("answer", answer))
+            if (!answer.optBoolean("ok", true)) {
+                if (index < lines.length() - 1) answers.put(JSONObject().put("notRun", lines.length() - 1 - index))
+                return false to answers.toString()
+            }
+        }
+        return true to answers.toString()
+    }
+
     suspend fun execute(argv: List<String>): ShellResult = command(argv)
 
     private fun resolve(path: String): File {
@@ -89,7 +110,30 @@ internal class OrionWorkspaceTools(project: File, val automatic: (List<String>) 
         const val READ = "orion_read_file"
         const val WRITE = "orion_write_file"
         const val EXECUTE = "orion_run_command"
+        const val CONTROL = "orion"
         private const val MAX_FILE_BYTES = 128 * 1024
+
+        /** What a step did, in the words of the command itself instead of the tool's name. */
+        fun stepTitle(tool: String, args: JSONObject?): String? = when (tool) {
+            EXECUTE -> args?.optJSONArray("argv")?.let { argv ->
+                val words = List(argv.length()) { argv.optString(it) }
+                if (words.take(2) == listOf("orionctl", "app")) words.drop(2).joinToString(" ").asStep() else words.joinToString(" ")
+            }
+            CONTROL -> args?.optJSONArray("commands")?.let { lines -> List(lines.length()) { lines.optString(it).asStep() }.joinToString(", then ") }
+            READ -> args?.optString("path")
+            WRITE -> args?.optString("path")
+            LIST -> args?.optString("path")?.let { if (it == "." || it.isBlank()) "project folder" else it }
+            else -> null
+        }?.takeIf { it.isNotBlank() }
+        /** A command the way it would be typed, so an approval can be read at a glance. Odd arguments are quoted. */
+        fun readable(argv: List<String>) = argv.joinToString(" ") { word ->
+            if (word.isNotEmpty() && word.all { it.isLetterOrDigit() || it in "_-./:=,@%+~" }) word else "'" + word.replace("'", "'\\''") + "'"
+        }
+        private fun String.asStep() = trim().replaceFirst('.', ' ').replaceFirstChar { it.uppercase() }
+
+        fun controlSpecification(commands: List<String>): JSONObject = spec(CONTROL, "Control all of Orion and the phone. Takes command lines and runs them in order, " +
+            "stopping at the first that fails. Send everything a request needs in one call when you already know the steps. Quote names with spaces. Commands:\n" +
+            commands.joinToString("\n"), "commands" to JSONObject().put("type", "array").put("items", text()).put("minItems", 1).put("maxItems", 12))
 
         fun specifications() = JSONArray()
             .put(spec(LIST, "List entries in a project-relative directory. Use . for the project root.", "path" to text()))

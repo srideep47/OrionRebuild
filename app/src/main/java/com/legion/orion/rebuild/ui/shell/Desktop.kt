@@ -94,6 +94,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.rememberCoroutineScope
@@ -639,6 +640,41 @@ internal fun OrionDesktop(
             } else manager.openJob(job.id)
         }
 
+        // Window shortcuts. They arrive from the activity itself, so they work whatever has the keyboard.
+        // Android keeps some Windows-key combinations, so each one also works with Ctrl+Alt.
+        fun deskKey(ev: androidx.compose.ui.input.key.KeyEvent): Boolean {
+            if (!(ev.isMetaPressed && !ev.isCtrlPressed && !ev.isAltPressed || ev.isCtrlPressed && ev.isAltPressed && !ev.isMetaPressed)) return false
+            val first = ev.nativeKeyEvent.repeatCount == 0
+            fun beside(side: String) {
+                val window = active ?: return
+                val partner = visible.firstOrNull { it.id != window.id } ?: shell.windows.firstOrNull { it.open && it.id != window.id }
+                if (partner != null) pairWindows(window, partner, side)
+            }
+            return when (ev.key) {
+                Key.Spacebar -> { overlay = "search"; true }
+                Key.A -> { overlay = "assistant"; true }
+                Key.Tab -> { switcherFilter = "All"; overlay = "switcher"; true }
+                Key.K -> { overlay = "shortcuts"; true }
+                Key.D -> { if (first) manager.minimizeAll(); true }
+                Key.T -> { if (first) openApp("terminal"); true }
+                Key.E -> { if (first) openApp("files"); true }
+                Key.W -> if (active == null) false else { if (first) closeWindow(active); true }
+                Key.M -> if (active == null) false else { minimize(active); true }
+                Key.N -> if (active == null) false else { if (first) openApp(if (active.appId() == "Orion") "custom-api" else active.appId()); true }
+                Key.DirectionUp -> if (active == null) false else { manager.setDesktopMode(active, "max"); true }
+                Key.DirectionDown -> if (active == null) false else { manager.setDesktopMode(active, "float"); true }
+                Key.DirectionLeft -> if (active == null) false else { beside("left"); true }
+                Key.DirectionRight -> if (active == null) false else { beside("right"); true }
+                else -> false
+            }
+        }
+        val latestDeskKey by rememberUpdatedState<(androidx.compose.ui.input.key.KeyEvent) -> Boolean>(::deskKey)
+        DisposableEffect(host) {
+            val keys: (android.view.KeyEvent) -> Boolean = { latestDeskKey(androidx.compose.ui.input.key.KeyEvent(it)) }
+            host?.deskKeys = keys
+            onDispose { if (host?.deskKeys === keys) host.deskKeys = null }
+        }
+
         val largeDesk = OverviewCache.eligible(
             com.legion.orion.rebuild.runtime.WorkstationBudget.profile, shell.openWindows.size,
             lifecycleState == Lifecycle.State.RESUMED && shell.jobs.none { it.active }
@@ -653,38 +689,11 @@ internal fun OrionDesktop(
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (host?.captureOpeningKey(ev.nativeKeyEvent) == true) return@onPreviewKeyEvent true
             when {
-                ev.isMetaPressed && ev.key == Key.Spacebar -> { overlay = "search"; true }
                 ev.isCtrlPressed && ev.isShiftPressed && !ev.isAltPressed && !ev.isMetaPressed && ev.key == Key.A ->
                     host?.askOrionShortcut?.invoke() == true
-                ev.isMetaPressed && ev.key == Key.A -> { overlay = "assistant"; true }
-                ev.isAltPressed && ev.key == Key.Tab -> { switcherFilter = "All"; overlay = "switcher"; true }
+                ev.isAltPressed && !ev.isCtrlPressed && ev.key == Key.Tab -> { switcherFilter = "All"; overlay = "switcher"; true }
                 ev.isCtrlPressed && ev.isShiftPressed && !ev.isAltPressed && !ev.isMetaPressed &&
                     ev.key == Key.W && ev.nativeKeyEvent.repeatCount == 0 -> host?.closeEditorShortcut?.invoke() == true
-                ev.isMetaPressed && ev.key == Key.W && active != null -> {
-                    if (ev.nativeKeyEvent.repeatCount == 0) closeWindow(active)
-                    true
-                }
-                ev.isMetaPressed && ev.key == Key.M && active != null -> { minimize(active); true }
-                ev.isMetaPressed && ev.key == Key.N && active != null -> {
-                    openApp(if (active.appId() == "Orion") "custom-api" else active.appId())
-                    true
-                }
-                ev.isMetaPressed && active != null && ev.key == Key.DirectionUp -> {
-                    manager.setDesktopMode(active, "max"); true
-                }
-                ev.isMetaPressed && active != null && ev.key == Key.DirectionDown -> {
-                    manager.setDesktopMode(active, "float"); true
-                }
-                ev.isMetaPressed && active != null && ev.key == Key.DirectionLeft -> {
-                    val partner = visible.firstOrNull { it.id != active.id } ?: shell.windows.firstOrNull { it.open && it.id != active.id }
-                    if (partner != null) pairWindows(active, partner, "left")
-                    true
-                }
-                ev.isMetaPressed && active != null && ev.key == Key.DirectionRight -> {
-                    val partner = visible.firstOrNull { it.id != active.id } ?: shell.windows.firstOrNull { it.open && it.id != active.id }
-                    if (partner != null) pairWindows(active, partner, "right")
-                    true
-                }
                 else -> false
             }
         }) {
@@ -764,6 +773,7 @@ internal fun OrionDesktop(
             val homeActions = rememberLatest(HomeActions(
                 sessions = sessionActions,
                 menu = { agent -> buildList {
+                    add(OrionMenuAction("Ask Orion", { overlay = "assistant" }, OrionIcons.AgentOrion))
                     add(OrionMenuAction("Agents and plugins", { overlay = "store-agents" }, OrionIcons.AgentTools))
                     add(OrionMenuAction("Activity", { overlay = "activity" }, OrionIcons.Activity))
                     if (rendered.windows.any { it.isSession && !it.open && it.ui[SESSION_ARCHIVED] == "1" && it.ui["provider"] == agent })
@@ -826,6 +836,9 @@ internal fun OrionDesktop(
                                 restart = onRecover,
                                 review = { overlay = "activity" },
                                 dismissAll = { manager.dismissInterrupted(rendered.jobs) },
+                                plan = model.plans.plan.collectAsStateWithLifecycle().value,
+                                planWorking = deskShell.windows.any { w -> w.isAssistantWindow && deskShell.jobs.any { it.windowId == w.id && it.active } },
+                                carryOn = { model.plans.wanted = true; overlay = "assistant" },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -890,6 +903,23 @@ internal fun OrionDesktop(
                         return windowArea.splitShare(stacked, if (group == selectedGroup) draggingSplit ?: stored else stored)
                     }
 
+                    // The last frame of a window is still on screen when it is left. That is its picture in All windows.
+                    val choosing = overlayState.value == "switcher"
+                    DisposableEffect(onScreenIds, choosing) {
+                        val leaving = if (choosing) emptySet() else onScreenIds.toSet()
+                        onDispose { host?.window?.let { WindowShots.take(it, leaving) } }
+                    }
+                    val openIds = remember(shell.windows) { shell.windows.filter { it.open }.mapTo(mutableSetOf()) { it.id } }
+                    LaunchedEffect(openIds) { WindowShots.retain(openIds) }
+                    // Chats from before sessions had names get theirs from their first message, once.
+                    LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(2_500)
+                        store.state.value.windows.filter { it.isSession && it.ui["chatPreview"].isNullOrBlank() && it.ui["provider"] != "Orion" }.take(60).forEach { old ->
+                            model.savedChat(old.id).firstNotNullOfOrNull { (it as? com.legion.orion.rebuild.ui.UserMessage)?.text?.trim()?.takeIf(String::isNotBlank) }
+                                ?.let { manager.saveUi(old.id, mapOf("chatPreview" to it.take(120))) }
+                        }
+                    }
+
                     frames.asReversed().forEach { w ->
                         key(w.id) {
                             val interactive = w.id in onScreenIds
@@ -933,7 +963,9 @@ internal fun OrionDesktop(
                                 onBounds = { manager.saveUi(w.id, it) },
                                 onMenu = { switcherMenuWindow = w },
                             ) {
-                                holder.SaveableStateProvider(w.id) {
+                                Box(Modifier.fillMaxSize().onGloballyPositioned { at ->
+                                    if (interactive) at.boundsInWindow().let { WindowShots.placed(w.id, it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+                                }) { holder.SaveableStateProvider(w.id) {
                                     val openBeside by rememberUpdatedState<(WindowType) -> Unit> { type ->
                                         val projectId = w.projectId ?: DRIVE_ID
                                         val companion = shell.windows.firstOrNull { it.open && it.id != w.id &&
@@ -978,8 +1010,14 @@ internal fun OrionDesktop(
                                                     val readiness by model.providerReadiness.collectAsStateWithLifecycle()
                                                     LaunchedEffect(focused) { if (focused) model.refreshProviderReadiness() }
                                                     val unsigned = Agent.entries.firstOrNull { it.name == provider && readiness[it]?.saved == false }
+                                                    val begin = rememberSessionStart(provider)
+                                                    var takenAt by rememberSaveable(w.id) { mutableStateOf("") }
+                                                    LaunchedEffect(w.ui[START_AT]) {
+                                                        val at = w.ui[START_AT].orEmpty()
+                                                        if (at.isNotEmpty() && at != takenAt) { takenAt = at; w.ui[START_PROJECT]?.let(begin::workIn) }
+                                                    }
                                                     AgentAppHome(provider, shell, state.projects, state.ready,
-                                                        state.setup, rememberSessionStart(provider), appList, homeActions, keyboardUp && focused, desk,
+                                                        state.setup, begin, appList, homeActions, keyboardUp && focused, desk,
                                                         signIn = unsigned?.let { agent -> { model.startSignIn(agent, manager.open(WindowType.Agent, DRIVE_ID, "Agents")) } })
                                                 }
                                                 else WithHeader(w, windowTitle(w, state).substringBefore(" — "),
@@ -993,7 +1031,7 @@ internal fun OrionDesktop(
                                             }
                                         }
                                     }
-                                }
+                                } }
                             }
                         }
                     }
@@ -1194,6 +1232,7 @@ internal fun OrionDesktop(
                         .onFailure { model.notice("Android could not open the Blender download page.") }
                 }, style = PillStyle.Primary)
             }
+            "shortcuts" -> ShortcutsSheet { overlay = "" }
             "control" -> ControlCenter(shell, store, prefs, { overlay = "" }, { overlay = "activity" }, { openApp("taskmanager") }, { openApp("settings") })
             ActivityPage.Attention.overlay, ActivityPage.Running.overlay, ActivityPage.History.overlay -> ActivitySheet(
                 shell = shell,
@@ -1214,7 +1253,10 @@ internal fun OrionDesktop(
                 respond = { job, response -> job.requestId?.let { store.jobs.respond(job.id, response, it) } == true },
                 onReturn = { overlay = ""; manager.returnToPoint() },
                 restart = onRecover,
-                dismissAllInterrupted = { manager.dismissInterrupted(rendered.jobs) },
+                dismissAllInterrupted = {
+                    manager.dismissInterrupted(rendered.jobs)
+                    rendered.jobs.filter { it.state == OrionJobState.Failed && !it.seen }.forEach { store.jobs.markSeen(it.id) }
+                },
             )
             "store", "store-agents" -> OrionAppStoreSheet(
                 startTab = if (otherOverlay == "store-agents") 1 else 0,
@@ -1898,6 +1940,7 @@ private fun ControlCenter(
         Spacer(Modifier.height(10.dp))
         SectionHeader("Display & Mirroring")
         Spacer(Modifier.height(6.dp))
+        MonitorRows(Modifier.padding(bottom = 8.dp), OrionColors.surface2) { dismiss() }
         SegmentedControl(
             DeskLayoutMode.entries.map { it.label },
             prefs.layoutMode.ordinal,

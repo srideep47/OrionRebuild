@@ -263,6 +263,9 @@ internal fun DesktopIcons(
     restart: (ShellJob) -> Unit,
     review: () -> Unit,
     dismissAll: () -> Unit,
+    plan: AssistantPlan?,
+    planWorking: Boolean,
+    carryOn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val lost = shell.jobs.filter { it.state == OrionJobState.Interrupted && !it.seen }
@@ -354,6 +357,9 @@ internal fun DesktopIcons(
                         }
                     }
                 }
+            }
+            if (!shortScreen && plan != null && !plan.finished) item(key = "plan", span = { GridItemSpan(maxLineSpan) }) {
+                PlanCard(plan, planWorking, carryOn, null, Modifier.padding(horizontal = 8.dp).widthIn(max = 850.dp))
             }
             if (!shortScreen && shell.windows.any { it.open && it.ui["min"] == "1" && it.type != WindowType.AgentApp }) {
                 item(key = "resume-windows", span = { GridItemSpan(maxLineSpan) }) { ResumeWindows(shell, resume, allWindows) }

@@ -164,9 +164,10 @@ Never guess that UI, web pages, or Android builds look right without verifying t
 - Use `orionctl jobs.status JOB` / `orionctl jobs.cancel JOB` to inspect logs or stop background jobs.
 
 ## Running and previewing
+- Start servers and watchers with `orionctl jobs.start "npm run dev"`. It keeps running as an Orion job the user can see and stop. A process left behind with `&` or `nohup` ends together with your command. Then open it with `orionctl browser open http://localhost:PORT`.
 - To open a page or sign-in link for the user, run `xdg-open <url>` (or use `${'$'}BROWSER`).
-- To add a Linux app to Orion's Desktop, install a `.desktop` file in `~/.local/share/applications` with `Type=Application`, `Name`, `Exec`, and `Terminal=true` (or `X-Orion-Graphical=true` for X11 apps). Web workbenches (`X-Orion-Workbench=true`) go inside the `Workbench` Desktop folder.
-- There is no display server by default outside Linux desktop: prefer web UIs, CLI tests, or `orionctl preview` + `orionctl screenshot`.
+- Desktop programs you install with `apt` appear on Orion's Home by themselves and open in their own window. For anything else, install a `.desktop` file in `~/.local/share/applications` with `Type=Application`, `Name`, `Exec`, and `Terminal=true` (or `X-Orion-Graphical=true` for X11 apps). Web workbenches (`X-Orion-Workbench=true`) go inside the `Workbench` Desktop folder.
+- Your own shell has no display, so do not start windowed programs from it. Ask the user to open them from Home. For checks prefer web UIs, CLI tests, or `orionctl preview` + `orionctl screenshot`.
 
 ## Other builds
 - Build & Run has a **Build** and a **Run** command per folder, executed with `bash -c` in this Ubuntu, in the project folder.

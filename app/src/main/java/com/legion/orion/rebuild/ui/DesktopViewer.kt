@@ -174,6 +174,7 @@ private class DesktopFramebufferView(
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true
+        tag = com.legion.orion.rebuild.ui.shell.RightClick.OWNS_MOUSE
         contentDescription = "$name display"
         setBackgroundColor(android.graphics.Color.BLACK)
     }
