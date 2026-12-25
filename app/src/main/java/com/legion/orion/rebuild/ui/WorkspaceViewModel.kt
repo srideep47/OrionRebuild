@@ -552,7 +552,10 @@ class WorkspaceViewModel private constructor(private val app: Application) {
                 return
             }
             if (withContext(Dispatchers.IO) { installer.compactBuild && !installer.hasBundledOrStaged() }) {
-                progress(SetupStep(SetupPhase.Optional, "Stage the Android build pack to build APKs in this edition."))
+                val debuggable = app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+                val message = if (debuggable) "Stage the Android build pack to build APKs in this edition."
+                    else "Android APK builds require the developer edition with the Android build kit."
+                progress(SetupStep(SetupPhase.Optional, message))
                 return
             }
             progress(SetupStep(SetupPhase.Running, "Opening the Android build kit"))

@@ -4,6 +4,14 @@ Orion is a native Android workspace for development on ARM64 phones. The app run
 
 The [workstation roadmap](docs/workstation-roadmap.md) tracks the desktop workflows and device tests still ahead.
 
+## Install Orion on Android
+
+[Download Orion 0.1.0 for ARM64](https://github.com/srideep47/OrionRebuild/releases/download/v0.1.0/Orion-0.1.0-arm64.apk) or see the [release notes and checksums](https://github.com/srideep47/OrionRebuild/releases/tag/v0.1.0).
+
+Open the APK on an ARM64 phone running Android 9 or newer and approve installation. Allow space for the APK and the unpacked Ubuntu filesystem. On first launch, wait for Ubuntu and Git setup, then open the workspace. In Terminal, run `git --version` to check the installation.
+
+The compact release includes Ubuntu, PRoot, Git, the editor, terminal and agent setup. It installs as `com.legion.orion.rebuild.compact` with its own project storage. Android APK compilation and virtual machines require a developer build. Only debug builds support staging packs with ADB.
+
 ## Workspace
 
 - **Agents** opens Claude Code, Codex, Grok Build, Gemini CLI, Antigravity CLI, or a custom cloud command in the selected project. Each provider manages its own sign-in and permissions. The setup action installs or updates the vendor CLI in the shared Ubuntu installation.
@@ -17,6 +25,19 @@ The [workstation roadmap](docs/workstation-roadmap.md) tracks the desktop workfl
 There is no bundled local inference runtime or local model. Cloud agents need a network connection and a provider account. Sessions use a stable project path so CLI context stays with the project.
 
 ## Build and install
+
+### Rebuild the public APK
+
+Use Python 3, JDK 17, Android SDK 35, NDK 27.2.12479018 and CMake 3.22.1. Download the compact APK above to the project root. The restore script checks both Linux archives against [the pinned hashes](tools/runtime_assets.sha256).
+
+```powershell
+python tools/restore_runtime_assets.py --compact Orion-0.1.0-arm64.apk
+.\gradlew.bat :app:assembleRelease -Porion.slimRuntime=true
+```
+
+Sign `app/build/slim-runtime/outputs/apk/release/app-release-unsigned.apk` with your own Android signing key before installing. For a locally signed debug build, use `:app:assembleDebug` with the same property.
+
+### Full developer build
 
 Use JDK 17, Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and the checked-in Gradle wrapper. The Git repository contains the source and checksums for the eight runtime assets. On a fresh checkout, use Python 3 and a matching local Orion Rebuild APK to restore Ubuntu, PRoot, the Debian VM boot files and QEMU, and the on-device Android toolchain. The restore script verifies every asset before replacing any files in the checkout.
 
@@ -49,6 +70,10 @@ Stage either pack on the debuggable Orion installation before opening that featu
 python tools/runtime_packs.py stage app/build/orion-android-kit-v1.zip --serial DEVICE_SERIAL
 python tools/runtime_packs.py stage app/build/orion-vm-v1.zip --serial DEVICE_SERIAL
 ```
+
+## License
+
+Orion's original code is licensed under the [Apache License, Version 2.0](LICENSE). Bundled libraries, runtime packages, fonts, logos and upstream projects retain their own licenses. See [third-party notices and sources](THIRD_PARTY.md).
 
 ## Runtime details
 

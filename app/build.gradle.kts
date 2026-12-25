@@ -60,6 +60,9 @@ android {
     buildFeatures { compose = true }
     // Isolate measurements from live user data. This local benchmark artifact uses the developer key.
     buildTypes {
+        getByName("release") {
+            if (slimRuntime) applicationIdSuffix = ".compact"
+        }
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".benchmark"
@@ -86,8 +89,7 @@ if (slimRuntime) {
         outputDirectory.set(layout.buildDirectory.dir("generated/orion/assets"))
     }
     androidComponents {
-        // The companion packs are staged into private app storage with adb run-as.
-        beforeVariants(selector().withBuildType("release")) { it.enable = false }
+        // Only debug builds support staging optional runtime packs with adb run-as.
         onVariants { variant ->
             variant.sources.assets?.addGeneratedSourceDirectory(slimAssets, StageSlimRuntimeAssets::outputDirectory)
         }

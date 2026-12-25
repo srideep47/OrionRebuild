@@ -10,9 +10,13 @@ from zipfile import BadZipFile, ZipFile
 TOOLS = Path(__file__).resolve().parent
 
 
-def restore(apk_path, project_root):
+def restore(apk_path, project_root, compact=False):
     manifest = (TOOLS / "runtime_assets.sha256").read_text(encoding="utf-8")
     assets = [line.split(maxsplit=1) for line in manifest.splitlines() if line.strip()]
+    if compact:
+        assets = [entry for entry in assets if "/assets/linux/" in entry[1]]
+        if not assets:
+            raise ValueError("No Linux assets in the runtime manifest.")
 
     with ZipFile(apk_path) as apk:
         project_root.mkdir(parents=True, exist_ok=True)
@@ -47,11 +51,12 @@ def restore(apk_path, project_root):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path, help="path to a matching local Orion Rebuild APK")
+    parser.add_argument("--compact", action="store_true", help="restore only Ubuntu and PRoot")
     parser.add_argument("--project-root", type=Path, default=TOOLS.parent, help="checkout to populate")
     args = parser.parse_args()
 
     try:
-        restored = restore(args.apk, args.project_root)
+        restored = restore(args.apk, args.project_root, args.compact)
     except (BadZipFile, OSError, ValueError) as error:
         parser.exit(1, f"Could not restore runtime assets: {error}\n")
     print(f"Restored {restored} runtime assets to {args.project_root.resolve()}")
